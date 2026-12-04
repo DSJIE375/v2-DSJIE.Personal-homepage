@@ -183,6 +183,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
   </main>
 
   <p class="foot"><?= e($siteName) ?> · 隐私说明<?= $version !== '' ? ' · ' . e($version) : '' ?></p>
+  <p class="foot">作者：<a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">DSJIE</a> · <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">官方 GitHub</a></p>
 </div>
 <script>
 (function(){

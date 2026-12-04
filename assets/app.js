@@ -115,7 +115,7 @@ var gData = null;
 function gesc(s){ return String(s).replace(/[&<>"]/g, function(c){ return c==='&' ? '&amp;' : (c==='<' ? '&lt;' : (c==='>' ? '&gt;' : '&quot;')); }); }
 function gmask(m){ var i=m.indexOf('@'); if(i<1) return m; return m.slice(0,1)+'***'+m.slice(i); }
 function gnow(){ var d=new Date(); function p(x){ return (x<10?'0':'')+x; } return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
-function gload(){ try{ var a=JSON.parse(localStorage.getItem(GKEY)); if(a && a.length) return a; }catch(e){} return [{id:'s1', qq:'10001', email:'xiaoming@example.com', text:'主页做得真简洁，黑白配色太好看了，收藏了！', time:'2026-10-15 20:12', replies:[{id:'s1r1', qq:'站长 DSJIE', email:'dsjie@example.com', text:'感谢支持！这版改了挺久，欢迎常来。', time:'2026-10-15 21:03'}]}, {id:'s2', qq:'20002', email:'lisi@example.com', text:'请问作品里的博客是用 PHP 写的吗？求技术栈分享。', time:'2026-10-16 09:40', replies:[]}, {id:'s3', qq:'30003', email:'wangwu@example.com', text:'从随笔过来的，写得挺实在，继续加油。', time:'2026-10-16 10:05', replies:[]}]; }
+function gload(){ try{ var a=JSON.parse(localStorage.getItem(GKEY)); if(Array.isArray(a)) return a; }catch(e){} return []; }
 function gAll(){ if(!gData) gData = (window.GBOOK || []); return gData; }
 function gpost(payload, okCb, submitButton){
   if (submitButton && submitButton.disabled) return;
