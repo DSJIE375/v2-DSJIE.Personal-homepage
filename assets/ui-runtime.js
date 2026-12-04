@@ -48,13 +48,7 @@
       }
     });
 
-    // App 按钮排在版权之前（后台隐藏板块后顺序可能错位）
-    var nav = document.querySelector('.navcol');
-    if (nav) {
-      var appBtn = nav.querySelector(':scope > .app-nav');
-      var copyrightBtn = nav.querySelector(':scope > .navbtn[data-legacy-i="9"]');
-      if (appBtn && copyrightBtn && appBtn.nextElementSibling !== copyrightBtn) nav.insertBefore(appBtn, copyrightBtn);
-    }
+    // App 与版权现在和其他按钮共用 .navitems 容器，滑块及选中态不再跨容器。
   }
 
   /* ---------- 2. 无障碍 ---------- */

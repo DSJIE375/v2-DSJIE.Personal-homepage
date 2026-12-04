@@ -46,8 +46,8 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 </script>
 <script src="assets/intro.js"></script>
 <script src="assets/gbar.js?v=1"></script>
-<script src="assets/app.js?v=45"></script>
-<script src="assets/ui-runtime.js?v=3"></script>
+<script src="assets/app.js?v=46"></script>
+<script src="assets/ui-runtime.js?v=4"></script>
 <script src="assets/tour.js?v=8"></script>
 <script src="assets/patch.js?v=11"></script>
 <script src="assets/deco.js?v=5"></script>

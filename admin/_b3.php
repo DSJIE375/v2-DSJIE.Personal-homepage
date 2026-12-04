@@ -25,6 +25,8 @@ function view_release(): void {
     $meta = release_meta();
     $current = release_current_version();
     $remote = $meta['remote_version'];
+    $lastError = (string)($meta['last_error'] ?? '');
+    $lastAttempt = (string)($meta['attempted_at'] ?? '');
     $pending = release_pending();
     $repoUrl = 'https://github.com/' . release_repo();
     $releasesUrl = $repoUrl . '/releases';
@@ -44,8 +46,12 @@ function view_release(): void {
         . '<div class="rel-card"><span>当前站点版本</span><b>' . e($current) . '</b></div>'
         . '<div class="rel-card"><span>GitHub 最新正式版本</span><b>' . ($remote !== '' ? e($remote) : '尚未获取') . '</b></div>'
         . '<div class="rel-card"><span>更新状态</span><b class="sm">' . e($status) . '</b></div>'
-        . '<div class="rel-card"><span>上次检查时间</span><b class="sm">' . ($meta['checked_at'] !== '' ? e($meta['checked_at']) : '尚未检查') . '</b></div>'
+        . '<div class="rel-card"><span>上次成功检查</span><b class="sm">' . ($meta['checked_at'] !== '' ? e($meta['checked_at']) : '尚未成功') . '</b></div>'
         . '</div>';
+
+    if ($lastError !== '') {
+        echo '<div class="rel-alert"><b>最近一次检查未成功' . ($lastAttempt !== '' ? '（' . e($lastAttempt) . '）' : '') . '</b><p>' . e($lastError) . ($remote !== '' ? ' 上次成功读取的版本信息仍保留，不会因本次失败而清空。' : '') . '</p></div>';
+    }
 
     if ($pending) {
         echo '<div class="rel-alert"><b>发现开发者发布的新版本：' . e($pending['version']) . '</b>'
@@ -77,7 +83,7 @@ function view_release(): void {
         . '<li>确认文件上传完整后，按 README 的权限说明检查 data、uploads、files 的 PHP 写入权限。</li>'
         . '<li>刷新前台、登录后台并检查功能。更新完成后，当前版本号会随源码中的 config.php 更新。</li>'
         . '</ol><div class="rel-code"><code>data/</code><code>uploads/</code><code>files/</code><code>config.php</code><code>.user.ini</code><code>version.txt（需更新）</code></div>'
-        . '<p class="rel-note">重要：GitHub 开源包里的 data/ 仅含示例模板。升级时不要整目录覆盖 data/，也不要替换你自己的 config.php、.user.ini；version.txt 是程序版本号文件，需要随新版替换。当前系统的站点内容、管理员账号、身份密钥、统计数据和上传文件都在运行数据中。</p>'
+        . '<p class="rel-note">重要：GitHub 开源包里的 data/ 仅含示例模板。升级时不要整目录覆盖 data/，也不要替换你自己的 config.php、.user.ini；version.txt 是程序版本号文件，需要随新版替换。当前系统的站点内容、管理员账号、身份密钥、统计数据和上传文件都在运行数据中。程序版本号由 version.txt 管理，升级时随新版源码更新。</p>'
         . '</div>';
 
     echo '</div>';

@@ -404,11 +404,18 @@ function render(i){
   deskScroll.scrollTop = 0;
   mobScroll.scrollTop = 0;
   document.querySelectorAll('.navbtn,.mtabbtn,.mitem').forEach(function(b){
-    var active = parseInt(b.getAttribute('data-i'),10) === cur;
+    var active = !b.hidden && b.style.display !== 'none' && parseInt(b.getAttribute('data-i'),10) === cur;
     b.classList.toggle('on', active);
     if (active) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  // 防止旧版本脚本遗留的 .on 状态：桌面主导航永远只有一个选中项。
+  var desktopActive = document.querySelectorAll('.navcol .navbtn.on');
+  if (desktopActive.length > 1) {
+    desktopActive.forEach(function(b, i){
+      if (i > 0) { b.classList.remove('on'); b.removeAttribute('aria-current'); }
+    });
+  }
   var dn = document.querySelector('.navbtn.on');
   var dm = document.querySelector('.mtabbtn.on');
   if(typeof navPos==='function')navPos();if(typeof gup==='function')gup();
@@ -520,12 +527,7 @@ deskWheelRoot.addEventListener('wheel', function(e){
   }
 }, {passive:false});
 
-var desktopNav = document.querySelector('.navcol');
-var copyrightNav = document.querySelector('.navcol > .navbtn[data-i="9"]');
-var appNav = document.querySelector('.navcol > .app-nav');
-if (desktopNav && copyrightNav && appNav) {
-  desktopNav.insertBefore(appNav, copyrightNav);
-}
+/* 桌面导航所有按钮统一放在 .navitems 内；不再跨容器搬动 App / 版权按钮。 */
 
 document.querySelectorAll('.navbtn,.mtabbtn').forEach(function(b){
   b.addEventListener('click', function(){
