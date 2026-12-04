@@ -1,5 +1,4 @@
 **Full Changelog**: https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/compare/v2_1.1...v2.7.7
-### **注意：如果你是没用过上个版本新直接下载v2.7.7版本使用，你会发现安装不了install ，请下载v2.7.6版本的源码部署一遍再使用这个版本（v2.7.7）部署覆盖一下。**
 具体修复：
 1. 10 个桌面导航按钮统一放进 .navitems。
 2. 删除旧的跨容器搬动 App、版权按钮的代码。
