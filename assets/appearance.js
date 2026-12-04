@@ -1,0 +1,251 @@
+/* =====================================================================
+   访客外观面板（v186）
+   - 挂在标题栏 / 手机顶栏的「Aa」上
+   - 可调：配色、字体、字号、字重、行距
+   - 改完立即生效，只存在访客自己的 localStorage（仅本人可见、不写回站点）
+   - 一键恢复默认；尊重站点在「装修中心」里设的默认值
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.__dsjieLookReady) return;
+  window.__dsjieLookReady = true;
+
+  var d = document.documentElement;
+  var KEYS = { accent: 'dsjie_accent', font: 'dsjie_font', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh' };
+  var PRESETS = ['#111827', '#2563eb', '#0f766e', '#b45309', '#9d174d', '#6d28d9'];
+  var pop = null, opened = false, curBtn = null;
+  var accentFrame = 0, pendingAccent = '';
+
+  function ls(k, dflt) { try { var v = localStorage.getItem(k); return (v === null || v === '') ? dflt : v; } catch (e) { return dflt; } }
+  function save(k, v) { try { if (v === '' || v === null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} }
+  function applyAccent(hex) {
+    if (typeof window.__dsjieApplyAccent === 'function') window.__dsjieApplyAccent(hex || '');
+    else if (hex) d.style.setProperty('--accent', hex);
+  }
+  function applyFont(v) {
+    if (v) d.setAttribute('data-font', v); else d.removeAttribute('data-font');
+  }
+  function applyFs(v) {
+    d.style.setProperty('--fz', String((parseInt(v, 10) || 100) / 100));
+    rescaleAll();
+  }
+  function applyFw(v) {
+    var n = parseInt(v, 10) || 700;
+    if (n === 700) d.style.removeProperty('--fw'); else d.style.setProperty('--fw', String(n));
+    d.style.setProperty('--fws', n > 700 ? ((n - 700) * 0.85 / 300).toFixed(2) + 'px' : '0px');
+  }
+  function applyLh(v) {
+    var n = parseInt(v, 10) || 100;
+    if (n === 100) d.style.removeProperty('--lhs'); else d.style.setProperty('--lhs', String(n / 100));
+  }
+
+  /* ---------- 字号：把每个元素的原始 px 记下来，再乘 --fz ---------- */
+  function stampFontSizes(root) {
+    var list = [root], all = root.querySelectorAll ? root.querySelectorAll('*') : [], i;
+    for (i = 0; i < all.length; i++) list.push(all[i]);
+    var keep = d.style.getPropertyValue('--fz');
+    d.style.setProperty('--fz', '1');
+    for (i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (!el || el.nodeType !== 1 || el.dataset.fs0) continue;
+      var n = parseFloat(window.getComputedStyle(el).fontSize);
+      if (n) el.dataset.fs0 = n;
+    }
+    d.style.setProperty('--fz', keep || '1');
+    for (i = 0; i < list.length; i++) {
+      var el2 = list[i];
+      if (el2 && el2.dataset.fs0 && !el2.style.fontSize) el2.style.fontSize = 'calc(' + el2.dataset.fs0 + 'px * var(--fz,1))';
+    }
+  }
+  function rescaleAll() {
+    var all = document.body.querySelectorAll('[data-fs0]');
+    for (var i = 0; i < all.length; i++) {
+      all[i].style.fontSize = 'calc(' + all[i].dataset.fs0 + 'px * var(--fz,1))';
+    }
+  }
+
+  /* ---------- 面板 ---------- */
+  function build() {
+    if (pop) return;
+    pop = document.createElement('div');
+    pop.className = 'look-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', '外观设置');
+    pop.innerHTML =
+      '<div class="lk-head"><b>外观设置</b><span>只改你的浏览器，不影响别人</span></div>' +
+      '<div class="lk-sec"><div class="lk-label">配色</div><div class="lk-swatches">' +
+      '<button type="button" class="lk-sw lk-auto" data-accent="" title="跟随站点配色" aria-label="跟随站点配色">跟随站点</button>' +
+      PRESETS.map(function (c) { return '<button type="button" class="lk-sw" data-accent="' + c + '" style="background:' + c + '" aria-label="配色 ' + c + '"></button>'; }).join('') +
+      '<label class="lk-color" title="自定义颜色"><input type="color" aria-label="自定义配色" value="#2563eb"></label>' +
+      '</div></div>' +
+      '<div class="lk-sec"><div class="lk-label">字体</div><div class="lk-chips">' +
+      '<button type="button" data-font="">站点默认</button><button type="button" data-font="sans">黑体</button>' +
+      '<button type="button" data-font="serif">宋体</button><button type="button" data-font="mono">等宽</button>' +
+      '</div></div>' +
+      '<div class="lk-sec"><div class="lk-label">字号 <b data-v="fs"></b></div><input class="lk-range" type="range" min="50" max="200" step="5" data-k="fs" aria-label="字号"></div>' +
+      '<div class="lk-sec"><div class="lk-label">粗细 <b data-v="fw"></b></div><input class="lk-range" type="range" min="200" max="1000" step="100" data-k="fw" aria-label="粗细"></div>' +
+      '<div class="lk-sec"><div class="lk-label">行距 <b data-v="lh"></b></div><input class="lk-range" type="range" min="100" max="180" step="5" data-k="lh" aria-label="行距"></div>' +
+      '<button type="button" class="lk-reset">恢复默认外观</button>';
+    document.body.appendChild(pop);
+
+    pop.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var t = e.target;
+      if (!t || !t.closest) return;
+      /* 注意：字体值挂在 <html data-font> 上，这里必须限定在面板内取，不能用裸 [data-font] */
+      var sw = t.closest('.lk-swatches .lk-sw');
+      if (sw) { setAccent(sw.getAttribute('data-accent') || ''); return; }
+      var fm = t.closest('.lk-chips button');
+      if (fm) { setFont(fm.getAttribute('data-font') || ''); return; }
+      if (t.closest('.lk-reset')) { resetAll(); return; }
+    });
+    var color = pop.querySelector('.lk-color input');
+    // 取色器拖动期间只在每帧应用一次 CSS 变量，不同步面板、不写 localStorage，避免高频布局/存储开销。
+    color.addEventListener('input', function () {
+      pendingAccent = color.value;
+      if (accentFrame) return;
+      var raf = window.requestAnimationFrame || function (fn) { return window.setTimeout(fn, 16); };
+      accentFrame = raf(function () {
+        accentFrame = 0;
+        applyAccent(pendingAccent);
+      });
+    });
+    color.addEventListener('change', function () {
+      pendingAccent = color.value;
+      save(KEYS.accent, pendingAccent);
+      applyAccent(pendingAccent);
+      sync();
+    });
+    pop.querySelectorAll('.lk-range').forEach(function (r) {
+      r.addEventListener('input', function () {
+        var k = r.getAttribute('data-k');
+        if (k === 'fs') { save(KEYS.fs, r.value); applyFs(r.value); }
+        if (k === 'fw') { save(KEYS.fw, r.value); applyFw(r.value); }
+        if (k === 'lh') { save(KEYS.lh, r.value); applyLh(r.value); }
+        sync();
+      });
+    });
+    ['keydown'].forEach(function (ev) {
+      pop.addEventListener(ev, function (e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    });
+  }
+
+  function setAccent(v) {
+    if (v) { save(KEYS.accent, v); applyAccent(v); } else { save(KEYS.accent, ''); applyAccent(''); }
+    sync();
+  }
+  function setFont(v) { save(KEYS.font, v); applyFont(v); sync(); }
+
+  function resetAll() {
+    [KEYS.accent, KEYS.font, KEYS.fs, KEYS.fw, KEYS.lh].forEach(function (k) { save(k, ''); });
+    applyAccent(''); applyFont(''); applyFs(100); applyFw(700); applyLh(100);
+    /* 站点默认字号（装修中心里的 ui_font_scale） */
+    var UI = window.__UI || {};
+    var base = parseInt(UI.font_scale || '100', 10);
+    if (base && base !== 100) applyFs(base);
+    sync();
+    showTip('已恢复默认外观');
+  }
+
+  function showTip(txt) {
+    var t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = txt; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+
+  function sync() {
+    if (!pop) return;
+    var accent = ls(KEYS.accent, '');
+    pop.querySelectorAll('.lk-swatches .lk-sw').forEach(function (b) {
+      b.classList.toggle('on', (b.getAttribute('data-accent') || '') === accent);
+    });
+    var font = ls(KEYS.font, '');
+    pop.querySelectorAll('.lk-chips button').forEach(function (b) {
+      b.classList.toggle('on', (b.getAttribute('data-font') || '') === font);
+    });
+    var fs = ls(KEYS.fs, '100'), fw = ls(KEYS.fw, '700'), lh = ls(KEYS.lh, '100');
+    pop.querySelector('[data-k="fs"]').value = fs;
+    pop.querySelector('[data-k="fw"]').value = fw;
+    pop.querySelector('[data-k="lh"]').value = lh;
+    pop.querySelector('[data-v="fs"]').textContent = fs + '%';
+    pop.querySelector('[data-v="fw"]').textContent = fw;
+    pop.querySelector('[data-v="lh"]').textContent = lh + '%';
+    var color = pop.querySelector('.lk-color input');
+    if (/^#[0-9a-fA-F]{6}$/.test(accent)) color.value = accent;
+  }
+
+  function place(btn) {
+    pop.style.left = ''; pop.style.right = ''; pop.style.top = ''; pop.style.bottom = '';
+    if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) return; /* 手机：底部抽屉 */
+    var r = btn.getBoundingClientRect();
+    pop.style.top = (r.bottom + 10) + 'px';
+    if (r.left > window.innerWidth / 2) pop.style.right = (window.innerWidth - r.right) + 'px';
+    else pop.style.left = r.left + 'px';
+  }
+
+  function open(btn) {
+    build(); sync();
+    curBtn = btn || curBtn;
+    place(curBtn);
+    pop.classList.add('show');
+    opened = true;
+    if (curBtn) curBtn.setAttribute('aria-expanded', 'true');
+    setTimeout(function () {
+      var first = pop.querySelector('.lk-sw');
+      if (first && window.innerWidth > 767) first.focus({ preventScroll: true });
+    }, 40);
+  }
+  function close() {
+    if (!pop) return;
+    pop.classList.remove('show');
+    opened = false;
+    if (curBtn) curBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function boot() {
+    stampFontSizes(document.body);
+    /* 新插入的节点：补记字号并套上缩放（切板块后仍然跟随字号设置） */
+    if (window.MutationObserver) {
+      var pending = false;
+      new MutationObserver(function () {
+        if (pending) return;
+        pending = true;
+        setTimeout(function () {
+          pending = false;
+          var els = document.querySelectorAll('.sect, .mhero, .gmsgs, .ereader');
+          for (var i = 0; i < els.length; i++) if (!els[i].__fsStamped) { els[i].__fsStamped = true; stampFontSizes(els[i]); }
+        }, 60);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+    /* 明暗主题切换后重新套用访客配色 */
+    new MutationObserver(function () {
+      var ac = ls(KEYS.accent, '');
+      if (ac) applyAccent(ac);
+    }).observe(d, { attributes: true, attributeFilter: ['data-theme'] });
+
+    ['fontBtnDesk', 'fontBtnMob'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.setAttribute('aria-expanded', 'false');
+      b.setAttribute('title', '外观设置：配色 / 字体 / 字号');
+      b.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (opened && curBtn === b) close(); else open(b);
+      });
+    });
+    document.addEventListener('click', function (e) {
+      if (!opened) return;
+      if (pop.contains(e.target)) return;
+      if (e.target.closest && e.target.closest('#fontBtnDesk, #fontBtnMob')) return;
+      close();
+    });
+    window.addEventListener('resize', function () { if (opened) place(curBtn); });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  window.dsjieLook = { open: function () { open(document.getElementById('fontBtnDesk') || document.getElementById('fontBtnMob')); }, close: close };
+})();

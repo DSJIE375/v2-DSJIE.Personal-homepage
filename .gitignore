@@ -1,0 +1,20 @@
+# 运行期与敏感数据，不进仓库
+data/*.php
+data/*.json
+!data/content.example.json
+data/spamwords.txt
+data/thumbs/
+data/backups/
+uploads/*
+!uploads/.gitkeep
+files/*
+!files/.gitkeep
+!files/dsjie-logo.svg
+
+# 日志与系统杂物
+*.log
+.DS_Store
+Thumbs.db
+
+# 主机本地配置（可能含绝对路径）
+.user.ini

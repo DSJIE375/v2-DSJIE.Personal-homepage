@@ -1,0 +1,48 @@
+<?php
+/**
+ * 笔记 RSS 2.0 订阅源：读 data/content.json 的 essays，动态输出。
+ * 订阅地址：/feed.php（页面 head 已加 alternate link，阅读器可自动发现）。
+ */
+require __DIR__ . '/lib.php';
+
+$data   = load_data();
+$site   = $data['site'] ?? [];
+$essays = $data['essays'] ?? [];
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$host   = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+$xe     = static function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+
+header('Content-Type: application/rss+xml; charset=utf-8');
+
+$title = (string)($site['seo_title'] ?? ($site['name'] ?? 'DSJIE'));
+$desc  = (string)($site['seo_desc'] ?? 'DSJIE 的笔记与作品更新');
+
+echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+echo '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">' . "\n<channel>\n";
+echo '<title>' . $xe($title) . '</title>' . "\n";
+echo '<link>' . $xe($host) . '/</link>' . "\n";
+echo '<description>' . $xe($desc) . '</description>' . "\n";
+echo '<atom:link href="' . $xe($host) . '/feed.php" rel="self" type="application/rss+xml"/>' . "\n";
+echo '<language>zh-CN</language>' . "\n";
+echo '<lastBuildDate>' . date('r') . '</lastBuildDate>' . "\n";
+
+// essays 存储为新 → 旧；RSS 惯例旧 → 新
+foreach (array_reverse($essays) as $es) {
+    $t   = str_replace('.', '-', (string)($es['date'] ?? ''));
+    $ts  = $t !== '' ? (int)@strtotime($t) : 0;
+    if ($ts <= 0) $ts = time();
+    $body = trim((string)($es['excerpt'] ?? ''));
+    $full = trim((string)($es['content'] ?? ''));
+    if ($full !== '' && $full !== $body) $body = ($body !== '' ? $body . "\n\n" : '') . $full;
+    $gid = (string)($es['id'] ?? md5((string)($es['title'] ?? '') . $ts));
+    echo "<item>\n";
+    echo '<title>' . $xe((string)($es['title'] ?? '')) . '</title>' . "\n";
+    echo '<link>' . $xe($host) . '/</link>' . "\n";
+    echo '<guid isPermaLink="false">' . $xe($gid) . '</guid>' . "\n";
+    echo '<pubDate>' . date('r', $ts) . '</pubDate>' . "\n";
+    echo '<description>' . $xe($body) . '</description>' . "\n";
+    echo "</item>\n";
+}
+
+echo "</channel>\n</rss>\n";

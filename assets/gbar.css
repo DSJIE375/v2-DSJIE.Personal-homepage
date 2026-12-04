@@ -1,0 +1,4 @@
+/* gbar: 前后台通用滚动进度条（框架共享文件——只在本文件实现，前后台各自勿再写一套） */
+.gbar{position:absolute;height:3px;z-index:6;pointer-events:none;opacity:0;transition:opacity .2s ease;}
+.gbar.on{opacity:1;}
+.gbar i{display:block;height:100%;width:0;background:var(--navon,var(--btntx,#555));transition:width .1s linear;}

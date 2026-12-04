@@ -1,0 +1,8 @@
+# 禁止通过 Web 访问数据目录（配置/账号/访问日志）
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

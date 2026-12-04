@@ -1,0 +1,30 @@
+<?php
+/**
+ * DSJIE 个人主页 - 入口
+ * 依次输出：① 头部+桌面侧栏 ② 桌面导航+主内容 ③ 移动端+页脚+脚本
+ * （拆分仅为便于维护，等价于单文件模板）
+ */
+
+// 致命错误兜底：白屏换成统一的 500 页面（不暴露任何内部信息）
+register_shutdown_function(function () {
+    $err = error_get_last();
+    if (!$err) return;
+    $fatal = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR];
+    if (!in_array((int)$err['type'], $fatal, true)) return;
+    if (headers_sent()) return;
+    http_response_code(500);
+    require_once __DIR__ . '/error.php';
+    error_page(500, '服务器开小差了', '刚才那一下没处理成功。稍等片刻刷新页面，通常就好了。');
+});
+
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+
+header('Pragma: no-cache');
+/* 未部署（缺管理员账号或站点身份）→ 自动进入安装向导；已部署正常访问，不触碰向导 */
+if (!is_file(__DIR__ . '/data/identity.php') || !is_file(__DIR__ . '/data/admin.json')) {
+  header('Location: install.php');
+  exit;
+}
+require __DIR__ . '/index_part1.php';
+require __DIR__ . '/index_part2.php';
+require __DIR__ . '/index_part3.php';

@@ -1,0 +1,134 @@
+<?php
+/**
+ * 统一错误页渲染器
+ * ------------------------------------------------------------------
+ * 404 / 403 / 500 共用同一套版式：品牌头 → 状态码 → 插画 → 说明 → 操作 → 页脚。
+ * 设计变量与前台完全一致，明暗主题跟随访问者的选择。
+ * 调用方式（各错误页里）：
+ *   require __DIR__ . '/error.php';
+ *   error_page(404, '页面走丢了', '这个地址没有内容，也许是链接写错了一个字母。');
+ */
+
+/** 读取站点名（失败时回退，绝不影响错误页本身） */
+function error_site_name(): string {
+    $file = __DIR__ . '/data/content.json';
+    if (!is_file($file)) return 'DSJIE';
+    $raw = @file_get_contents($file);
+    if (!is_string($raw) || $raw === '') return 'DSJIE';
+    $j = json_decode($raw, true);
+    $name = is_array($j) ? trim((string)($j['site']['name'] ?? '')) : '';
+    return $name !== '' ? $name : 'DSJIE';
+}
+
+/** 错误插画（ASCII，按状态码切换） */
+function error_art(int $code): string {
+    if ($code === 403) {
+        return "   .----.\n  / .--. \\\n  | |  | |\n  | '--' |\n   '----'";
+    }
+    if ($code >= 500) {
+        return "  .--------.\n  |  !  !  |\n  |   __   |\n  |  |__|  |\n  '--------'";
+    }
+    return "  /\\_/\\\n ( o.o )\n  > ^ <\n (___)";
+}
+
+/**
+ * @param array<int,array{href:string,label:string,primary?:bool}> $actions
+ */
+function error_page(int $code, string $title, string $desc = '', array $actions = []): void {
+    if (!headers_sent()) http_response_code($code);
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/404.php'));
+    $dir = rtrim(dirname($script), '/');
+    if (preg_match('#/admin$#', $dir)) $dir = rtrim(dirname($dir), '/');   // 后台里调用时回站点根
+    $base = ($dir === '.' || $dir === '/') ? '' : $dir;
+    $site = error_site_name();
+    $siteInitial = function_exists('mb_substr') ? mb_substr($site, 0, 1, 'UTF-8') : (preg_match('/^./us', $site, $im) ? $im[0] : 'D');
+    if (!$actions) {
+        $actions = [
+            ['href' => $base . '/', 'label' => '回首页', 'primary' => true],
+            ['href' => 'javascript:history.back()', 'label' => '返回上一页'],
+        ];
+    }
+    $btns = '';
+    foreach ($actions as $a) {
+        $cls = !empty($a['primary']) ? 'btn primary' : 'btn';
+        $btns .= '<a class="' . $cls . '" href="' . htmlspecialchars((string)$a['href'], ENT_QUOTES, 'UTF-8') . '">'
+            . htmlspecialchars((string)$a['label'], ENT_QUOTES, 'UTF-8') . '</a>';
+    }
+    $kicker = $code === 404 ? 'Page Not Found' : ($code === 403 ? 'Access Denied' : 'Server Error');
+    ?><!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title><?= $code ?> · <?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
+<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
+<style>
+:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
+html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
+*{box-sizing:border-box;}
+body{
+  margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:var(--bg);color:var(--t1);
+  font-family:MiSans,"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  padding:24px;text-align:center;-webkit-font-smoothing:antialiased;
+  transition:background .25s ease,color .25s ease;
+}
+.card{
+  width:min(460px,94vw);padding:36px 30px 30px;
+  background:var(--card);border:1px solid var(--border);border-radius:26px;
+  box-shadow:0 8px 26px rgba(0,0,0,.08);
+  animation:ep-in .42s ease both;
+}
+@keyframes ep-in{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+.brand{display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:20px;}
+.brand i{
+  width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  background:var(--btnbg);color:var(--btntx);font-style:normal;font-weight:800;font-size:15px;
+}
+.brand span{font-size:12.5px;font-weight:700;letter-spacing:2px;color:var(--t2);}
+.kicker{font-size:10.5px;letter-spacing:4px;color:var(--t3);text-transform:uppercase;}
+h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:1;}
+.art{
+  font:700 13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--t3);
+  white-space:pre;margin:16px 0 6px;user-select:none;
+}
+.say{color:var(--t2);font-size:14px;line-height:1.85;margin:10px auto 0;max-width:22em;}
+.acts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px;}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-height:42px;padding:0 26px;border:1px solid var(--border);border-radius:980px;
+  color:var(--t1);font-size:13.5px;font-weight:600;letter-spacing:.5px;
+  text-decoration:none;transition:.18s;background:transparent;
+}
+.btn:hover{background:var(--tint);border-color:var(--t1);}
+.btn:active{transform:scale(.97);}
+.btn.primary{background:var(--btnbg);border-color:transparent;color:var(--btntx);}
+.btn.primary:hover{opacity:.86;}
+.tiny{margin-top:26px;font-size:11.5px;color:var(--t3);letter-spacing:.5px;}
+.tiny a{color:var(--t3);text-decoration:none;}
+.tiny a:hover{color:var(--t1);}
+:where(a,button):focus-visible{outline:2px solid var(--t1);outline-offset:3px;}
+@media (max-width:520px){
+  .card{padding:28px 20px 24px;border-radius:20px;}
+  h1{font-size:56px;}
+  .art{font-size:11.5px;}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<main class="card" role="main">
+  <div class="brand"><i><?= htmlspecialchars($siteInitial, ENT_QUOTES, 'UTF-8') ?></i><span><?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></span></div>
+  <span class="kicker"><?= htmlspecialchars($kicker, ENT_QUOTES, 'UTF-8') ?></span>
+  <h1><?= $code ?></h1>
+  <div class="art" aria-hidden="true"><?= htmlspecialchars(error_art($code), ENT_QUOTES, 'UTF-8') ?></div>
+  <p class="say"><b><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></b><?= $desc !== '' ? '<br>' . htmlspecialchars($desc, ENT_QUOTES, 'UTF-8') : '' ?></p>
+  <div class="acts"><?= $btns ?></div>
+  <p class="tiny"><a href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/privacy.php">隐私说明</a> · <?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></p>
+</main>
+</body>
+</html><?php
+}
