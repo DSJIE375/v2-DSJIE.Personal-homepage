@@ -16,7 +16,7 @@ function release_current_version(): string {
         $version = trim((string)@file_get_contents($file));
         if ($version !== '' && preg_match('/^[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/', $version)) return $version;
     }
-    return defined('SITE_RELEASE') ? SITE_RELEASE : 'V2.7.7';
+    return defined('SITE_RELEASE') ? SITE_RELEASE : 'V2.7.8';
 }
 
 function release_meta_file(): string {
@@ -91,7 +91,7 @@ function release_http_get(string $url): array {
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 12,
-            CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage-Updater/2.7.7',
+            CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage-Updater/2.7.8',
             CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'],
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_ENCODING => '',
@@ -111,7 +111,7 @@ function release_http_get(string $url): array {
         } else {
             $ctx = stream_context_create(['http' => [
                 'method' => 'GET', 'timeout' => 12, 'ignore_errors' => true,
-                'header' => "User-Agent: DSJIE-Personal-Homepage-Updater/2.7.7\r\nAccept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n",
+                'header' => "User-Agent: DSJIE-Personal-Homepage-Updater/2.7.8\r\nAccept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n",
             ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
             $streamBody = @file_get_contents($url, false, $ctx);
             if (is_string($streamBody)) {

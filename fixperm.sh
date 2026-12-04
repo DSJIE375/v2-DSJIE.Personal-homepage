@@ -1,5 +1,5 @@
 #!/bin/sh
-# DSJIE V2.7.6 权限修复（不使用 777）
+# DSJIE V2.7.8-Personal-homepage 权限修复（不使用 777）
 set -eu
 cd "$(dirname "$0")"
 

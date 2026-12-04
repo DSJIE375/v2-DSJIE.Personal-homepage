@@ -4,7 +4,7 @@
 
 ## 发布前
 
-- [ ] 确认 `version.txt` 是本次唯一的程序版本号来源，例如 `V2.7.7`。
+- [ ] 确认 `version.txt` 是本次唯一的程序版本号来源，例如 `V2.7.8-Personal-homepage`。
 - [ ] 更新 `CHANGELOG.md`，写清楚新增、修复、兼容性变化和升级注意事项。
 - [ ] 更新 `README.md` 与 `docs/` 中的版本号和安装/升级说明。
 - [ ] 检查 `.gitignore`，确认 `data/` 运行数据、账号、身份密钥、SMTP 配置、日志、备份、缩略图、上传文件、下载文件和 `.user.ini` 不会进入公开包。
@@ -17,8 +17,8 @@
 ## 发布步骤
 
 1. 将已验收源码合并到正式分支。
-2. 在 GitHub 创建标签 `v2.7.7`，指向本次通过检查的提交。
-3. 创建正式 Release，标题写 `V2.7.7 - DSJIE 个人主页`。
+2. 在 GitHub 创建标签 `v2.7.8-Personal-homepage`，指向本次通过检查的提交。
+3. 创建正式 Release，标题写 `V2.7.8-Personal-homepage - DSJIE 个人主页`。
 4. 粘贴 `CHANGELOG.md` 对应版本的更新内容。
 5. 上传经隐私扫描的开源源码 ZIP（可选，但推荐）；不要上传完整运行备份。
 6. 发布后通过 `https://api.github.com/repos/DSJIE375/v2-DSJIE.Personal-homepage/releases/latest` 验证 `tag_name`、`html_url` 和 `zipball_url`。

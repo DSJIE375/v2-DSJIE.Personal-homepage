@@ -10,6 +10,9 @@ uploads/*
 files/*
 !files/.gitkeep
 !files/dsjie-logo.svg
+!files/dsjie-logo-animated.svg
+!files/dsjie-icon-192.png
+!files/dsjie-icon-512.png
 
 # 日志与系统杂物
 *.log

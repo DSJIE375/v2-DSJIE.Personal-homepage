@@ -1,8 +1,13 @@
-# DSJIE 个人主页 · V2.7.7
+# DSJIE 个人主页 · V2.7.8-Personal-homepage
 
 一个基于 PHP 的个人主页与内容管理系统。无需数据库，内容以 JSON 文件保存在站点本地；支持作品、笔记、图库、动态、友链、下载、留言、统计分析、装修中心、备份恢复和 GitHub 版本检查。
 
-> 当前源码版本：**V2.7.7**。程序更新由项目维护者在 GitHub Releases 发布；部署者只负责检查更新、下载和手动升级，不会在自己的网站上创建公共版本记录。
+> 当前源码版本：**V2.7.8-Personal-homepage**。程序更新由项目维护者在 GitHub Releases 发布；部署者只负责检查更新、下载和手动升级，不会在自己的网站上创建公共版本记录。
+
+## 官方项目
+
+- 官方 GitHub：[https://github.com/DSJIE375/v2-DSJIE.Personal-homepage](https://github.com/DSJIE375/v2-DSJIE.Personal-homepage)
+- 最新版本与下载：[https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases](https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases)
 
 ## 文档导航
 
@@ -12,6 +17,12 @@
 - [安全与隐私说明](docs/SECURITY.md)
 - [版本更新日志](CHANGELOG.md)
 - [开发者发布检查清单](docs/RELEASE_CHECKLIST.md)
+
+## 项目作者与品牌
+
+作者：**DSJIE**。官方 GitHub：[DSJIE 个人主页源码仓库](https://github.com/DSJIE375/v2-DSJIE.Personal-homepage)。项目默认示例资料会引导访问官方仓库；站点版权板块保留作者署名。
+
+新版品牌资源位于 `files/dsjie-logo.svg`（静态）和 `files/dsjie-logo-animated.svg`（动态描边）。
 
 ## 功能概览
 
