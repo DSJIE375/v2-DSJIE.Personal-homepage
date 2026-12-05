@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /**
  * 访客隐私说明
  * ------------------------------------------------------------------
@@ -10,12 +11,26 @@
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/security.php';
 require_once __DIR__ . '/inc/release.php';
+require_once __DIR__ . '/theme.php';
 
 sec_headers();
 
 $data = load_data();
 $site = (array)($data['site'] ?? []);
 $siteName = trim((string)($site['name'] ?? '')) ?: 'DSJIE';
+$themeColor = trim((string)($site['theme_color'] ?? ''));
+$themeRaw = ltrim($themeColor, '#');
+$privacyThemeCss = '';
+if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $themeColor)) {
+    $themeHex = strlen($themeColor) === 4
+        ? '#' . $themeColor[1] . $themeColor[1] . $themeColor[2] . $themeColor[2] . $themeColor[3] . $themeColor[3]
+        : $themeColor;
+    $privacyThemeCss = theme_palette_css($themeHex);
+} elseif (preg_match('/^[0-9a-fA-F]{6}$/', $themeRaw)) {
+    $privacyThemeCss = theme_palette_css('#' . $themeRaw);
+} elseif (preg_match('/^[0-9a-fA-F]{3}$/', $themeRaw)) {
+    $privacyThemeCss = theme_palette_css('#' . $themeRaw[0] . $themeRaw[0] . $themeRaw[1] . $themeRaw[1] . $themeRaw[2] . $themeRaw[2]);
+}
 $contactUrl = trim((string)($site['contact_url'] ?? ''));
 $contactText = trim((string)($site['contact_text'] ?? '联系站长'));
 $cfg = privacy_config();
@@ -36,11 +51,12 @@ if ($optedOut) {
 /** 本地存储条目表 */
 $storageRows = [
     ['dsjie_theme', '主题偏好（浅色 / 深色）', '本机'],
-    ['dsjie_font / dsjie_fw / dsjie_fs / dsjie_lh', '外观偏好：字体、字重、字号、行距', '本机'],
+    ['dsjie_fw / dsjie_fs / dsjie_lh', '外观偏好：字重、字号、行距', '本机'],
     ['dsjie_accent', '外观偏好：你自己选的主色（留空=跟随站点）', '本机'],
     ['dsjie_analytics_visitor', '匿名统计 ID（随机生成，无法反查到人）', '本机 + 统计事件'],
     ['dsjie_tour_v6', '是否看过新手引导', '本机'],
     ['dsjie_privacy_ack', '是否确认过隐私说明', '本机'],
+    ['mz-vol / mz-mode / mz-last / mz-mute / mz-collapsed', '音乐播放器偏好：音量、播放模式、上次听到的曲目与进度、是否静音或收起', '本机'],
 ];
 ?>
 <!DOCTYPE html>
@@ -54,12 +70,13 @@ $storageRows = [
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
 <link rel="stylesheet" href="assets/ui.css?v=1">
+<link rel="stylesheet" href="assets/misans/MiSans.min.css">
 <style>
 :root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
 html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
 *{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--t2);line-height:1.75;
-  font-family:MiSans,"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;transition:background .25s,color .25s;}
 .wrap{width:min(760px,92vw);margin:0 auto;padding:34px 0 70px;}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
@@ -78,13 +95,15 @@ h2:first-of-type{margin-top:8px;}
 p{margin:0 0 10px;font-size:13.8px;}
 ul{margin:6px 0 12px;padding-left:20px;font-size:13.8px;}
 li{margin:3px 0;}
-table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:13px;}
+table{width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0 14px;font-size:13px;}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;}
 th{color:var(--t3);font-weight:600;font-size:12px;letter-spacing:.5px;}
 td{color:var(--t2);}
 td:first-child{color:var(--t1);white-space:nowrap;}
+.privacy-table td:first-child{white-space:normal;overflow-wrap:anywhere;word-break:break-word;}
+.privacy-table code{white-space:normal;}
 code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--tint);
-  border-radius:5px;padding:1px 5px;color:var(--t1);}
+  border-radius:5px;padding:1px 5px;color:var(--t1);overflow-wrap:anywhere;word-break:break-word;}
 .note{background:var(--tint);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--t2);margin:10px 0 4px;}
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 22px;
@@ -100,10 +119,17 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 @media (max-width:560px){
   .card{padding:24px 18px 20px;border-radius:18px;}
   h1{font-size:21px;}
-  table{font-size:12.5px;}
-  th:nth-child(3),td:nth-child(3){display:none;}
+  .privacy-table,.privacy-table tbody,.privacy-table tr{display:block;width:100%;}
+  .privacy-table{font-size:12.5px;}
+  .privacy-table thead{display:none;}
+  .privacy-table tr{padding:8px 11px;margin:9px 0;border:1px solid var(--border);border-radius:11px;}
+  .privacy-table td{display:grid;grid-template-columns:66px minmax(0,1fr);gap:8px;padding:6px 0;border:0;overflow-wrap:anywhere;word-break:break-word;}
+  .privacy-table td:first-child{display:block;padding:0 0 7px;white-space:normal;font-weight:600;}
+  .privacy-table td:not(:first-child)::before{content:attr(data-label);font-size:12px;color:var(--t3);}
+  .privacy-table code{white-space:normal;}
 }
 </style>
+<?= $privacyThemeCss ?>
 </head>
 <body>
 <div class="wrap">
@@ -124,13 +150,13 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     <?php endif; ?>
 
     <h2>一、会记录什么</h2>
-    <table>
+    <table class="privacy-table">
       <thead><tr><th>记录内容</th><th>用在哪里</th><th>保存时长</th></tr></thead>
       <tbody>
-        <tr><td>访问日志</td><td>访问时间、页面地址、来路、设备与浏览器类型、IP 地址</td><td><?= $retainVisits ?> 天</td></tr>
-        <tr><td>点击统计</td><td>匿名随机 ID、浏览了哪个板块、点了什么按钮、下载了什么</td><td><?= $retainEvents ?> 天</td></tr>
-        <tr><td>留言内容</td><td>你主动填写的昵称 / QQ、邮箱、留言正文与时间</td><td>直到你或站长删除</td></tr>
-        <tr><td>本地偏好</td><td>主题、字号、是否看过引导与更新提示</td><td>存在你本机，随时可清</td></tr>
+        <tr><td>访问日志</td><td data-label="用途">访问时间、页面地址、来路、设备与浏览器类型、IP 地址</td><td data-label="保留"><?= $retainVisits ?> 天</td></tr>
+        <tr><td>点击统计</td><td data-label="用途">匿名随机 ID、浏览了哪个板块、点了什么按钮、下载了什么</td><td data-label="保留"><?= $retainEvents ?> 天</td></tr>
+        <tr><td>留言内容</td><td data-label="用途">你主动填写的昵称 / QQ、邮箱、留言正文与时间</td><td data-label="保留">直到你或站长删除</td></tr>
+        <tr><td>本地偏好</td><td data-label="用途">主题、字号、是否看过引导与更新提示</td><td data-label="保留">存在你本机，随时可清</td></tr>
       </tbody>
     </table>
     <div class="note">累计浏览次数只做加一计数，不与你个人关联。IP 地址仅用于统计独立访客与拦截垃圾请求，不用于画像或定向推荐。</div>
@@ -145,11 +171,11 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 
     <h2>三、Cookie 与本地存储</h2>
     <p>本站不写广告 Cookie。只在本机（localStorage）保存以下偏好：</p>
-    <table>
+    <table class="privacy-table">
       <thead><tr><th>名称</th><th>作用</th><th>位置</th></tr></thead>
       <tbody>
         <?php foreach ($storageRows as $row): ?>
-        <tr><td><code><?= e($row[0]) ?></code></td><td><?= e($row[1]) ?></td><td><?= e($row[2]) ?></td></tr>
+        <tr><td><code><?= e($row[0]) ?></code></td><td data-label="作用"><?= e($row[1]) ?></td><td data-label="位置"><?= e($row[2]) ?></td></tr>
         <?php endforeach; ?>
       </tbody>
     </table>

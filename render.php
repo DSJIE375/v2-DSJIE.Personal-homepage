@@ -81,7 +81,7 @@ function render_about(array $d): string {
          . "<div class='skwrap'>" . $skills . "</div><div class='radar'></div>". render_heatmap_html() ."</section>";
 }
 
-/** 作品（封面：图片链接显示图；未填 → 标题首字；有跳转链接时显示入口芯片） */
+/** 作品（卡片可跳转；封面：图片链接显示图，未填时显示标题首字） */
 function render_works(array $d): string {
     $h = "<section class='sect'>" . sect_head('作品', 'WORKS');
     foreach (ordered_content_items($d, 'works') as $w) {
@@ -95,9 +95,8 @@ function render_works(array $d): string {
         } else {
             $thumb = '<span>' . e(mb_substr($title, 0, 1, 'UTF-8')) . '</span>';
         }
-        $chip = $link !== '' ? "<span class='wlink'>跳转链接 ↗</span>" : '';
         $pin = !empty($w['pinned']) ? "<span class='pin-tag'>置顶</span>" : '';
-        $h .= "<{$tag} class='wcard'{$attr}><div class='wthumb'>" . $thumb . "</div>" . $chip
+        $h .= "<{$tag} class='wcard'{$attr}><div class='wthumb'>" . $thumb . "</div>"
             . "<div class='winfo'><h3>" . $pin . e($title) . "</h3>"
             . "<p>" . e($w['desc'] ?? '') . "</p>"
             . "<span class='wtag'>" . e($w['tech'] ?? '') . "</span>" . "</div></{$tag}>";
@@ -110,17 +109,19 @@ function render_works(array $d): string {
 /** 随笔（整文随卡片隐藏携带，点击弹阅读器） */
 function render_essays(array $d): string {
     $h = "<section class='sect'>" . sect_head('笔记', 'NOTES');
+    $hasItems = false;
     foreach (ordered_content_items($d, 'essays') as $es) {
+        $hasItems = true;
         $full = trim((string)($es['content'] ?? ''));
         $pin = !empty($es['pinned']) ? "<span class='pin-tag'>置顶</span>" : '';
-        $h .= "<div class='ecard'><h3>" . $pin . e($es['title'] ?? '') . "</h3>"
+        $h .= "<div class='ecard brand-watermark'><h3>" . $pin . e($es['title'] ?? '') . "</h3>"
             . "<p>" . e($es['excerpt'] ?? '') . "</p>"
             . "<span class='edate'>" . e($es['date'] ?? '') . "</span>"
             . "<span class='emore'>阅读全文 ›</span>"
             . ($full !== '' ? "<div class='efull' hidden>" . nl2br(e($full)) . '</div>' : '')
             . '</div>';
     }
-    if (strpos($h, "class='ecard'") === false) $h .= ui_section_empty('essays');
+    if (!$hasItems) $h .= ui_section_empty('essays');
     $h = fold_apply($h, 'ecard', 3);
     return $h . '</section>';
 }

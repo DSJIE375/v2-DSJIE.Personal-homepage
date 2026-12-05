@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /**
  * 笔记 RSS 2.0 订阅源：读 data/content.json 的 essays，动态输出。
  * 订阅地址：/feed.php（页面 head 已加 alternate link，阅读器可自动发现）。

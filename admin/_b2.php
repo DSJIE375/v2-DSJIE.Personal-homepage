@@ -79,7 +79,7 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     $s['section_entitles'] = $entitles;
 
     // 主色与背景图（沿用原有字段，前台已有对应逻辑）
-    $tc = trim((string)($_POST['theme_color'] ?? ''));
+    $tc = !empty($_POST['theme_color_default']) ? '' : trim((string)($_POST['theme_color'] ?? ''));
     if ($tc === '' || preg_match('/^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/', $tc)) {
         $s['theme_color'] = $tc;
     }
@@ -98,6 +98,7 @@ function view_studio(): void {
     $side = array_filter(array_map('trim', explode(',', (string)($s['ui_sidebar'] ?? ''))));
     $titles = (array)($s['section_titles'] ?? []);
     $entitles = (array)($s['section_entitles'] ?? []);
+    $useDefaultColor = trim((string)($s['theme_color'] ?? '')) === '';
 
     echo '<style>
 .stg-warn{background:var(--tint);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:12.5px;color:var(--t2);margin-bottom:14px;line-height:1.7;}
@@ -119,6 +120,10 @@ function view_studio(): void {
 .stg-row:last-child{margin-bottom:0;}
 .stg-row span{color:var(--t2);}
 .stg-row input[type=color]{width:44px;height:28px;border:1px solid var(--border);border-radius:8px;background:transparent;padding:2px;cursor:pointer;}
+.stg-color-control{display:flex;align-items:center;gap:8px;}
+.stg-color-control input[type=color]:disabled{opacity:.55;cursor:not-allowed;}
+.stg-default-color{display:inline-flex;align-items:center;gap:4px;color:var(--t3);font-size:11px;white-space:nowrap;cursor:pointer;}
+.stg-default-color input{margin:0;accent-color:var(--t1);}
 .stg-row input[type=text],.stg-row select{width:130px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
 .stg-row select{width:110px;}
 .stg-seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;}
@@ -161,9 +166,9 @@ function view_studio(): void {
     echo '<div class="stg-side">';
 
     echo '<div class="stg-sec"><h3>配色与背景</h3>'
-        . '<div class="stg-row"><span>整站主色</span><input type="color" name="theme_color" id="fColor" value="' . e(($s['theme_color'] ?: '#111827')) . '"></div>'
+        . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
         . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
-        . '<p class="stg-tip">主色会派生明暗两套色板，文字、边框、按钮一起变；背景图建议用 1920×1080 以上的浅色图。</p>'
+        . '<p class="stg-tip">勾选“默认配色”即留空并使用默认黑白灰；选择主色后会派生明暗两套色板，文字、边框、按钮一起变。背景图建议用 1920×1080 以上的浅色图。</p>'
         . '</div>';
 
     echo '<div class="stg-sec"><h3>排版</h3>'
@@ -218,7 +223,7 @@ function view_studio(): void {
     echo '</div>';
 
     echo '<div class="stg-sec"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
-        . '<p class="stg-tip">保存后如需恢复默认：把主色清空、圆角选「标准」、密度「宽松」、动效「开启」。</p></div>';
+        . '<p class="stg-tip">保存后如需恢复默认：勾选“默认配色”、圆角选「标准」、密度「宽松」、动效「开启」。</p></div>';
 
     echo '</div></div></form>';
 
@@ -241,8 +246,17 @@ function view_studio(): void {
     r.setAttribute('data-motion',(form.querySelector('input[name=ui_motion]:checked')||{}).value==='off'?'off':'on');
     var fs=(document.getElementById('fFs')||{}).value||'100';
     r.style.setProperty('--fz', String(parseInt(fs,10)/100));
-    var color=(document.getElementById('fColor')||{}).value||'';
-    if(color){ r.style.setProperty('--t1', color); }
+    var colorInput=document.getElementById('fColor');
+    var defaultColor=document.getElementById('fColorDefault');
+    var useDefault=!!(defaultColor&&defaultColor.checked);
+    if(colorInput) colorInput.disabled=useDefault;
+    ['themeColorCss','accentCss'].forEach(function(id){
+      var style=d.getElementById(id);
+      if(style) style.disabled=useDefault;
+    });
+    var color=useDefault?'':((colorInput||{}).value||'');
+    var applyAccent=frame.contentWindow&&frame.contentWindow.__dsjieApplyAccent;
+    if(typeof applyAccent==='function') applyAccent(color);
     var bg=(document.getElementById('fBg')||{}).value||'';
     var b=d.body;
     if(b){

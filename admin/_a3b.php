@@ -23,14 +23,18 @@ header('Content-Type: text/html; charset=utf-8');
 // 手机端右上角菜单：模块面板（与前台 .mmenu-panel 同款），01-12 编号项
 $mitems = '';
 $mi = 0;
+$navGroupStarts = ['site' => '设置', 'works' => '内容', 'messages' => '互动与数据', 'release' => '维护'];
 foreach ($TYPES as $k => $tdef) {
+    if (isset($navGroupStarts[$k])) {
+        $mitems .= '<div class="admin-nav-group">' . e($navGroupStarts[$k]) . '</div>';
+    }
     $mitems .= '<a class="mitem' . ($k === $pnow ? ' on' : '') . '" href="index.php?p=' . $k . '" data-i="' . $mi . '"><span>' . sprintf('%02d', $mi + 1) . '</span>' . e($tdef['label']) . '</a>';
     $mi++;
 }
 echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--解除QQ空间限制图片外链-->
 <meta name="referrer" content="never">'
-   . '<title>后台管理 · ' . e($s['name']) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="../assets/gbar.css?v=1"><link rel="stylesheet" href="../assets/ui.css?v=1"><link rel="stylesheet" href="style.css?v=8">' . admin_palette() . $site_bg_js
-   . '<script>(function(){try{var fv=localStorage.getItem("dsjie_font");if(fv)document.documentElement.setAttribute("data-font",fv);}catch(e){}'
+   . '<title>后台管理 · ' . e($s['name']) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="../assets/gbar.css?v=1"><link rel="stylesheet" href="../assets/ui.css?v=1"><link rel="stylesheet" href="style.css?v=11">' . admin_palette() . $site_bg_js
+   . '<script>(function(){try{localStorage.removeItem("dsjie_font");}catch(e){}'
    . 'try{var fwv=localStorage.getItem("dsjie_fw");if(fwv){document.documentElement.style.setProperty("--fw",fwv);var wvn=parseInt(fwv,10);document.documentElement.style.setProperty("--fws",(wvn>700?((wvn-700)*0.85/300).toFixed(2):0)+"px");}}catch(e){}'
    . 'try{var fsz=localStorage.getItem("dsjie_fs");if(fsz&&fsz!=="100")document.documentElement.style.setProperty("--fz",String(parseInt(fsz,10)/100));}catch(e){}})();</script>'
    . '</head><body class="apage"><a class="skip-link" href="#aMain">跳到管理内容</a>';
@@ -42,6 +46,7 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
      'essays'    => "<path d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><path d='M14 3v5h5'/><path d='M9 13h6M9 17h6'/>",
      'gallery'   => "<rect x='3' y='3' width='18' height='18' rx='2'/><circle cx='8.5' cy='8.5' r='1.5'/><path d='M21 15l-5-5L5 21'/>",
      'downloads' => "<path d='M12 3v12'/><path d='M7 10l5 5 5-5'/><path d='M5 21h14'/>",
+     'music'     => "<path d='M9 18V6l10-2v12'/><circle cx='6.5' cy='18' r='2.5'/><circle cx='16.5' cy='16' r='2.5'/>",
      'updates'   => "<polyline points='22 12 18 12 15 21 9 3 6 12 2 12'/>",
      'friends'   => "<path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/><path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/>",
      'visits'    => "<circle cx='12' cy='12' r='9'/><path d='M3 12h18'/><path d='M12 3c2.6 3.4 2.6 14.6 0 18'/><path d='M12 3c-2.6 3.4-2.6 14.6 0 18'/>",
@@ -58,7 +63,7 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
    . '<div class="winbar"><div class="dots"><i></i><i></i><i></i></div>'
    . '<div class="wintitle">' . e($s['name']) . ' 后台 · 个人主页管理</div>'
    . '<button class="theme-btn mmenu" id="mMenuBtn" aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'
-   . '<button class="theme-btn font-btn" id="fontBtnDesk" aria-label="切换字体">Aa</button>'
+   . '<button class="theme-btn font-btn" id="fontBtnDesk" aria-label="外观设置">Aa</button>'
    . '<button class="theme-btn" id="aTheme" aria-label="切换主题">' . $themetog . '</button></div>'
    . '<div class="mmenu-panel">' . $mitems . '</div>'
    . '<div class="winbody">'
@@ -74,6 +79,9 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
    . '</aside>'
    . '<nav class="navcol"><div class="navlogo">' . e($first) . '</div><div class="navitems">';
 foreach ($TYPES as $k => $tdef) {
+    if (isset($navGroupStarts[$k])) {
+        echo '<div class="navgroup-title">' . e($navGroupStarts[$k]) . '</div>';
+    }
     $badge = ($k === 'messages' && count($data['messages'])) ? '<b class="cnt">' . count($data['messages']) . '</b>' : '';
     $icon  = $ICONS[$k] ?? $ICONS['site'];
     echo '<a class="navbtn' . ($k === $pnow ? ' on' : '') . '" href="index.php?p=' . $k . '">'
@@ -111,6 +119,7 @@ if ($spa) {
         elseif ($tdef['kind'] === 'messages') view_messages($data['messages']);
         elseif ($tdef['kind'] === 'account') view_account(admin_creds());
         elseif ($tdef['kind'] === 'perf') view_perf();
+        elseif ($tdef['kind'] === 'music') view_music();
         elseif ($tdef['kind'] === 'insight') view_insight();
         elseif ($tdef['kind'] === 'studio') view_studio();
         elseif ($tdef['kind'] === 'release') view_release();
@@ -155,9 +164,15 @@ echo '<footer class="afoot">' . e(rtrim((string)$s['name'], " .。\t")) . ' 后�
    . 'document.querySelectorAll(".tbl td[data-label]").forEach(function(td){var l=(td.getAttribute("data-label")||"").split("（")[0];if(l)td.setAttribute("data-label",l);});'
    . 'var keys=navbtns.map(function(a){return (a.getAttribute("href")||"").split("p=")[1]||"";});'
    . 'var cur=0;sects.forEach(function(s,k){if(s.classList.contains("on"))cur=k;});'
+   . 'function keepNavItemVisible(index){var box=document.querySelector(".navitems"),item=navbtns[index];if(!box||!item||!box.getClientRects().length)return;'
+   . 'var br=box.getBoundingClientRect(),ir=item.getBoundingClientRect(),gap=8,delta=0;'
+   . 'if(ir.top<br.top+gap)delta=ir.top-br.top-gap;else if(ir.bottom>br.bottom-gap)delta=ir.bottom-br.bottom+gap;'
+   . 'if(delta){if(box.scrollBy)box.scrollBy({top:delta,behavior:"smooth"});else box.scrollTop+=delta;}}'
+   . 'keepNavItemVisible(cur);'
    . 'function render(i){var N=sects.length;i=((i%N)+N)%N;cur=i;'
    . 'sects.forEach(function(s,k){s.classList.toggle("on",k===cur);});'
    . 'navbtns.forEach(function(b,k){b.classList.toggle("on",k===cur);});'
+   . 'keepNavItemVisible(cur);'
    . 'mitems.forEach(function(b,k){b.classList.toggle("on",k===cur);});'
    . 'if(scroll)scroll.scrollTop=0;'
    . 'if(pnum)pnum.textContent=(cur+1)+"/"+N;'
@@ -213,10 +228,8 @@ echo '<footer class="afoot">' . e(rtrim((string)$s['name'], " .。\t")) . ' 后�
    . 'fx.appendChild(row1);fx.appendChild(row2);fx.appendChild(frt);pop.appendChild(fx);document.body.appendChild(pop);'
    . 'var fsr=row1.querySelector("input"),fsb=row1.querySelector("b"),fwr=row2.querySelector("input"),fwb=row2.querySelector("b");'
    . 'function fget(k,d){try{var v=localStorage.getItem(k);return v||d;}catch(e){return d;}}'
-   . 'function sync(){var cur=document.documentElement.getAttribute("data-font")||"";'
-   . 'Array.prototype.forEach.call(pop.querySelectorAll("button[data-v]"),function(x){x.classList.toggle("on",x.getAttribute("data-v")===cur);});}'
    . 'var fsv=fget("dsjie_fs","100"),fwv=fget("dsjie_fw","400");'
-   . 'fsr.value=fsv;fsb.textContent=fsv+"%";fwr.value=fwv;fwb.textContent=fwv;sync();'
+   . 'fsr.value=fsv;fsb.textContent=fsv+"%";fwr.value=fwv;fwb.textContent=fwv;'
    . 'fsr.addEventListener("input",function(){var v=fsr.value;fsb.textContent=v+"%";'
    . 'try{localStorage.setItem("dsjie_fs",v);}catch(e){}'
    . 'document.documentElement.style.setProperty("--fz",String(parseInt(v,10)/100));});'
@@ -226,7 +239,7 @@ echo '<footer class="afoot">' . e(rtrim((string)$s['name'], " .。\t")) . ' 后�
    . 'document.documentElement.style.setProperty("--fws",(v>700?((v-700)*0.85/300).toFixed(2):0)+"px");});'
    . 'frt.addEventListener("click",function(){try{localStorage.removeItem("dsjie_fs");localStorage.removeItem("dsjie_fw");localStorage.removeItem("dsjie_font");}catch(e){}'
    . 'var ds=document.documentElement;ds.style.removeProperty("--fz");ds.style.removeProperty("--fw");ds.style.removeProperty("--fws");'
-   . 'ds.removeAttribute("data-font");fsr.value="100";fsb.textContent="100%";fwr.value="400";fwb.textContent="400";sync();});'
+   . 'ds.removeAttribute("data-font");fsr.value="100";fsb.textContent="100%";fwr.value="400";fwb.textContent="400";});'
    . 'var fbtn=document.getElementById("fontBtnDesk");'
    . 'if(fbtn)fbtn.addEventListener("click",function(ev){ev.stopPropagation();'
    . 'var show=pop.classList.toggle("show");if(show){var r=fbtn.getBoundingClientRect();pop.style.top=(r.bottom+8)+"px";'

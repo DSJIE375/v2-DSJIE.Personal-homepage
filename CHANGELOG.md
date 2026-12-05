@@ -1,3 +1,54 @@
+# V2.9.1 更新记录
+
+## 一份包通吃：新站和老站用同一个源码包
+
+- 打包方式简化为一个主包 `dsjie-universal-<版本>.zip`：新站解压即装，老站解压覆盖即升级，不用再区分增量包、完整包、安装包。
+- 包内不再包含 `data/`、`uploads/`、`files/`、`img/`、`config.php`、`.user.ini`，覆盖升级时这些路径一个字节都不会被改写（实测：覆盖后上述目录校验值与升级前完全一致）。
+- 新增 `boot.php` 统一引导（全站入口共用）：
+  - 全新站点没有 `config.php` 时，自动从 `config.example.php` 生成一份，随后进入安装向导；
+  - 自动补齐 `data/`、`uploads/`、`files/` 运行目录；
+  - 自动补 `data/.htaccess` 与 `data/index.php` 保护文件（已存在的绝不改动）；
+  - 老站用的是旧版 `config.php` 时，自动补齐本版新增的默认常量，不会出现「未定义常量」；
+  - `session.save_path` 指向不存在或不可写目录时，自动回退到系统临时目录（避免后台登录后又跳回登录页）。
+- 站点根目录不可写、配置生成失败时，输出一页人话说明，不再白屏。
+- 新增 `config.example.php` 配置模板；`config.php` 改为首次运行自动生成，并加入 `.gitignore`（不会误提交）。
+- 安装用的示例数据移到 `install-data/content.example.json`；老包放在 `data/content.example.json` 的写法仍然兼容。
+- 品牌 Logo 与 PWA 图标移到 `assets/brand/`，不再占用站长的 `files/` 下载目录。
+
+## 其它
+
+- 打包脚本 `tools/release.sh` 默认只出主包，需要小的增量包时加第二个参数才额外生成。
+- `check.php` 改为按 `version.txt` 判断版本，模板路径与新增模块（音乐播放器、统一引导）纳入自检。
+- 文档更新：README、`docs/INSTALL.md`、`docs/UPGRADE.md` 按「一份包」重写安装与升级流程。
+
+# V2.9.0 更新记录
+
+## 音乐播放器
+
+- 后台新增「音乐播放器」模块（第 18 个模块）：音频上传（支持多选，mp3 / m4a / aac / ogg / opus / wav / flac）、外部音频直链、曲目排序、启用停用、编辑、删除与试听。
+- 播放器设置：启用开关、列表标题、默认音量、默认播放模式、手机端是否显示、是否记住播放位置、是否允许下载、是否尝试自动播放。
+- 前台新增全站常驻播放器：播放/暂停、上一首/下一首、进度拖动、时间显示、音量与静音、播放列表（可搜索）、顺序/列表循环/单曲循环/随机、收起成小圆钮。
+- 播放器挂在页面外层，切换板块、打开搜索、查看大图都不会中断播放。
+- 支持手机锁屏 / 耳机线控 / 通知栏控制（Media Session API）。
+- 记住音量、播放模式与上次听到的位置（仅存访客本机，可在隐私说明中查看说明）。
+- 加载失败自动跳过下一首；默认 `preload="none"`，不点播放不消耗流量。
+- 快捷键：`Alt + 空格` 播放暂停，`Alt + ←/→` 切换曲目，`Esc` 关闭列表。
+- 音频存放在 `uploads/music/`，歌单在 `data/music.json`，备份与隐私说明已同步覆盖。
+
+## 升级与发布
+
+- 新增 `tools/release.sh`：一条命令产出增量更新包、跨版本包、完整源码包、全新安装包，以及 `latest.json` 和 `SHA256SUMS.txt`。
+- 新增 `tools/apply-update.php`：安全升级脚本，硬性跳过 `data/`、`uploads/`、`files/`、`img/`、`config.php`、`.user.ini`，支持 `--backup` 与 `--dry-run`。
+- 新增 `docs/UPGRADE.md`：三种包的使用场景、跳版本升级、GitHub 发布流程。
+- 新增 GitHub Actions 发布流程：推送 `v*` 标签自动做 PHP 8.0~8.4 语法检查、打包并上传 Release 附件。
+
+## 其它
+
+- README、更新中心文档补充音乐模块与三种升级包说明。
+- Service Worker 缓存版本 +1，升级后不会继续命中旧脚本。
+
+---
+
 # V2.7.8-Personal-homepage 更新记录
 
 ## 品牌标识与开源引导

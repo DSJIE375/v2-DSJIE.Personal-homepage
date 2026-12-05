@@ -127,7 +127,7 @@
     reveal.focus();
   }
 
-  var countdownDays = 0;
+  var countdownDays = null;
 
   function buildCountdownCard(days) {
     var card = document.createElement('div');
@@ -138,7 +138,9 @@
     icon.setAttribute('aria-hidden', 'true');
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11.5c0-1.8 2.7-3 6-3s6 1.2 6 3v1H6z" fill="var(--tint)" stroke="var(--t1)" stroke-width="1.2"/><path d="M5.5 12.5h13v5.8c0 1-.7 1.7-1.7 1.7H7.2c-.9 0-1.7-.7-1.7-1.7z" fill="var(--btnbg)" stroke="var(--t1)" stroke-width="1.2"/><path d="M3 20.5h18" stroke="var(--t1)" stroke-width="1.4" stroke-linecap="round"/><path d="M8 8V5m4 3V4m4 4V5" stroke="var(--t1)" stroke-width="1.3" stroke-linecap="round"/><path d="M7.2 5c-.6-.8 1.1-1.3.8-2.2 1.2 1 .8 1.7.3 2.2zm4 0c-.6-.8 1.1-1.3.8-2.2 1.2 1 .8 1.7.3 2.2zm4 0c-.6-.8 1.1-1.3.8-2.2 1.2 1 .8 1.7.3 2.2z" fill="#d99b42"/><circle cx="8" cy="14.6" r=".7" fill="var(--btntx)"/><circle cx="12" cy="16.4" r=".7" fill="var(--btntx)"/><circle cx="16" cy="14.6" r=".7" fill="var(--btntx)"/></svg>';
     var text = document.createElement('span');
-    text.textContent = '\u751f\u65e5\u5012\u8ba1\u65f6  /  ' + days + ' \u5929';
+    text.textContent = days === 0
+      ? '\u751f\u65e5\u5c31\u5728\u4eca\u5929\uff01'
+      : '\u751f\u65e5\u5012\u8ba1\u65f6  /  ' + days + ' \u5929';
     card.appendChild(icon);
     card.appendChild(text);
     return card;
@@ -148,7 +150,7 @@
      v186：每次 DOM 变化后自动补回来，刷新感消失 —— 手机上换板块再回关于也在。 */
   var hadAnchors = document.querySelectorAll('.hnow').length > 0;
   function ensureCountdown() {
-    if (!countdownDays) return;
+    if (countdownDays === null) return;
     var anchors = document.querySelectorAll('.hnow');
     if (!anchors.length) {
       /* 当前板块没有「最近在做」：不挂浮动卡片；只有整站本来就没这个位置时才放到页面底部 */
@@ -185,8 +187,14 @@
     if (!target) return;
 
     var remaining = dayNumber(target[0], target[1], target[2]) - dayNumber(today[0], today[1], today[2]);
-    if (remaining === 0) showBirthdayDialog();
-    else { countdownDays = remaining; ensureCountdown(); }
+    if (remaining === 0) {
+      countdownDays = 0;
+      showBirthdayDialog();
+      ensureCountdown();
+    } else {
+      countdownDays = remaining;
+      ensureCountdown();
+    }
     if (window.MutationObserver) {
       new MutationObserver(function () { scheduleEnsure(); })
         .observe(document.body, { childList: true, subtree: true });

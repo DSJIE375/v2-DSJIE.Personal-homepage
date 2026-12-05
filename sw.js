@@ -3,7 +3,7 @@
  * 静态资源 css/js/图：stale-while-revalidate（先用缓存、后台更新）
  * 统计与 API：不拦截，永远走网络
  */
-var CACHE = 'dsjie-sw-v5';
+var CACHE = 'dsjie-sw-v6';
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();

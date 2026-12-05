@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /** DSJIE 个人主页 - 公共装配：数据加载 + 桌面侧栏/移动端共享变量 */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/render.php';
@@ -116,16 +117,14 @@ if ($bg !== '' && !preg_match('/[\x00-\x1f\'"\\\\]/', $bg)) {
         $bg = substr($bg, 1);
     }
     $theme_css .= '<style id="siteBgCss">/*DSJIE-BG*/body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
-                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:rgba(10,12,20,.45);}'
-                . '[data-theme=light] body::after{background:rgba(244,246,250,.55);}'
+                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) 58%,transparent);}'
                 . '.mob{background:transparent;}'
-                . '.window{background:color-mix(in srgb,var(--card) 45%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
-                . '.lbox,.awin,.aside,.panel,.ahead,.anav{background:color-mix(in srgb,var(--card) 45%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
-                . '.msgbox{background:color-mix(in srgb,var(--tint) 55%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
+                . '.window{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
+                . '.lbox,.awin,.aside,.panel,.ahead,.anav{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
+                . '.msgbox{background:color-mix(in srgb,var(--tint) 70%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
                 . '</style>';
     $site_bg_js = '<style id="siteBgBackend">/*DSJIE-BG*/body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
-                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:rgba(10,12,20,.45);}'
-                . '[data-theme=light] body::after{background:rgba(244,246,250,.55);}'
+                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) 58%,transparent);}'
                 . 'body{background:transparent;}'
                 . '.lbox,.window,.side,.navcol,.panel{background:color-mix(in srgb,var(--card) 45%,transparent);}'
                 . '.msgbox{background:color-mix(in srgb,var(--tint) 55%,transparent);}'
@@ -180,4 +179,9 @@ if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $tc)) {
 } elseif (preg_match('/^[0-9a-fA-F]{3}$/', $raw)) {
     $accHex = '#' . $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2];
 }
-if ($accHex !== '') { $theme_css .= '<style id="accentCss">:root{--accent:' . $accHex . ';}html[data-theme="dark"]{--accent:' . _mix($accHex, '#ffffff', 0.70) . ';}</style>'; }
+if ($accHex !== '') {
+    $darkAccent = _mix($accHex, '#ffffff', 0.70);
+    $accentText = _contrast_text($accHex);
+    $darkAccentText = _contrast_text($darkAccent);
+    $theme_css .= '<style id="accentCss">:root{--accent:' . $accHex . ';--accent-tx:' . $accentText . ';}html[data-theme="dark"]{--accent:' . $darkAccent . ';--accent-tx:' . $darkAccentText . ';}</style>';
+}

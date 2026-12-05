@@ -1,4 +1,4 @@
-/* DSJIE deco v4 — PWA 注册 + 作品徽章拆分 + 留言表情条（移动端兜底加强版） */
+/* DSJIE deco v5 — PWA 注册 + 可展开作品标签 + 留言表情条 */
 (function () {
   'use strict';
 
@@ -28,6 +28,41 @@
       }
       if (html) el.innerHTML = html;
     }
+    refreshTagOverflow();
+  }
+
+  function measureTagOverflow(el) {
+    var expanded = el.classList.contains('expanded');
+    el.classList.remove('expanded');
+    var overflowing = el.scrollWidth > el.clientWidth + 1;
+    el.classList.toggle('wtag-overflow', overflowing);
+    if (overflowing) {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      el.setAttribute('aria-label', expanded ? '收起作品标签' : '展开全部作品标签');
+      if (expanded) el.classList.add('expanded');
+    } else {
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+      el.removeAttribute('aria-expanded');
+      el.removeAttribute('aria-label');
+    }
+  }
+
+  function refreshTagOverflow() {
+    window.requestAnimationFrame(function () {
+      var tags = document.querySelectorAll('.wtag[data-chips]');
+      for (var i = 0; i < tags.length; i++) measureTagOverflow(tags[i]);
+    });
+  }
+
+  function toggleTagList(el) {
+    if (!el || !el.classList.contains('wtag-overflow')) return false;
+    var expanded = el.classList.toggle('expanded');
+    el.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    el.setAttribute('aria-label', expanded ? '收起作品标签' : '展开全部作品标签');
+    return true;
   }
 
   /* 3) 留言表情条：emoji + 颜文字，点选插入光标处 */
@@ -88,6 +123,23 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+
+  document.addEventListener('click', function (e) {
+    var tag = e.target && e.target.closest ? e.target.closest('.wtag.wtag-overflow') : null;
+    if (!tag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggleTagList(tag);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var tag = e.target && e.target.closest ? e.target.closest('.wtag.wtag-overflow') : null;
+    if (!tag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    toggleTagList(tag);
+  });
+  window.addEventListener('resize', refreshTagOverflow);
 
   /* 兜底一：板块懒渲染，DOM 变化时补做 */
   if (window.MutationObserver) {

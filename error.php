@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /**
  * 统一错误页渲染器
  * ------------------------------------------------------------------
@@ -72,7 +73,7 @@ html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;
 body{
   margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:var(--bg);color:var(--t1);
-  font-family:MiSans,"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
   padding:24px;text-align:center;-webkit-font-smoothing:antialiased;
   transition:background .25s ease,color .25s ease;
 }
