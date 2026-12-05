@@ -1,20 +1,20 @@
 {
     "site": {
-        "name": "我的个人主页",
+        "name": "DSJIE.的个人主页",
         "avatar": "主页",
         "avatar_img": "",
         "logo": "files/dsjie-logo.svg",
-        "slogan1": "欢迎来到我的个人主页",
+        "slogan1": "欢迎来到DSJIE.的个人主页",
         "slogan2": "把喜欢的事，认真做下去",
         "welcome": "欢迎体验 DSJIE 个人主页。想查看项目源码、获取最新版本或反馈问题，欢迎访问官方 GitHub。",
         "hero_now": "最近在整理作品集，欢迎随便逛逛",
-        "footer": "Copyright © 2026 DSJIE. 保留所有权利。<br>作者：<a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>DSJIE</strong></a> · <a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\">官方 GitHub</a>",
-        "contact_text": "联系我",
-        "contact_url": "mailto:hello@example.com",
+        "footer": "Copyright © 2026 DSJIE. 保留所有权利。<br>作者：<a href=\"https://github.com/DSJIE375/\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>DSJIE</strong></a> · <a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\">官方 GitHub</a>",
+        "contact_text": "联系DSJIE.",
+        "contact_url": "mailto:dsjie375@qq.com",
         "ct_phone": "",
         "ct_email": "",
         "ct_addr": "",
-        "blog_text": "我的博客",
+        "blog_text": "DSJIE.的博客",
         "blog_url": "",
         "icp_text": "",
         "icp_url": "",
@@ -23,14 +23,14 @@
         "theme_color": "",
         "bg_image": "",
         "baidu_verify": "",
-        "seo_title": "我的个人主页",
+        "seo_title": "DSJIE.的个人主页",
         "seo_desc": "个人主页 · 作品、笔记、图库与留言板",
         "seo_keywords": "个人主页,作品集,博客",
         "birthday_enabled": "0",
         "birthday_calendar": "solar",
         "birthday_date": "01-01",
         "birthday_message": "生日快乐！愿新的一岁，所想皆如愿，日子闪闪发光。",
-        "app_title": "我的应用",
+        "app_title": "DSJIE.的应用",
         "app_version": "1.0.0",
         "app_intro": "在这里介绍你的应用，后台「站点设置」可以改。",
         "app_use": "下载安装包到设备\n允许未知来源应用后完成安装",
@@ -43,7 +43,7 @@
             },
             {
                 "label": "邮箱",
-                "url": "mailto:hello@example.com"
+                "url": "mailto:dsjie375@qq.com"
             },
             {
                 "label": "博客",
@@ -81,7 +81,7 @@
         "section_entitles": {}
     },
     "about": {
-        "intro": "你好，欢迎来到 DSJIE 个人主页。这里展示作品、笔记与日常记录。<br>本项目源码、版本更新与问题反馈请访问 <a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>DSJIE 官方 GitHub</strong></a>。<br>你可以在后台「关于我」中修改这段介绍。",
+        "intro": "你好，欢迎来到 DSJIE.个人主页。这里展示作品、笔记与日常记录。<br>本项目源码、版本更新与问题反馈请访问 <a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>DSJIE 官方 GitHub</strong></a>。<br>你可以在后台「关于我」中修改这段介绍。",
         "radar": "PHP:85\nJavaScript:80\nCSS:75\nLinux:70\n设计:60",
         "skills": ""
     },
