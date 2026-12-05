@@ -1,24 +1,25 @@
 /* ===== DSJIE v154.2 — 五项调整补丁（accent / 首屏钩子 / 分区差异化 / 键盘可达） ===== */
-:root{--accent:var(--t1, #111827);}
+:root{--accent:var(--t1, #111827);--accent-tx:var(--btntx, #ffffff);}
 /* 1. 品牌强调色：选中态 / 指示条 / 雷达 / 时间线 */
 .navslid{background:var(--accent)!important;}
 .mmenu-panel .navslid{background:var(--accent)!important;}
 .prog .navslid{background:var(--accent)!important;}
 .mmenu.on{background:var(--accent);border-color:var(--accent);}
 .pd.on{background:var(--accent);}
+.prog .pd.on span{color:var(--accent-tx,var(--btntx));}
 @media(max-width:767px){.prog .pd.on{background:var(--accent);border-color:var(--accent);}}
 .rdshape{stroke:var(--accent);fill:var(--rdfill);}
 .timeline:before{background:linear-gradient(180deg,var(--accent),var(--border));}
 .tlitem:before{background:var(--accent);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent);}
 .caret{background:var(--accent);}
 /* 1b. hover：按钮 / 链接 / 标签 / 图标 */
-.contact:hover,.mcontact:hover{background:var(--accent);border-color:var(--accent);color:#fff;}
+.contact:hover,.mcontact:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-tx,var(--btntx,#fff));}
 .contact.blogbtn:hover,.mcontact.blogbtn:hover{background:transparent;color:var(--accent);}
 .gsubmit:hover,.gsubmit2:hover,.showmore:hover,.dbtn:hover{background:var(--accent);}
-.sk:hover{background:var(--accent);color:#fff;}
+.sk:hover{background:var(--accent);color:var(--accent-tx,var(--btntx,#fff));}
 .sico:hover{color:var(--accent);border-color:var(--accent);}
-.gbtn:hover,.theme-btn:hover,.mmenu:hover,.eclose:hover{color:var(--accent);border-color:var(--accent);}
-.stage a:not(.wcard):not(.fcard):not(.sico):hover{color:var(--accent);border-bottom-color:var(--accent);}
+.gbtn:hover,.theme-btn:hover,.mmenu:hover,.eclose:hover{color:var(--t1);border-color:var(--t1);}
+.stage a:not(.wcard):not(.fcard):not(.sico):hover{color:var(--t1);border-bottom-color:var(--t1);}
 .ecard:hover{background:var(--tint);box-shadow:inset 3px 0 0 var(--accent);}
 .wcard:hover,.fcard:hover{box-shadow:var(--sh8);}
 /* 2. 首屏钩子：口号视觉锤 + 「最近在做」状态行 */
@@ -55,25 +56,17 @@ input:focus-visible,textarea:focus-visible{outline-offset:0;}
 /* —— v154.7.2：社交图标对齐 contact 交互（透明底 / 悬停变色 / 按压反馈） —— */
 .sico{background:transparent;border-color:var(--t1);color:var(--t1);}
 .sico span{color:inherit;}
-.sico:hover{background:var(--accent);border-color:var(--accent);color:#fff;transform:none;}
+.sico:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-tx,var(--btntx,#fff));transform:none;}
 .sico:active{transform:scale(.96);}
 
-/* —— v154.7.3：技术栈彩色徽章 / 版权水印 / 留言表情条（配套 assets/deco.js） —— */
+/* —— v154.7.3：技术栈徽章 / 版权水印 / 留言表情条（配套 assets/deco.js） —— */
 .wtag{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;border:0;background:none;padding:0;}
 .wchip{font-style:normal;display:inline-block;font-size:12px;line-height:1;padding:5px 9px;border-radius:8px;border:1px solid var(--border);color:var(--t2);background:var(--tint);transition:.18s;}
 .wchip:hover{transform:translateY(-1px);}
-.wk-php{color:#4f5b93;border-color:#8892bf66;background:#8892bf1f;}
-.wk-mysql{color:#00758f;border-color:#00758f59;background:#00758f1a;}
-.wk-javascript,.wk-js{color:#a0850b;border-color:#f0db4f80;background:#f0db4f26;}
-.wk-vue{color:#2f9e6e;border-color:#42b88366;background:#42b8831c;}
-.wk-html{color:#c2461f;border-color:#e34f2659;background:#e34f261a;}
-.wk-css{color:#2965f1;border-color:#2965f159;background:#2965f11a;}
-.wk-react{color:#087ea4;border-color:#087ea459;background:#087ea41a;}
-.wk-node{color:#3c873a;border-color:#3c873a59;background:#3c873a1a;}
-.wk-go{color:#0098a6;border-color:#00add859;background:#00add81a;}
-.copybox{position:relative;overflow:hidden;}
-.copybox::after{content:"";position:absolute;right:12px;bottom:6px;width:48px;height:48px;opacity:.13;pointer-events:none;background:url(../files/dsjie-logo.svg) center/contain no-repeat;}
-.copybox p{position:relative;z-index:1;}
+.wtag .wchip{color:var(--t1);border-color:var(--border);background:var(--tint);}
+.brand-watermark{position:relative;overflow:hidden;}
+.brand-watermark::after{content:"";position:absolute;right:12px;bottom:6px;width:48px;height:48px;opacity:.13;pointer-events:none;background:url(../assets/brand/dsjie-logo.svg) center/contain no-repeat;}
+.brand-watermark>*{position:relative;z-index:1;}
 .lb .gimg{width:min(88vw,82vh,760px);height:min(88vw,82vh,760px);max-height:none;flex:none;border-radius:20px;}
 .emojibar{display:flex;flex-direction:column;gap:6px;margin:8px 0 2px;}
 .emojibar .erow{display:flex;flex-wrap:wrap;gap:5px;}
@@ -91,7 +84,7 @@ input:focus-visible,textarea:focus-visible{outline-offset:0;}
 @media (pointer:coarse){.emojibar .erow:last-child button{font-size:13px;}}
 .pin-tag{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:5px;background:var(--t1);color:var(--btntx);font-size:10px;font-weight:600;line-height:1.5;vertical-align:middle;}
 
-/* ===== v176.1 — 访问热力图 v2：黑白灰阶随主题 / 滚动条可见 / 初始定位本月 / 跟手数值 ===== */
+/* ===== v176.1 — 访问热力图 v2：色阶随主题配色 / 滚动条可见 / 初始定位本月 / 跟手数值 ===== */
 :root{--hme:#e6e6e6;--hml1:#c2c2c2;--hml2:#8f8f8f;--hml3:#4b4b4b;--hml4:#111827;}
 html[data-theme="dark"]{--hme:#1e1e1e;--hml1:#404040;--hml2:#737373;--hml3:#a8a8a8;--hml4:#f5f5f5;}
 .hm-wrap{margin:18px 0 4px;padding:14px 16px;border-radius:16px;background:var(--tint);position:relative;}
@@ -119,3 +112,28 @@ html[data-theme="dark"]{--hme:#1e1e1e;--hml1:#404040;--hml2:#737373;--hml3:#a8a8
 .hm-tip.on{opacity:1;}
 @media(hover:hover){.hm-grid i:hover{transform:scale(1.4);}}
 @media(max-width:767px){.hm-wrap{padding:12px;}.hm-cell{width:12px;height:12px;border-radius:3px;}.hm-grid{grid-template-rows:repeat(7,12px);gap:4px;}.hm-months{grid-auto-columns:12px;gap:4px;}}
+
+/* 作品技术标签：单行省略，点击展开 */
+.wtag:not([data-chips]){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wtag[data-chips]{position:relative;display:flex;flex-wrap:nowrap;max-width:100%;overflow:hidden;white-space:nowrap;}
+.wtag[data-chips] .wchip{flex:none;}
+.wtag.wtag-overflow{cursor:pointer;}
+.wtag.wtag-overflow:not(.expanded)::after{content:"…";position:absolute;top:0;right:0;bottom:0;display:flex;align-items:center;padding:0 6px;background:var(--tint);color:var(--t2);font-weight:700;}
+.wtag.expanded{flex-wrap:wrap;overflow:visible;}
+
+/* 移动端导航点击/按压时，选中文字始终与强调色保持对比 */
+.prog .pd.on,.prog .pd.on:hover,.prog .pd.on:focus,.prog .pd.on:active{background:transparent!important;border-color:transparent!important;}
+.prog .pd.on span,.prog .pd.on:hover span,.prog .pd.on:focus span,.prog .pd.on:active span{color:var(--accent-tx,var(--btntx,#fff))!important;}
+.mmenu-panel .mitem.on,.mmenu-panel .mitem.on:hover,.mmenu-panel .mitem.on:active{color:var(--accent-tx,var(--btntx,#fff))!important;}
+.mmenu-panel .mitem.on span,.mmenu-panel .mitem.on:hover span,.mmenu-panel .mitem.on:active span{color:var(--accent-tx,var(--btntx,#fff))!important;opacity:1!important;}
+.contact,.mcontact{border-color:var(--t1);color:var(--t1);}
+.contact:hover,.mcontact:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-tx,var(--btntx,#fff));}
+.contact.blogbtn,.mcontact.blogbtn{background:var(--btnbg);border-color:var(--btnbg);color:var(--btntx);}
+.contact.blogbtn:hover,.mcontact.blogbtn:hover{background:transparent;border-color:var(--t1);color:var(--t1);}
+.sico span{color:inherit;}
+.bdev,.pin-tag{background:var(--btnbg);color:var(--btntx);}
+.guide,.toast,.hm-tip{background:var(--accent);color:var(--accent-tx,var(--btntx,#fff));}
+.rbar i{background:var(--accent);}
+.gsubmit:hover,.gsubmit2:hover,.showmore:hover,.dbtn:hover{border-color:var(--accent);color:var(--accent-tx,var(--btntx,#fff));}
+.emojibar button:hover,.lk-reset:hover{border-color:var(--t1);color:var(--t1);}
+.lk-range{accent-color:var(--accent);}

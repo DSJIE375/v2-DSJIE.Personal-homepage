@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /** Minimal SMTP transport for guestbook notifications; supports SSL, STARTTLS and AUTH LOGIN. */
 function site_smtp_write($socket, string $data): bool {
     while ($data !== '') {

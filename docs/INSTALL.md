@@ -6,10 +6,11 @@
 
 ## 2. 上传源码
 
-1. 下载 GitHub Releases 中的源码 ZIP。
+1. 下载 GitHub Releases 里的 `dsjie-universal-<版本>.zip`（新站、老站都是这一个包）。
 2. 解压到电脑。
-3. 将源码文件上传到网站根目录。
-4. 首次安装使用源码包自带的 `data/content.example.json`，安装向导会初始化 `data/content.json`。
+3. 把解压出来的文件上传到网站根目录（`index.php` 所在的那一层）。
+4. 不用手动建 `data/`、`uploads/`、`files/`，第一次访问会自动创建；也不用手动准备 `config.php`，程序会用 `config.example.php` 生成一份。
+5. 示例内容来自 `install-data/content.example.json`，安装向导会据此生成 `data/content.json`。
 
 不要把运行中的网站数据包或备份包上传到公开仓库。
 
@@ -44,3 +45,12 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }
 ```
 
 请确认 `uploads/` 与 `files/` 中的 PHP 文件不能被执行。
+
+---
+
+## 音乐模块（v2.9.0 起）
+
+- 音频上传目录：`uploads/music/`，与 `uploads/` 使用同一套权限（755，属主为 PHP 运行用户）。
+- 单曲上限取服务器 `upload_max_filesize` / `post_max_size` 与 64MB 的较小值；改大需要同时改 PHP 配置和 `config.php` 的 `MAX_UPLOAD_MB`。
+- 不需要额外扩展或 ffmpeg；音频原样保存，播放由浏览器解码。
+- 后台入口：左侧导航「音乐播放器」。

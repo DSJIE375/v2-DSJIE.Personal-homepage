@@ -1,7 +1,7 @@
 /* =====================================================================
    访客外观面板（v186）
    - 挂在标题栏 / 手机顶栏的「Aa」上
-   - 可调：配色、字体、字号、字重、行距
+   - 可调：配色、字号、字重、行距
    - 改完立即生效，只存在访客自己的 localStorage（仅本人可见、不写回站点）
    - 一键恢复默认；尊重站点在「装修中心」里设的默认值
    ===================================================================== */
@@ -11,19 +11,28 @@
   window.__dsjieLookReady = true;
 
   var d = document.documentElement;
-  var KEYS = { accent: 'dsjie_accent', font: 'dsjie_font', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh' };
+  var KEYS = { accent: 'dsjie_accent', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh' };
   var PRESETS = ['#111827', '#2563eb', '#0f766e', '#b45309', '#9d174d', '#6d28d9'];
   var pop = null, opened = false, curBtn = null;
   var accentFrame = 0, pendingAccent = '';
 
   function ls(k, dflt) { try { var v = localStorage.getItem(k); return (v === null || v === '') ? dflt : v; } catch (e) { return dflt; } }
   function save(k, v) { try { if (v === '' || v === null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} }
+  function contrastText(hex) {
+    var channels = [];
+    for (var i = 1; i <= 5; i += 2) {
+      var value = parseInt(hex.substr(i, 2), 16) / 255;
+      channels.push(value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
+    }
+    var luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? '#111827' : '#ffffff';
+  }
   function applyAccent(hex) {
     if (typeof window.__dsjieApplyAccent === 'function') window.__dsjieApplyAccent(hex || '');
-    else if (hex) d.style.setProperty('--accent', hex);
-  }
-  function applyFont(v) {
-    if (v) d.setAttribute('data-font', v); else d.removeAttribute('data-font');
+    else if (hex) {
+      d.style.setProperty('--accent', hex);
+      d.style.setProperty('--accent-tx', contrastText(hex));
+    }
   }
   function applyFs(v) {
     d.style.setProperty('--fz', String((parseInt(v, 10) || 100) / 100));
@@ -72,15 +81,11 @@
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', '外观设置');
     pop.innerHTML =
-      '<div class="lk-head"><b>外观设置</b><span>只改你的浏览器，不影响别人</span></div>' +
+      '<div class="lk-head"><b>外观设置</b><span>默认跟随站长配色，自定义仅此浏览器可见</span></div>' +
       '<div class="lk-sec"><div class="lk-label">配色</div><div class="lk-swatches">' +
       '<button type="button" class="lk-sw lk-auto" data-accent="" title="跟随站点配色" aria-label="跟随站点配色">跟随站点</button>' +
       PRESETS.map(function (c) { return '<button type="button" class="lk-sw" data-accent="' + c + '" style="background:' + c + '" aria-label="配色 ' + c + '"></button>'; }).join('') +
       '<label class="lk-color" title="自定义颜色"><input type="color" aria-label="自定义配色" value="#2563eb"></label>' +
-      '</div></div>' +
-      '<div class="lk-sec"><div class="lk-label">字体</div><div class="lk-chips">' +
-      '<button type="button" data-font="">站点默认</button><button type="button" data-font="sans">黑体</button>' +
-      '<button type="button" data-font="serif">宋体</button><button type="button" data-font="mono">等宽</button>' +
       '</div></div>' +
       '<div class="lk-sec"><div class="lk-label">字号 <b data-v="fs"></b></div><input class="lk-range" type="range" min="50" max="200" step="5" data-k="fs" aria-label="字号"></div>' +
       '<div class="lk-sec"><div class="lk-label">粗细 <b data-v="fw"></b></div><input class="lk-range" type="range" min="200" max="1000" step="100" data-k="fw" aria-label="粗细"></div>' +
@@ -92,11 +97,8 @@
       e.stopPropagation();
       var t = e.target;
       if (!t || !t.closest) return;
-      /* 注意：字体值挂在 <html data-font> 上，这里必须限定在面板内取，不能用裸 [data-font] */
       var sw = t.closest('.lk-swatches .lk-sw');
       if (sw) { setAccent(sw.getAttribute('data-accent') || ''); return; }
-      var fm = t.closest('.lk-chips button');
-      if (fm) { setFont(fm.getAttribute('data-font') || ''); return; }
       if (t.closest('.lk-reset')) { resetAll(); return; }
     });
     var color = pop.querySelector('.lk-color input');
@@ -134,11 +136,9 @@
     if (v) { save(KEYS.accent, v); applyAccent(v); } else { save(KEYS.accent, ''); applyAccent(''); }
     sync();
   }
-  function setFont(v) { save(KEYS.font, v); applyFont(v); sync(); }
-
   function resetAll() {
-    [KEYS.accent, KEYS.font, KEYS.fs, KEYS.fw, KEYS.lh].forEach(function (k) { save(k, ''); });
-    applyAccent(''); applyFont(''); applyFs(100); applyFw(700); applyLh(100);
+    [KEYS.accent, KEYS.fs, KEYS.fw, KEYS.lh].forEach(function (k) { save(k, ''); });
+    applyAccent(''); applyFs(100); applyFw(700); applyLh(100);
     /* 站点默认字号（装修中心里的 ui_font_scale） */
     var UI = window.__UI || {};
     var base = parseInt(UI.font_scale || '100', 10);
@@ -159,10 +159,6 @@
     var accent = ls(KEYS.accent, '');
     pop.querySelectorAll('.lk-swatches .lk-sw').forEach(function (b) {
       b.classList.toggle('on', (b.getAttribute('data-accent') || '') === accent);
-    });
-    var font = ls(KEYS.font, '');
-    pop.querySelectorAll('.lk-chips button').forEach(function (b) {
-      b.classList.toggle('on', (b.getAttribute('data-font') || '') === font);
     });
     var fs = ls(KEYS.fs, '100'), fw = ls(KEYS.fw, '700'), lh = ls(KEYS.lh, '100');
     pop.querySelector('[data-k="fs"]').value = fs;
@@ -204,6 +200,8 @@
   }
 
   function boot() {
+    try { localStorage.removeItem('dsjie_font'); } catch (e) {}
+    d.removeAttribute('data-font');
     stampFontSizes(document.body);
     /* 新插入的节点：补记字号并套上缩放（切板块后仍然跟随字号设置） */
     if (window.MutationObserver) {
@@ -229,7 +227,7 @@
       if (!b) return;
       b.setAttribute('aria-haspopup', 'dialog');
       b.setAttribute('aria-expanded', 'false');
-      b.setAttribute('title', '外观设置：配色 / 字体 / 字号');
+      b.setAttribute('title', '外观设置：配色 / 字号 / 粗细 / 行距');
       b.addEventListener('click', function (e) {
         e.preventDefault(); e.stopPropagation();
         if (opened && curBtn === b) close(); else open(b);

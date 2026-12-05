@@ -35,7 +35,7 @@
   var STEPS = [
     { title: '欢迎第一次来', text: '嗨，欢迎来到 ' + SITE_NAME + '！花 30 秒看看这里可以怎么逛。' },
     { sel: { desk: '.side', mob: '.mhero' }, title: '关于我', text: '这里是自我介绍：头像、标语和联系方式；点头像下方的联系按钮就能找到我。' },
-    { sel: { desk: ['#fontBtnDesk', '#themeBtnDesk'], mob: ['#themeBtnMob', '.mtop-actions'] }, title: '主题与字号', text: '点这里切换深色/浅色主题；旁边的 Aa 能调配色、字体、字号、粗细和行距，改完立刻生效，只有你自己看得到，随时能恢复默认。' },
+    { sel: { desk: ['#fontBtnDesk', '#themeBtnDesk'], mob: ['#themeBtnMob', '.mtop-actions'] }, title: '主题与字号', text: '点这里切换深色/浅色主题；旁边的 Aa 能调配色、字号、粗细和行距，改完立刻生效，只有你自己看得到，默认配色跟随站长设置。' },
     { sel: { desk: '.winbar .srch-btn', mob: '.mtop-actions' }, title: '全站搜索', text: '想找某一篇笔记、某张图或者某个下载？按 Ctrl + K（Mac 上 ⌘ + K），或点这个放大镜，输入关键词就能跳到对应位置。' },
     { sel: { desk: '.navcol', mob: '.mob .prog' }, title: '切换板块', textD: '点左侧导航列，在 关于、作品、笔记、图库、动态、友链、下载、留言、App、版权 之间切换；内容滚到底再继续滚，也能切到下一板块。', textM: '点底部悬浮的标签栏，在 关于我、作品、笔记、图库、动态、友情链接、下载、留言板、App、版权 下载 之间切换；左右滑动内容也能换板块。', introExit: true },
     { sel: { desk: '.side .online-count', mob: '.mhero .online-count' }, title: '浏览统计', text: '这里显示当前在线人数和累计浏览次数；欢迎到「留言」板块留下你的脚印。' },

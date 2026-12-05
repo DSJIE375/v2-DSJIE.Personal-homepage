@@ -57,7 +57,9 @@ function format_file_size(int $bytes): string {
 /** 下载（文件大小对 files/ 下真实文件自动读取 filesize，文件不存在时回退手填 note） */
 function render_downloads(array $d): string {
     $h = "<section class='sect'>" . sect_head('下载', 'FILES');
+    $hasItems = false;
     foreach (ordered_content_items($d, 'downloads') as $f) {
+        $hasItems = true;
         $file = trim((string)($f['file'] ?? ''));
         $note = trim((string)($f['note'] ?? ''));
         $size = '';
@@ -78,12 +80,12 @@ function render_downloads(array $d): string {
             $dsize = $note;
         }
         $pin = !empty($f['pinned']) ? "<span class='pin-tag'>置顶</span>" : '';
-        $h .= "<div class='drow'><div class='dinfo'>"
+        $h .= "<div class='drow brand-watermark'><div class='dinfo'>"
             . "<span class='dname'>" . $pin . e($f['title'] ?? '') . '</span>'
             . "<span class='dsize'>" . e($dsize) . '</span></div>'
             . ($file !== '' ? "<button class='dbtn' type='button' data-url='" . e($file) . "' data-name='" . e($f['title'] ?? '') . "'>下载</button>" : '<span class="dwait">敬请期待</span>') . '</div>';
     }
-    if (strpos($h, "class='drow'") === false) $h .= ui_section_empty('downloads');
+    if (!$hasItems) $h .= ui_section_empty('downloads');
     $h = fold_apply($h, 'drow', 5);
     return $h . '</section>';
 }
@@ -149,6 +151,11 @@ function render_guestbook(array $d): string {
 /** 版权模块（将原页脚版权迁移到单独板块展示） */
 function render_copyright(array $d): string {
     $footer = trim((string)($d['site']['footer'] ?? ''));
+    $site = (array)($d['site'] ?? []);
+    $privacyTitle = trim((string)($site['privacy_footer_title'] ?? '')) ?: '隐私说明与数据使用';
+    $privacyDesc = array_key_exists('privacy_footer_desc', $site)
+        ? trim((string)$site['privacy_footer_desc'])
+        : '可查看本站记录了哪些匿名数据、保存多久、如何退出统计';
     $boxes = '';
     if ($footer !== '') {
         $items = preg_split('/\R/u', $footer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -158,14 +165,14 @@ function render_copyright(array $d): string {
         $items = array_reverse($items);
         foreach ($items as $item) {
             $item = strip_tags($item, '<strong><em><br><a><code>');
-            $boxes .= "<div class='copybox'><p>" . $item . '</p></div>';
+            $boxes .= "<div class='copybox brand-watermark'><p>" . $item . '</p></div>';
         }
     } else {
-        $boxes .= "<div class='copybox'><p>暂无版权信息</p></div>";
+        $boxes .= "<div class='copybox brand-watermark'><p>暂无版权信息</p></div>";
     }
     // 隐私说明固定入口：写在版权板块里，站长改页脚也不会把它弄丢
-    $boxes .= "<div class='copybox copylinks'><p><a href='privacy.php'>隐私说明与数据使用</a>"
-            . "<span> · 可查看本站记录了哪些匿名数据、保存多久、如何退出统计</span></p></div>";
+    $boxes .= "<div class='copybox copylinks brand-watermark'><p><a href='privacy.php'>" . e($privacyTitle) . '</a>'
+            . ($privacyDesc !== '' ? '<span> · ' . e($privacyDesc) . '</span>' : '') . '</p></div>';
     return "<section class='sect'>" . sect_head('版权', 'COPYRIGHT') . $boxes . '</section>';
 }
 
@@ -186,7 +193,9 @@ function render_updates(array $d): string {
 /** 友情链接（头像字段填图片链接 → 显示图片；留单字 → 显示文字；空 → 取首字） */
 function render_friends(array $d): string {
     $h = "<section class='sect'>" . sect_head('友情链接', 'FRIENDS') . "<div class='friends'>";
+    $hasItems = false;
     foreach (ordered_content_items($d, 'friends') as $fr) {
+        $hasItems = true;
         $name = (string)($fr['name'] ?? '');
         $av = trim((string)($fr['avatar'] ?? ''));
         $url = trim((string)($fr['url'] ?? ''));
@@ -198,12 +207,12 @@ function render_friends(array $d): string {
         } else {
             $avh = e($av);
         }
-        $h .= "<a class='fcard' href='" . e($url) . "' target='_blank' rel='noopener'>"
+        $h .= "<a class='fcard brand-watermark' href='" . e($url) . "' target='_blank' rel='noopener'>"
             . "<span class='favatar'>" . $avh . '</span>'
             . '<div class="finfo"><h4>' . (!empty($fr['pinned']) ? "<span class='pin-tag'>置顶</span>" : '') . e($name) . '</h4>'
             . '<p>' . e($fr['desc'] ?? '') . '</p></div></a>';
     }
-    if (strpos($h, "class='fcard'") === false) $h .= ui_section_empty('friends');
+    if (!$hasItems) $h .= ui_section_empty('friends');
     $h = fold_apply($h, 'fcard', 6);
     return $h . '</div></section>';
 }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../boot.php';
 /**
  * DSJIE 个人主页 - 后台入口
  * 内部拆分：_a1.php 模型与POST路由 / _a2.php 登录与表单视图 / _a3.php 设置、留言、布局分发

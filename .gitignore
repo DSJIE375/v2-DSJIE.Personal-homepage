@@ -1,7 +1,5 @@
 # 运行期与敏感数据，不进仓库
-data/*.php
-data/*.json
-!data/content.example.json
+data/*
 data/spamwords.txt
 data/thumbs/
 data/backups/
@@ -9,10 +7,6 @@ uploads/*
 !uploads/.gitkeep
 files/*
 !files/.gitkeep
-!files/dsjie-logo.svg
-!files/dsjie-logo-animated.svg
-!files/dsjie-icon-192.png
-!files/dsjie-icon-512.png
 
 # 日志与系统杂物
 *.log
@@ -21,3 +15,6 @@ Thumbs.db
 
 # 主机本地配置（可能含绝对路径）
 .user.ini
+
+# 站长自己的配置（模板 config.example.php 会进包）
+config.php

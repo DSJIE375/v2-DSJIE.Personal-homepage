@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /** 公开只读版本信息接口：仅返回当前程序版本和已缓存的 GitHub Release 信息。 */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/security.php';

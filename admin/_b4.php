@@ -171,7 +171,7 @@ function view_backup(): void {
         . '</div>';
 
     // 隐私设置
-    echo '<div class="bk-sec"><h3>访客隐私设置</h3>'
+    echo '<div class="bk-sec"><h3>访客隐私设置 <span>影响前台首次访问提示与隐私说明页</span></h3>'
         . '<form method="post"><input type="hidden" name="do" value="backup_privacy"><input type="hidden" name="p" value="backup">'
         . '<label class="bk-check"><input type="checkbox" name="notice_enabled" value="1"' . ($cfg['notice_enabled'] === '1' ? ' checked' : '') . '> 首次访问显示隐私提示条</label>'
         . '<label class="bk-check"><input type="checkbox" name="allow_optout" value="1"' . ($cfg['allow_optout'] === '1' ? ' checked' : '') . '> 允许访客一键退出匿名统计</label>'
@@ -183,7 +183,7 @@ function view_backup(): void {
         . '</div>'
         . '<div class="bk-btns"><button class="mini primary" type="submit">保存隐私设置</button>'
         . '<a class="mini" href="../privacy.php" target="_blank" rel="noopener">查看隐私说明页 ↗</a></div>'
-        . '<p class="bk-note">隐私说明页地址：<code>privacy.php</code>，页脚与错误页均已接通。修改文案后访客看到的提示会同步更新。</p>'
+        . '<p class="bk-note">提示开关和文案控制首页首次访问时显示的隐私提示条；访客确认后本机不再重复显示（测试时可清除浏览器的 <code>dsjie_privacy_ack</code>，或使用无痕窗口）。保留天数显示在 <code>privacy.php</code>，允许退出统计会控制隐私说明页上的退出按钮。</p>'
         . '</form></div>';
 
     echo '</div>';

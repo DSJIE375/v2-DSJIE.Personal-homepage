@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /**
  * DSJIE 实时更新 WebSocket 守护进程（零依赖：原生 socket + stream_select，单进程）
  *

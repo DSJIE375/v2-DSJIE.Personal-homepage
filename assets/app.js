@@ -478,7 +478,7 @@ function wheelScrollAxis(node, axis){
 }
 function wheelOverlayOpen(){
   return !!(document.querySelector('.srch-root.on') || document.querySelector('.mmenu-panel.open') ||
-            document.querySelector('.font-pop.show') ||
+            document.querySelector('.look-pop.show') ||
             (lb && lb.classList.contains('on')) || (eReader && eReader.classList.contains('on')) ||
             document.querySelector('.birthday-overlay'));
 }
@@ -667,6 +667,9 @@ var mode = window.__themeMode || 'system';
 function applyTheme(m){
   var dark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  if(window.__dsjieAccent&&typeof window.__dsjieApplyAccent==='function'){
+    window.__dsjieApplyAccent(window.__dsjieAccent);
+  }
 }
 function turn(btn){
   btn.classList.add('turn');
@@ -812,6 +815,10 @@ function navPos(){
   }
   var dn=document.querySelector('.navcol .navbtn.on');
   if(dn) put(dn.parentNode, dn);
+  document.querySelectorAll('.prog').forEach(function(box){
+    var active=box.querySelector('.pd.on');
+    if(active) put(box, active);
+  });
   var dm=document.querySelector('.mmenu-panel .mitem.on');
   if(dm) put(dm.parentNode, dm);
 }

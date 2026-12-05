@@ -26,6 +26,9 @@ $TYPES = [
     ['key'=>'welcome','label'=>'欢迎语（口号下方，如：欢迎进入我的个人主页）','type'=>'text'],
     ['key'=>'hero_now','label'=>'首屏「最近在做」状态行（如：DSJIE App v2 开发中；留空不显示）','type'=>'text'],
     ['key'=>'footer','label'=>'页脚版权（每行一条，支持 strong/em/br/a/code 标签）','type'=>'html'],
+    ['key'=>'grp_privacy_footer','label'=>'版权区隐私入口','type'=>'heading'],
+    ['key'=>'privacy_footer_title','label'=>'隐私入口标题（前台版权板块显示）','type'=>'text'],
+    ['key'=>'privacy_footer_desc','label'=>'隐私入口说明（留空不显示说明文字）','type'=>'text'],
     ['key'=>'grp_birthday','label'=>'生日彩蛋','type'=>'heading'],
     ['key'=>'birthday_enabled','label'=>'生日彩蛋','type'=>'select','options'=>[['value'=>'1','label'=>'启用'],['value'=>'0','label'=>'关闭']]],
     ['key'=>'birthday_calendar','label'=>'日期历法','type'=>'select','options'=>[['value'=>'solar','label'=>'公历'],['value'=>'lunar','label'=>'农历']]],
@@ -50,8 +53,7 @@ $TYPES = [
     ['key'=>'grp_master','label'=>'留言身份（站长标签）','type'=>'heading'],
     ['key'=>'master_qq','label'=>'站长 QQ 号（该 QQ+口令提交的留言/回复显示站长标签，5-12 位数字）','type'=>'text'],
     ['key'=>'master_pwd','label'=>'站长身份口令（QQ 与口令同时匹配才生效，留空不启用）','type'=>'text'],
-    ['key'=>'grp_theme','label'=>'外观主题','type'=>'heading'],
-    ['key'=>'theme_color','label'=>'整站配色主色（点色盘选色；填写后背景/文字/边框/按钮整站黑白灰体系全部跟随变色，明暗两主题联动；留空或点恢复默认=默认黑白灰）','type'=>'color'],
+    ['key'=>'grp_theme','label'=>'背景设置','type'=>'heading'],
     ['key'=>'bg_image','label'=>'全站背景图片链接（贴图片 URL 或 /uploads/xx.jpg 路径，铺满整页自动加明暗遮罩保证可读；留空 = 不显示背景图）','type'=>'text'],
     ['key'=>'grp_beian','label'=>'备案信息','type'=>'heading'],
     ['key'=>'icp_text','label'=>'ICP 备案号（留空则不显示）','type'=>'text'],
@@ -94,6 +96,7 @@ $TYPES = [
     ['key'=>'date','label'=>'日期（2026.10）','type'=>'text'],
     ['key'=>'img','label'=>'图片','type'=>'upload','dir'=>'uploads','accept'=>'image/*','allow_url'=>true],
   ]],
+  'music' => ['label' => '音乐播放器', 'kind' => 'music', 'fields' => []],
   'downloads' => ['label' => '下载管理', 'kind' => 'list', 'fields' => [
     ['key'=>'title','label'=>'文件名','type'=>'text'],
     ['key'=>'date','label'=>'日期（YYYY-MM-DD，留空=创建时间）','type'=>'text'],
@@ -124,14 +127,15 @@ $TYPES = [
 ];
 
 $TYPES = array_replace(
-    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'account'], []),
+    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'account'], []),
     $TYPES
 );
 
-/* 导航顺序：内容 → 数据 → 运营 → 维护，同类相邻 */
-$__order = ['site', 'about', 'works', 'essays', 'gallery', 'downloads', 'updates', 'friends',
-            'visits', 'analytics', 'insight', 'messages',
-            'release', 'studio', 'backup', 'perf', 'account'];
+/* 导航按用途分组，便于快速找到对应模块 */
+$__order = ['site', 'about', 'studio',
+            'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music',
+            'messages', 'visits', 'analytics', 'insight',
+            'release', 'backup', 'perf', 'account'];
 $__ordered = [];
 foreach ($__order as $__k) if (isset($TYPES[$__k])) $__ordered[$__k] = $TYPES[$__k];
 foreach ($TYPES as $__k => $__v) if (!isset($__ordered[$__k])) $__ordered[$__k] = $__v;
@@ -151,6 +155,7 @@ require __DIR__ . '/_b1.php';
 require __DIR__ . '/_b2.php';
 require __DIR__ . '/_b3.php';
 require __DIR__ . '/_b4.php';
+require __DIR__ . '/_b5.php';
 require __DIR__ . '/_a1b.php';
 
 /* ---------- GET 状态 ---------- */

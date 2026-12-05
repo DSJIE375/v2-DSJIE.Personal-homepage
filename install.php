@@ -1,14 +1,27 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /**
  * DSJIE 个人主页 - 安装向导 install.php
  * 首次部署：浏览器访问 /install.php，填写站点信息与管理员账号即可完成安装。
  * 已安装的站点再次访问需先验证当前管理员账号，才能进入重新配置（防覆盖）。
  */
-require __DIR__ . '/config.php';
+require_once __DIR__ . '/config.php';
 
-// 首次部署：没有站点数据时，从示例模板初始化（开源包不携带作者个人数据）
-if (!is_file(DATA_FILE) && is_file(__DIR__ . '/data/content.example.json')) {
-  @copy(__DIR__ . '/data/content.example.json', DATA_FILE);
+/**
+ * 示例模板位置：优先 install-data/（新版包里模板不在 data/，覆盖升级时不会碰到数据目录），
+ * 兼容老包放在 data/content.example.json 的情况。
+ */
+function example_template_path(): string {
+  foreach ([__DIR__ . '/install-data/content.example.json', __DIR__ . '/data/content.example.json'] as $p) {
+    if (is_file($p)) return $p;
+  }
+  return '';
+}
+
+// 首次部署：没有站点数据时，从示例模板初始化（源码包不携带任何作者个人数据）
+if (!is_file(DATA_FILE)) {
+  $tpl = example_template_path();
+  if ($tpl !== '') @copy($tpl, DATA_FILE);
 }
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
@@ -67,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($err === '' && strlen($form['pass']) < 6) $err = '管理员密码至少 6 位。';
     if ($err === '' && $form['pass'] !== $form['pass2']) $err = '两次输入的密码不一致。';
   }
-  if ($err === '' && !is_file(DATA_FILE)) $err = '缺少站点数据模板 data/content.example.json，源码包文件不完整，请重新下载上传。';
+  if ($err === '' && !is_file(DATA_FILE)) $err = '缺少站点数据模板 install-data/content.example.json，源码包文件不完整，请重新下载上传。';
   if ($err === '' && !is_writable(dirname(DATA_FILE))) $err = 'data/ 目录不可写，请先按 README 修复目录权限（sh fixperm.sh）再重试。';
 
   if ($err === '') {

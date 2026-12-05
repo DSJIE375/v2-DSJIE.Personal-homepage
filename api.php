@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /** 留言板 API：前台提交 / 回复，返回最新公开留言列表 */
 header('Content-Type: application/json; charset=utf-8');
 session_start();

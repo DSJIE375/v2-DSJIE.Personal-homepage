@@ -283,7 +283,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } else {
             // 新模块（分析 / 装修 / 版本 / 备份）各自的 POST 处理
             $moduleResult = null;
-            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup'] as $fn) {
+            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music'] as $fn) {
                 if (!function_exists($fn)) continue;
                 $handled = $fn($do, $data, $m);
                 if ($handled !== null) { $moduleResult = $handled; break; }

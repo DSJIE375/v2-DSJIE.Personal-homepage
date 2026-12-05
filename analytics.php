@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/boot.php';
 /** 前台匿名互动统计 API */
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/lib_analytics.php';
