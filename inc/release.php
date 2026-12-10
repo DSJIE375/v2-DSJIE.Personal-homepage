@@ -84,12 +84,12 @@ function release_record_failure(string $message): void {
 }
 
 /** 使用 HTTPS 请求 GitHub API，并保留网络层诊断信息。 */
-function release_http_get(string $url): array {
+function release_http_get(string $url, bool $followRedirects = false): array {
     $body = false; $status = 0; $detail = ''; $headers = [];
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => $followRedirects,
             CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 12,
             CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage-Updater/2.7.8',
             CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'],
@@ -101,6 +101,7 @@ function release_http_get(string $url): array {
                 return $len;
             },
         ]);
+        if ($followRedirects) curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
         $body = curl_exec($ch); $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if ($body === false) $detail = 'cURL ' . curl_errno($ch) . ': ' . curl_error($ch);
         curl_close($ch);
