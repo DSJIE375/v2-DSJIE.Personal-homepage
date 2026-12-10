@@ -234,15 +234,43 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
     }
     if ($do === 'upgrade_run') {
         @set_time_limit(600);
+        @ignore_user_abort(true);
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $progressId = (string)($_POST['upgrade_id'] ?? '');
+        $GLOBALS['upgrade_progress_id'] = preg_match('/^[a-f0-9]{24}$/', $progressId) ? $progressId : '';
+        upgrade_progress_update('check', '正在检查 GitHub 版本', 5, '正在查询最新正式 Release。');
         $err = '';
         $info = upgrade_check($err);
-        if ($info === null) return '检查更新失败：' . $err . '（可以改用下面的「上传升级包」）';
-        if (!$info['newer'] && empty($_POST['force'])) return '已经是最新版 ' . $info['current'] . '，不需要升级';
-        if (empty($info['zip'])) return '发布页里没找到升级包地址，请改用上传方式';
+        if ($info === null) {
+            upgrade_progress_update('failed', '版本检查失败', 100, $err, false);
+            return '检查更新失败：' . $err . '（可以改用下面的「上传升级包」）';
+        }
+        if (!$info['newer'] && empty($_POST['force'])) {
+            $message = '已经是最新版 ' . $info['current'] . '，不需要升级';
+            upgrade_progress_update('complete', '无需升级', 100, $message, false);
+            return $message;
+        }
+        if (empty($info['zip'])) {
+            $message = '发布页里没找到升级包地址，请改用上传方式';
+            upgrade_progress_update('failed', '没有可用的升级包', 100, $message, false);
+            return $message;
+        }
+        upgrade_progress_update('download', '正在下载升级包', 15, '正在连接 GitHub 下载 ' . $info['version'] . '。');
         $pkg = upgrade_download($info['zip'], $err);
-        if ($pkg === null) return '下载失败：' . $err;
+        if ($pkg === null) {
+            upgrade_progress_update('failed', '下载失败', 100, $err, false);
+            return '下载失败：' . $err;
+        }
+        $sha = (string)($info['sha256'] ?? '');
+        $preparedDir = upgrade_prepare_package($pkg, $sha, $err);
+        if ($preparedDir === null) {
+            @unlink($pkg);
+            upgrade_progress_update('failed', '升级包校验失败', 100, $err, false);
+            return '升级包校验失败：' . $err;
+        }
+        upgrade_progress_update('backup', '正在备份站点数据', 78, '下载包已完整解压并通过文件检查，正在备份用户数据。');
         $backup = upgrade_backup_data();
-        $res = upgrade_apply($pkg, (string)($info['sha256'] ?? ''), false, $err);
+        $res = upgrade_apply($pkg, $sha, false, $err, $preparedDir);
         @unlink($pkg);
         upgrade_state_save([
             'at' => date('Y-m-d H:i:s'),
@@ -255,7 +283,17 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             'failed' => $res['failed'],
             'rollback_dir' => $res['rollback_dir'],
         ]);
-        if ($err !== '') return '升级中止：' . $err;
+        if ($err !== '') {
+            upgrade_progress_update('failed', '升级中止', 100, $err, false);
+            return '升级中止：' . $err;
+        }
+        upgrade_progress_update(
+            $res['ok'] ? 'complete' : 'failed',
+            $res['ok'] ? '升级完成' : '升级部分失败',
+            100,
+            $res['message'],
+            false
+        );
         return $res['message'] . ' 数据已备份到 ' . basename($backup) . '。刷新页面并重新登录一次后台。';
     }
     if ($do === 'upgrade_upload') {

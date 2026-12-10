@@ -3,6 +3,24 @@
 require_once __DIR__ . '/_a1c.php';
 
 $err = '';
+if (isset($_GET['upgrade_progress'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, private');
+    if (empty($_SESSION['admin'])) {
+        http_response_code(403);
+        echo json_encode(['active' => false, 'error' => '登录状态已失效']);
+    } else {
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $state = upgrade_progress_read();
+        $requestedId = (string)($_GET['upgrade_id'] ?? '');
+        if ($requestedId === '' || !hash_equals((string)($state['id'] ?? ''), $requestedId)) {
+            $state = ['id' => $requestedId, 'stage' => 'queued', 'title' => '正在启动升级任务', 'percent' => 1, 'message' => '正在等待服务器开始检查版本。', 'active' => true];
+        }
+        echo json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+    exit;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
     if (empty($_POST) && empty($_FILES) && $contentLength > 0 && !empty($_SESSION['admin'])) {
@@ -305,7 +323,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
             $m = $moduleResult !== null ? $moduleResult : admin_misc_post($do, $data, $m);
         }
-        $dataSaved = $uploadError !== '' ? true : save_data($data);
+        $dataSaved = ($uploadError !== '' || $do === 'upgrade_run') ? true : save_data($data);
         if (!$dataSaved) {
             $m = '保存失败：data/ 目录不可写（文件级问题已自动绕过）。请在站点目录执行 sh fixperm.sh；若仍失败，在宝塔把 data/ 目录属主设为 www、权限 755 后重试。';
         }
