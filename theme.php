@@ -132,3 +132,29 @@ function theme_palette_css(string $hex): string {
 
     return '<style id="themeColorCss">' . $light . $dark . $media . '</style>';
 }
+
+/**
+ * 站点主色（归一化成 #rrggbb）
+ * ------------------------------------------------------------
+ * 站长没设主色、或设了不合法的值 → 回落到中性深灰蓝。
+ * 这一步很关键：以前「没设主色」就不输出任何 CSS 变量，
+ * 独立页（友链申请 / 隐私 / 独立内容页）上的按钮会 background 失效、白底白字看不见。
+ */
+function site_theme_hex(array $site): string {
+    $tc  = trim((string)($site['theme_color'] ?? ''));
+    $raw = ltrim($tc, '#');
+    if (preg_match('/^#[0-9a-fA-F]{6}$/', $tc)) return $tc;
+    if (preg_match('/^#[0-9a-fA-F]{3}$/', $tc)) {
+        return '#' . $tc[1] . $tc[1] . $tc[2] . $tc[2] . $tc[3] . $tc[3];
+    }
+    if (preg_match('/^[0-9a-fA-F]{6}$/', $raw)) return '#' . $raw;
+    if (preg_match('/^[0-9a-fA-F]{3}$/', $raw)) {
+        return '#' . $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2];
+    }
+    return '#111827';
+}
+
+/** 站点整套色板 CSS（任何页面都该输出这一份，不要各页各写一遍） */
+function site_theme_css(array $site): string {
+    return theme_palette_css(site_theme_hex($site));
+}

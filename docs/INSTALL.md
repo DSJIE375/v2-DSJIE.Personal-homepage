@@ -53,4 +53,22 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }
 - 音频上传目录：`uploads/music/`，与 `uploads/` 使用同一套权限（755，属主为 PHP 运行用户）。
 - 单曲上限取服务器 `upload_max_filesize` / `post_max_size` 与 64MB 的较小值；改大需要同时改 PHP 配置和 `config.php` 的 `MAX_UPLOAD_MB`。
 - 不需要额外扩展或 ffmpeg；音频原样保存，播放由浏览器解码。
-- 后台入口：左侧导航「音乐播放器」。
+- 入口：后台左侧导航「音乐播放器」。
+
+## 5. 自定义后台目录（2.8 起）
+
+安装向导里有「后台目录名」一栏：
+
+- 留空 = 使用默认的 `admin/`
+- 填 `my-panel-2026` 之类的名字 = 装完后台就在 `/<这个名字>/`
+
+改名是真实的目录改名 + 写入 `config.php` 的 `ADMIN_DIR`，所以 `/admin/` 会直接 404，扫描器扫不到。
+装完之后还能在「站点设置 → 后台入口」里随时改。改完记得去「SEO 管理」重新生成一次 `robots.txt`。
+
+## 6. 装完之后建议做的事
+
+1. 删除 `install.php`
+2. 后台「账号管理」改一次密码（12 位以上）
+3. 后台「SEO 管理」填站点网址 → 点「重新生成 sitemap / robots」
+4. 后台「站点设置」填 SMTP，然后「邮件通知」发一封测试邮件
+5. Nginx 环境手动加一条 `location ^~ /data/ { deny all; }`

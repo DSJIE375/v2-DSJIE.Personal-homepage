@@ -268,6 +268,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                             'date'  => date('Y-m-d'),
                             'title' => $verb . '《' . $nm . '》',
                             'text'  => mb_substr($txt !== '' ? $txt : '内容已发布，欢迎查看。', 0, 100, 'UTF-8'),
+                            // 定时内容的动态也跟着定时，别提前把惊喜抖出来
+                            'publish_at' => (string)($item['publish_at'] ?? ''),
                         ]], $data['updates']);
                     }
                 }
@@ -276,14 +278,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($do === 'delete_item') {
             $t = (string)($_POST['type'] ?? ''); $id = (string)($_POST['id'] ?? '');
             if (isset($TYPES[$t]) && $TYPES[$t]['kind'] === 'list') {
-                foreach ($data[$t] as $dix => $dx) { if (($dx["id"] ?? "") === $id) { admin_remember_undo(["kind" => "item", "type" => $t, "index" => $dix, "item" => $dx]); break; } }
+                $removed = null;
+                foreach ($data[$t] as $dix => $dx) {
+                    if (($dx["id"] ?? "") === $id) {
+                        admin_remember_undo(["kind" => "item", "type" => $t, "index" => $dix, "item" => $dx]);
+                        $removed = $dx;
+                        break;
+                    }
+                }
                 $data[$t] = array_values(array_filter($data[$t], function ($x) use ($id) { return ($x['id'] ?? '') !== $id; }));
-                $m = '已删除';
+                if (is_array($removed)) {
+                    require_once __DIR__ . '/../inc/trash.php';
+                    trash_add($t, $removed, trash_label($t, $removed));
+                    $m = '已移入回收站，7 天内可在「回收站」里恢复';
+                } else {
+                    $m = '条目不存在，可能已经被删除';
+                }
             }
         } else {
             // 新模块（分析 / 装修 / 版本 / 备份）各自的 POST 处理
             $moduleResult = null;
-            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music'] as $fn) {
+            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music', 'admin_post_v3'] as $fn) {
                 if (!function_exists($fn)) continue;
                 $handled = $fn($do, $data, $m);
                 if ($handled !== null) { $moduleResult = $handled; break; }
@@ -294,12 +309,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if (!$dataSaved) {
             $m = '保存失败：data/ 目录不可写（文件级问题已自动绕过）。请在站点目录执行 sh fixperm.sh；若仍失败，在宝塔把 data/ 目录属主设为 www、权限 755 后重试。';
         }
+        if ($dataSaved && in_array($do, ['save_item', 'save_settings'], true)) {
+            // 内容或站点信息变了 → 顺手重写 sitemap.xml（生成失败不影响保存）
+            if (is_file(__DIR__ . '/../inc/seo.php')) {
+                require_once __DIR__ . '/../inc/seo.php';
+                if (seo_base_url() !== '') @seo_generate($data);
+            }
+        }
         if ($dataSaved && $do === 'save_reply' && $replyCountBefore !== null) {
             foreach ($data['messages'] as $message) {
                 if (($message['id'] ?? '') !== $replyToId || empty($message['email'])) continue;
                 $replies = $message['replies'] ?? [];
             $reply = count($replies) > $replyCountBefore ? $replies[count($replies) - 1] : null;
-            if (is_array($reply)) {
+            if (is_array($reply) && (string)($data['site']['mail_to_visitor'] ?? '1') === '1') {
                     $subject = '你的留言收到回复';
                     $body = "你的留言已收到站长回复。\n\n原留言：\n" . (string)($message['text'] ?? '') . "\n\n站长回复：\n" . (string)($reply['text'] ?? '') . "\n";
                     $html = notification_email_html($subject, '站长已经回复了你的留言。', [

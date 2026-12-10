@@ -1,0 +1,303 @@
+<?php
+/**
+ * v3 新增后台 POST 处理
+ * 批量操作 / 回收站 / SEO / 邮件 / 友链审核 / 后台目录 / 在线升级
+ * 由 _a1b.php 的模块分发循环调用，返回提示文字（null = 没处理）
+ */
+require_once __DIR__ . '/../inc/trash.php';
+require_once __DIR__ . '/../inc/seo.php';
+require_once __DIR__ . '/../inc/friendapps.php';
+require_once __DIR__ . '/../inc/adminshell.php';
+require_once __DIR__ . '/../inc/upgrade.php';
+require_once __DIR__ . '/../inc/schedule.php';
+require_once __DIR__ . '/../inc/i18n.php';
+
+function admin_post_v3(string $do, array &$data, string $m): ?string {
+    global $TYPES;
+
+    /* ---------- 批量操作 ---------- */
+    if ($do === 'batch_action') {
+        $type = (string)($_POST['type'] ?? '');
+        $act = (string)($_POST['batch'] ?? '');
+        $ids = array_values(array_filter(array_map('strval', (array)($_POST['ids'] ?? []))));
+        if (!isset($TYPES[$type]) || $TYPES[$type]['kind'] !== 'list') return '批量操作的类型无效';
+        if (!$ids) return '没有选中任何条目';
+        if (!in_array($act, ['delete', 'cat', 'tags', 'pin', 'unpin', 'publish'], true)) return '批量操作无效';
+
+        $rows = array_values((array)$data[$type]);
+        $hit = 0;
+        if ($act === 'delete') {
+            foreach ($rows as $row) {
+                if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
+                trash_add($type, $row, trash_label($type, $row));
+                $hit++;
+            }
+            $data[$type] = array_values(array_filter($rows, static function ($row) use ($ids) {
+                return !in_array((string)($row['id'] ?? ''), $ids, true);
+            }));
+            return '已把 ' . $hit . ' 条移入回收站（7 天内可恢复）';
+        }
+        if ($act === 'cat' || $act === 'tags') {
+            $value = clean_text((string)($_POST['value'] ?? ''), 120);
+            $mode = (string)($_POST['mode'] ?? 'set');   // set=覆盖 add=追加 remove=移除
+            foreach ($rows as $i => $row) {
+                if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
+                if ($act === 'cat') {
+                    $rows[$i]['cat'] = $value;
+                } else {
+                    $cur = trim((string)($row['tags'] ?? ''));
+                    $list = array_values(array_filter(array_map('trim', preg_split('/[,，]/u', $cur) ?: [])));
+                    $add = array_values(array_filter(array_map('trim', preg_split('/[,，]/u', $value) ?: [])));
+                    if ($mode === 'add') $list = array_values(array_unique(array_merge($list, $add)));
+                    elseif ($mode === 'remove') $list = array_values(array_diff($list, $add));
+                    else $list = $add;
+                    $rows[$i]['tags'] = implode(',', $list);
+                }
+                $hit++;
+            }
+            $data[$type] = $rows;
+            $what = $act === 'cat' ? '分类' : '标签';
+            return '已更新 ' . $hit . ' 条的' . $what;
+        }
+        if ($act === 'pin' || $act === 'unpin') {
+            foreach ($rows as $i => $row) {
+                if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
+                $rows[$i]['pinned'] = $act === 'pin' ? 1 : 0;
+                $hit++;
+            }
+            $data[$type] = $rows;
+            return ($act === 'pin' ? '已置顶 ' : '已取消置顶 ') . $hit . ' 条';
+        }
+        if ($act === 'publish') {
+            $when = trim((string)($_POST['publish_at'] ?? ''));
+            if ($when !== '' && sched_time($when) === 0) return '定时发布时间格式不对，用 2026-01-01 09:00';
+            foreach ($rows as $i => $row) {
+                if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
+                $rows[$i]['publish_at'] = $when;
+                $hit++;
+            }
+            $data[$type] = $rows;
+            return $when === '' ? '已取消 ' . $hit . ' 条的定时发布' : '已设置 ' . $hit . ' 条在 ' . $when . ' 发布';
+        }
+        return '批量操作无效';
+    }
+
+    /* ---------- 回收站 ---------- */
+    if ($do === 'trash_restore') {
+        $tid = (string)($_POST['tid'] ?? '');
+        $row = trash_find($tid);
+        if (!$row) return '这条记录已经不在回收站里了';
+        $type = (string)($row['type'] ?? '');
+        $item = (array)($row['item'] ?? []);
+        if ($type === 'messages') {
+            $data['messages'] = array_merge([$item], (array)$data['messages']);
+        } elseif (isset($TYPES[$type]) && $TYPES[$type]['kind'] === 'list') {
+            // 原 id 还在 → 换个新 id 追加，不覆盖现有内容
+            $exists = false;
+            foreach ((array)$data[$type] as $it) {
+                if ((string)($it['id'] ?? '') === (string)($item['id'] ?? '')) { $exists = true; break; }
+            }
+            if ($exists) $item['id'] = nid();
+            $data[$type][] = $item;
+        } else {
+            return '这条内容无法恢复（类型未知）';
+        }
+        trash_drop($tid);
+        return '已恢复，回到对应的内容列表里了' . (isset($item['id']) ? '' : '');
+    }
+    if ($do === 'trash_drop') {
+        $tid = (string)($_POST['tid'] ?? '');
+        return trash_drop($tid) ? '已彻底删除' : '删除失败：记录不存在';
+    }
+    if ($do === 'trash_empty') {
+        return trash_empty() ? '回收站已清空' : '清空失败：data/ 目录不可写';
+    }
+
+    /* ---------- SEO ---------- */
+    if ($do === 'seo_save') {
+        $site = (array)($data['site'] ?? []);
+        $site['site_url'] = clean_text((string)($_POST['site_url'] ?? ''), 200);
+        $site['stat_baidu'] = clean_text((string)($_POST['stat_baidu'] ?? ''), 40);
+        $site['stat_google'] = clean_text((string)($_POST['stat_google'] ?? ''), 40);
+        $site['stat_cf_analytics'] = clean_text((string)($_POST['stat_cf_analytics'] ?? ''), 60);
+
+        $pages = [];
+        foreach (seo_page_keys() as $key => $label) {
+            $in = (array)($_POST['seo'][$key] ?? []);
+            $title = clean_text((string)($in['title'] ?? ''), 120);
+            $kw = clean_text((string)($in['keywords'] ?? ''), 200);
+            $desc = clean_text((string)($in['desc'] ?? ''), 300);
+            if ($title !== '' || $kw !== '' || $desc !== '') {
+                $pages[$key] = ['title' => $title, 'keywords' => $kw, 'desc' => $desc];
+            }
+        }
+        $site['seo_pages'] = $pages;
+        $data['site'] = $site;
+        $gen = seo_generate($data);
+        return $gen['error'] !== '' ? '设置已保存，但静态文件生成失败：' . $gen['error'] : 'SEO 设置已保存，已生成 ' . $gen['urls'] . ' 条 sitemap 链接';
+    }
+    if ($do === 'seo_generate_now') {
+        $gen = seo_generate($data);
+        return $gen['error'] !== '' ? $gen['error'] : '已重新生成：sitemap ' . $gen['urls'] . ' 条 + robots.txt';
+    }
+
+    /* ---------- 邮件通知 ---------- */
+    if ($do === 'mail_save') {
+        $site = (array)($data['site'] ?? []);
+        foreach (['mail_on_message', 'mail_on_friend', 'mail_on_reply', 'mail_to_visitor'] as $key) {
+            $site[$key] = (string)($_POST[$key] ?? '0') === '1' ? '1' : '0';
+        }
+        $data['site'] = $site;
+        return '邮件通知设置已保存';
+    }
+    if ($do === 'mail_test') {
+        $to = trim((string)($_POST['test_to'] ?? ''));
+        if ($to === '') $to = trim((string)(identity_config()['mail_notify_to'] ?? ''));
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return '请填写一个有效的收件邮箱';
+        $status = smtp_notification_status();
+        if ($status !== '') return 'SMTP 还没配好：' . $status;
+        $html = notification_email_html('测试邮件', '收到这封邮件说明你的 SMTP 配置可以正常工作。', [
+            '站点' => (string)($data['site']['name'] ?? ''),
+            '时间' => now_str(),
+        ]);
+        $ok = send_notification_email($to, '测试邮件', "这是一封测试邮件，收到即表示 SMTP 配置正常。\n时间：" . now_str(), $html);
+        return $ok ? '测试邮件已发送到 ' . $to . '，去收件箱看看（也翻一下垃圾箱）' : '发送失败：请检查授权码、端口和发件邮箱是否与 SMTP 账号一致';
+    }
+
+    /* ---------- 友链审核 ---------- */
+    if ($do === 'fa_review') {
+        $id = (string)($_POST['id'] ?? '');
+        $status = (string)($_POST['status'] ?? '');
+        $app = fa_find($id);
+        if (!$app) return '申请不存在';
+        if ($status === 'approved') {
+            $exists = false;
+            foreach ((array)($data['friends'] ?? []) as $fr) {
+                if (rtrim((string)($fr['url'] ?? ''), '/') === rtrim((string)($app['url'] ?? ''), '/')) { $exists = true; break; }
+            }
+            if (!$exists) {
+                $data['friends'][] = [
+                    'id' => nid(),
+                    'name' => (string)$app['name'],
+                    'date' => date('Y-m-d'),
+                    'url' => (string)$app['url'],
+                    'desc' => (string)($app['desc'] ?? ''),
+                    'avatar' => (string)($app['avatar'] ?? ''),
+                ];
+                $data['updates'] = array_merge([[
+                    'id' => nid(),
+                    'date' => date('Y-m-d'),
+                    'title' => '新增友链《' . (string)$app['name'] . '》',
+                    'text' => '通过了新的友链申请，欢迎互访。',
+                ]], (array)($data['updates'] ?? []));
+            }
+            fa_update($id, 'approved');
+            return $exists ? '这个网址已经在友链里了，已标记为通过' : '已通过，友链列表里已经能看到它了';
+        }
+        fa_update($id, $status === 'rejected' ? 'rejected' : 'pending');
+        return $status === 'rejected' ? '已拒绝这条申请' : '已重置为待审核';
+    }
+    if ($do === 'fa_delete') {
+        $id = (string)($_POST['id'] ?? '');
+        return fa_delete($id) ? '申请记录已删除' : '删除失败：记录不存在';
+    }
+
+    /* ---------- 后台目录 ---------- */
+    if ($do === 'adminshell_change') {
+        $new = (string)($_POST['new_dir'] ?? '');
+        $res = admin_dir_rename($new);
+        return $res['msg'];
+    }
+
+    /* ---------- 在线升级 ---------- */
+    if ($do === 'upgrade_check') {
+        $err = '';
+        $info = upgrade_check($err);
+        if ($info === null) {
+            release_record_failure($err);
+            return '检查更新失败：' . $err;
+        }
+        release_meta_save([
+            'checked_at' => date('Y-m-d H:i:s'),
+            'attempted_at' => date('Y-m-d H:i:s'),
+            'last_error' => '',
+            'remote_version' => $info['version'],
+            'remote_url' => $info['zip'],
+            'remote_title' => '最新版本 ' . $info['version'],
+            'remote_date' => $info['published'],
+            'remote_notes' => mb_substr(strip_tags((string)$info['notes']), 0, 2000, 'UTF-8'),
+            'remote_zip' => $info['zip'],
+        ]);
+        return $info['newer']
+            ? '发现新版本 ' . $info['version'] . '（当前 ' . $info['current'] . '），点「一键升级」即可'
+            : '已经是最新版了（' . $info['current'] . '）';
+    }
+    if ($do === 'upgrade_run') {
+        @set_time_limit(600);
+        $err = '';
+        $info = upgrade_check($err);
+        if ($info === null) return '检查更新失败：' . $err . '（可以改用下面的「上传升级包」）';
+        if (!$info['newer'] && empty($_POST['force'])) return '已经是最新版 ' . $info['current'] . '，不需要升级';
+        if (empty($info['zip'])) return '发布页里没找到升级包地址，请改用上传方式';
+        $pkg = upgrade_download($info['zip'], $err);
+        if ($pkg === null) return '下载失败：' . $err;
+        $backup = upgrade_backup_data();
+        $res = upgrade_apply($pkg, (string)($info['sha256'] ?? ''), false, $err);
+        @unlink($pkg);
+        upgrade_state_save([
+            'at' => date('Y-m-d H:i:s'),
+            'from' => $info['current'],
+            'to' => $info['version'],
+            'result' => $res['ok'] ? 'ok' : 'partial',
+            'message' => $err !== '' ? $err : $res['message'],
+            'written' => $res['written'],
+            'skipped' => $res['skipped'],
+            'failed' => $res['failed'],
+            'rollback_dir' => $res['rollback_dir'],
+        ]);
+        if ($err !== '') return '升级中止：' . $err;
+        return $res['message'] . ' 数据已备份到 ' . basename($backup) . '。刷新页面并重新登录一次后台。';
+    }
+    if ($do === 'upgrade_upload') {
+        @set_time_limit(600);
+        $file = $_FILES['pkg'] ?? null;
+        if (!is_array($file) || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return '没收到升级包，可能是文件超过服务器上传限制（当前 post_max_size=' . ini_get('post_max_size') . '）';
+        }
+        $name = (string)($file['name'] ?? '');
+        if (strtolower(substr($name, -4)) !== '.zip') return '只支持 .zip 升级包';
+        $tmp = upgrade_work_dir() . '/upload-' . date('YmdHis') . '.zip';
+        @mkdir(upgrade_work_dir(), 0755, true);
+        if (!@move_uploaded_file((string)$file['tmp_name'], $tmp)) return '服务器无法保存上传的文件，请检查 data/ 目录权限';
+        $sha = trim((string)($_POST['sha256'] ?? ''));
+        $backup = upgrade_backup_data();
+        $err = '';
+        $res = upgrade_apply($tmp, $sha, false, $err);
+        @unlink($tmp);
+        upgrade_state_save([
+            'at' => date('Y-m-d H:i:s'),
+            'from' => release_current_version(),
+            'to' => '手动上传包',
+            'result' => $res['ok'] ? 'ok' : 'partial',
+            'message' => $err !== '' ? $err : $res['message'],
+            'written' => $res['written'],
+            'skipped' => $res['skipped'],
+            'failed' => $res['failed'],
+            'rollback_dir' => $res['rollback_dir'],
+        ]);
+        if ($err !== '') return '升级中止：' . $err;
+        return $res['message'] . ' 数据已备份到 ' . basename($backup) . '。';
+    }
+    if ($do === 'upgrade_rollback') {
+        @set_time_limit(300);
+        $dir = (string)($_POST['dir'] ?? '');
+        $base = realpath(dirname(DATA_FILE) . '/backups');
+        $real = realpath($dir);
+        if ($base === false || $real === false || strpos($real, $base) !== 0) return '回滚目录无效';
+        $err = '';
+        if (!upgrade_rollback($real, $err)) return '回滚失败：' . $err;
+        return '已回滚到升级前的程序文件。数据目录没有被改动。';
+    }
+
+    return null;
+}

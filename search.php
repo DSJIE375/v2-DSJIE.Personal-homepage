@@ -138,6 +138,9 @@ function s_section_jump(array $d, string $q): array {
 }
 
 $data = load_data();
+// 定时发布：还没到点的内容不进搜索结果
+require_once __DIR__ . '/inc/schedule.php';
+$data = sched_filter_data($data);
 $index = s_index($data);
 $words = array_values(array_filter(array_map('trim', preg_split('/\s+/u', $q) ?: []), static function ($x) { return $x !== ''; }));
 if (!$words) $words = [$q];

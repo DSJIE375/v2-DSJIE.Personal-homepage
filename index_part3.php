@@ -17,7 +17,7 @@
       <div class="socials"><?= $socials_html ?></div>
       <div class="online-count">当前还有 <strong data-online-count>0</strong> 人在浏览 · 累计浏览 <strong><?= (int)visit_counter_total() ?></strong> 次</div>
       <?= $icp_html ?>
-      <div class="privrow"><a class="privlink" href="privacy.php">隐私说明</a><span>·</span><a class="privlink" href="feed.php">RSS</a></div>
+      <div class="privrow"><a class="privlink" href="privacy.php">隐私说明</a><span>·</span><a class="privlink" href="feed.php">RSS</a><span>·</span><a class="privlink" href="introduce">项目介绍</a></div>
     </section>
     <main class="mcontent">
       <div class='prog'><span class='pnum'>1/5</span><i class='pd on'></i><i class='pd'></i><i class='pd'></i><i class='pd'></i><i class='pd'></i></div>
@@ -58,6 +58,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="assets/search.js?v=1"></script>
 <script src="assets/notify.js?v=2"></script>
 <script src="assets/music.js?v=8"></script>
+<script src="assets/v3.js?v=282"></script>
 <script>
 (function(){
 window.fsmx = function(b){

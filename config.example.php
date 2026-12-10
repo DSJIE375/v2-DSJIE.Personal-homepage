@@ -30,3 +30,10 @@ define('MAX_UPLOAD_MB', 20);
 
 // 留言最短提交间隔（秒）
 define('GB_COOLDOWN', 8);
+
+// 后台目录名（默认 admin）。装的时候可以换，之后在后台「后台入口」里也能改；
+// 改这里之前先把服务器上的 admin 目录改成同名，否则后台会 404。
+define('ADMIN_DIR', 'admin');
+
+// 站点网址（可选）。填了之后 sitemap.xml 里就用这个域名；留空则按访问请求自动判断。
+define('SITE_URL', '');

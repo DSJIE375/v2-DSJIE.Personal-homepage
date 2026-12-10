@@ -32,7 +32,7 @@ $err = ''; $ok = false;
 
 $form = ['site_name' => '我的主页', 'nick' => '', 'contact' => '',
          'user' => ADMIN_USER_DEFAULT, 'pass' => '', 'pass2' => '',
-         'qq' => '', 'cur_user' => '', 'cur_pass' => ''];
+         'qq' => '', 'cur_user' => '', 'cur_pass' => '', 'admin_dir' => 'admin'];
 
 // 预填：站点名/联系方式取自现有 content.json，当前账号取自 admin.json（无则默认账号）
 if (is_file(DATA_FILE)) {
@@ -83,6 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   if ($err === '' && !is_file(DATA_FILE)) $err = '缺少站点数据模板 install-data/content.example.json，源码包文件不完整，请重新下载上传。';
   if ($err === '' && !is_writable(dirname(DATA_FILE))) $err = 'data/ 目录不可写，请先按 README 修复目录权限（sh fixperm.sh）再重试。';
 
+  // 自定义后台目录（留空或 admin = 用默认）
+  $wantedDir = trim((string)$form['admin_dir']);
+  if ($wantedDir !== '' && $wantedDir !== 'admin') {
+    if (!preg_match('/^[A-Za-z0-9_\-]{2,32}$/', $wantedDir)) {
+      $err = '后台目录名只能用字母、数字、下划线和短横线，长度 2-32 位。';
+    } elseif (in_array(strtolower($wantedDir), ['data', 'uploads', 'files', 'assets', 'inc', 'tools', 'install-data', 'introduce', 'docs'], true)) {
+      $err = '这个目录名和站点已有目录冲突，换一个。';
+    } elseif (file_exists(__DIR__ . '/' . $wantedDir)) {
+      $err = '目录 ' . $wantedDir . ' 已经存在，换一个名字。';
+    }
+  }
+
   if ($err === '') {
     // 1) 管理员账号 → data/admin.json（重新配置且密码留空 = 保持原账号不变）
     if (!$installed || $form['pass'] !== '') {
@@ -123,7 +135,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     @chmod(IDENTITY_FILE, 0640);
     @chmod(DATA_FILE, 0640);
     @chmod(__DIR__ . '/data', 0770);
+
+    // 5) 自定义后台目录：真实改名 + 写入 config.php（失败不影响安装，只提示）
+    $adminNote = '';
+    $adminPath = '/admin/';
+    if ($wantedDir !== '' && $wantedDir !== 'admin') {
+      require_once __DIR__ . '/inc/adminshell.php';
+      $ren = admin_dir_rename($wantedDir);
+      $adminPath = '/' . $ren['dir'] . '/';
+      if (!$ren['ok']) $adminNote = '后台目录没能改成 ' . $wantedDir . '：' . $ren['msg'] . '（现在仍是 ' . $adminPath . '）';
+    }
     $ok = true;
+
+    // 6) 首次安装顺手生成 sitemap.xml / robots.txt（换域名后后台再点一次重新生成）
+    if (is_file(__DIR__ . '/inc/seo.php')) {
+      require_once __DIR__ . '/inc/seo.php';
+      $fresh = json_decode((string)@file_get_contents(DATA_FILE), true);
+      if (is_array($fresh)) @seo_generate($fresh);
+    }
   }
 }
 
@@ -168,7 +197,8 @@ input:focus{outline:none;border-color:#111}
 <p class="sub">① 登录后台，把示例内容换成你自己的；② 作品、笔记、图库等所有内容都能在后台增删改；③ 建议删除本文件 <code>install.php</code>，之后修改账号请在后台「账号」页操作；④ 以后想重新跑一遍安装向导，见下方「④ 重新安装向导部署教程」。</p>
 <div class="big">④ 重新安装向导部署教程</div>
 <p class="sub">1) 把 <code>install.php</code> 重新上传到站点根目录（首次装完删除后需补回，或整包解压覆盖）；2) 浏览器访问 <code>install.php?rewrite=1</code>；3) 输入<b>当前</b>管理员账号与密码验证身份；4) 表单已预填现有站点名称、昵称、联系方式，按需修改——管理员密码<b>留空 = 保持原账号不变</b>；5) 点「保存配置」自动跳回首页，站点数据全部保留；6) 重新配置完成后，再次删除 <code>install.php</code>。若想彻底重来（数据全清），删掉 <code>data/identity.php</code> 和 <code>data/admin.json</code> 后访问首页，会自动重新进入安装向导（注意：从删除到装完之间，任何访问首页的人都能填写向导，请尽快操作）。</p>
-<div class="acts"><a href="./">进入前台</a><a href="./admin/" class="ghost">登录后台</a></div>
+<div class="acts"><a href="./">进入前台</a><a href="<?php echo h($adminPath) ?>" class="ghost">登录后台</a></div>
+<?php if (!empty($adminNote)) : ?><div class="err" style="margin-top:14px"><?php echo h($adminNote) ?></div><?php endif; ?>
 <?php else : ?>
 <h1><?php echo $rewrite ? '重新配置' : '安装向导' ?></h1>
 <p class="sub"><?php echo $rewrite ? '验证当前管理员身份后，可修改站点信息与登录账号。密码留空表示保持原账号不变。' : '填写站点信息和管理员账号即可完成安装，所有内容之后都能在后台随时修改。' ?></p>
@@ -196,6 +226,9 @@ input:focus{outline:none;border-color:#111}
 <input type="password" name="pass2" <?php echo $rewrite ? '' : 'required' ?>>
 <label>站长 QQ（可选）</label>
 <input name="qq" value="<?php echo h($form['qq']) ?>" placeholder="留言区站长特权身份用">
+<label>后台目录名（可选）</label>
+<input name="admin_dir" value="<?php echo h($form['admin_dir']) ?>" placeholder="留空 = admin">
+<p class="hint">写个别人猜不到的名字能少被扫描器盯上（如 my-panel-2026）。装完还能在后台「后台入口」里随时改。</p>
 <button class="btn"><?php echo $rewrite ? '保存配置' : '完成安装' ?></button>
 </form>
 <p class="t">DSJIE 个人主页 · 无需数据库 · 解压即用</p>

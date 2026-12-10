@@ -16,6 +16,25 @@ if (strlen($rawIn) > 8192) out(['ok' => 0, 'msg' => '请求内容过大']);
 $in = json_decode($rawIn, true);
 if (!is_array($in)) out(['ok' => 0, 'msg' => '请求格式错误']);
 
+// 点赞：独立限流，不占留言配额；内容必须真实存在，避免刷不存在的条目
+if ((string)($in['action'] ?? '') === 'like') {
+    $lim = sec_rate_hit('like', sec_client_ip(), 60, 60);
+    if (!$lim['ok']) out(['ok' => false, 'msg' => '点太快了，歇一会儿再点']);
+    require_once __DIR__ . '/inc/likes.php';
+    $type = (string)($in['type'] ?? '');
+    $id = (string)($in['id'] ?? '');
+    $visitor = preg_replace('/[^a-f0-9]/', '', strtolower((string)($in['visitor'] ?? '')));
+    if (strlen($visitor) < 16 || strlen($visitor) > 64) out(['ok' => false, 'msg' => '访客标识无效']);
+    if (!in_array($type, likes_types(), true)) out(['ok' => false, 'msg' => '类型无效']);
+    $exists = false;
+    foreach ((array)(load_data()[$type] ?? []) as $item) {
+        if ((string)($item['id'] ?? '') === $id) { $exists = true; break; }
+    }
+    if (!$exists) out(['ok' => false, 'msg' => '内容不存在']);
+    $res = like_toggle($type, $id, substr($visitor, 0, 32));
+    out(['ok' => (bool)$res['ok'], 'count' => (int)$res['count'], 'liked' => (bool)$res['liked']]);
+}
+
 // 全局限流：同一 IP 每分钟最多 30 次留言接口调用
 $global = sec_rate_hit('gb_api', sec_client_ip(), 30, 60);
 if (!$global['ok']) out(['ok' => 0, 'msg' => '操作太频繁了，请过一会儿再试']);
@@ -104,7 +123,8 @@ if ($act === 'add_msg' || $act === 'add_reply') {
     if (!save_data($data)) out(['ok' => 0, 'msg' => '服务器保存失败']);
     if ($act === 'add_msg') {
         $notifyTo = trim((string)(identity_config()['mail_notify_to'] ?? ''));
-        if ($notifyTo !== '') {
+        $mailOn = (string)($data['site']['mail_on_message'] ?? '1') === '1';
+        if ($notifyTo !== '' && $mailOn) {
             $subject = '新留言通知';
             $body = "网站收到一条新留言。\n\nQQ：{$qq}\n邮箱：{$email}\n时间：" . now_str() . "\n\n留言内容：\n{$text}\n";
             $html = notification_email_html($subject, '访客刚刚在你的网站发表了留言。', [
@@ -115,7 +135,8 @@ if ($act === 'add_msg' || $act === 'add_reply') {
             ]);
             send_notification_email($notifyTo, $subject, $body, $html);
         }
-    } elseif (is_array($replyNotification) && filter_var($replyNotification['to'], FILTER_VALIDATE_EMAIL)) {
+    } elseif (is_array($replyNotification) && filter_var($replyNotification['to'], FILTER_VALIDATE_EMAIL)
+        && (string)($data['site']['mail_to_visitor'] ?? '1') === '1') {
         $subject = '你的留言收到新回复';
         $body = "你的留言收到了新回复。\n\n原留言：\n" . $replyNotification['original'] . "\n\n回复内容：\n" . $replyNotification['reply'] . "\n";
         $html = notification_email_html($subject, '有人回复了你在网站上的留言。', [

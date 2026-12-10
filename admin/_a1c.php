@@ -7,9 +7,9 @@ function admin_undo_html(string $msg, string $pnow): string { if (admin_undo_val
 function admin_misc_post(string $do, array &$data, string $m): string {
     if ($do === 'delete_msg') {
         $id = (string)($_POST['id'] ?? '');
-        $mraw = array_values($data['messages']); foreach ($mraw as $mix => $mx) { if (($mx['id'] ?? '') === $id) { admin_remember_undo(['kind' => 'msg', 'index' => $mix, 'item' => $mx]); break; } }
+        $mraw = array_values($data['messages']); foreach ($mraw as $mix => $mx) { if (($mx['id'] ?? '') === $id) { admin_remember_undo(['kind' => 'msg', 'index' => $mix, 'item' => $mx]); require_once __DIR__ . '/../inc/trash.php'; trash_add('messages', $mx, trash_label('messages', $mx)); break; } }
         $data['messages'] = array_values(array_filter($data['messages'], function ($x) use ($id) { return ($x['id'] ?? '') !== $id; }));
-        $m = '留言已删除';
+        $m = '留言已移入回收站，7 天内可恢复';
     } elseif ($do === 'save_reply') {
         $mid = (string)($_POST['msg_id'] ?? '');
         $txt = clean_text((string)($_POST['reply'] ?? ''), 200);
