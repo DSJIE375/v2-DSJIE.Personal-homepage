@@ -44,11 +44,11 @@ function upgrade_protected(string $rel): bool {
 /** 检查最新版：优先进程 latest.json（自建发布包），退回 GitHub Release */
 function upgrade_check(?string &$error = null): ?array {
     $error = '';
-    $meta = release_meta();
     // 1) GitHub Release API
     $api = 'https://api.github.com/repos/' . release_repo() . '/releases/latest';
     $res = release_http_get($api);
-    if (!empty($res['ok']) && !empty($res['body'])) {
+    $status = (int)($res['status'] ?? 0);
+    if ($status === 200 && is_string($res['body'] ?? null) && $res['body'] !== '') {
         $j = json_decode((string)$res['body'], true);
         if (is_array($j) && !empty($j['tag_name'])) {
             $version = (string)$j['tag_name'];
@@ -64,7 +64,7 @@ function upgrade_check(?string &$error = null): ?array {
             }
             if ($manifest !== '') {
                 $mj = release_http_get($manifest);
-                if (!empty($mj['ok'])) {
+                if ((int)($mj['status'] ?? 0) === 200 && is_string($mj['body'] ?? null) && $mj['body'] !== '') {
                     $m = json_decode((string)$mj['body'], true);
                     if (is_array($m)) {
                         $pkg = (array)($m['packages'] ?? []);
@@ -90,8 +90,22 @@ function upgrade_check(?string &$error = null): ?array {
                 'source' => 'github',
             ];
         }
+        $error = 'GitHub API 返回的数据无效，未找到正式 Release 版本信息。';
+        return null;
     }
-    $error = trim((string)($res['detail'] ?? '')) ?: '连不上 GitHub，可能是服务器网络受限。可以改用「上传升级包」。';
+    if ($status === 404) {
+        $error = 'GitHub 返回 404：仓库路径无效，或仓库尚未发布正式 Release。';
+    } elseif ($status === 403 || $status === 429) {
+        $error = 'GitHub API 请求受限（HTTP ' . $status . '），可能触发访问频率限制。请稍后重试。';
+    } elseif ($status >= 500) {
+        $error = 'GitHub 服务暂时异常（HTTP ' . $status . '），请稍后重试。';
+    } elseif ($status > 0) {
+        $error = 'GitHub API 返回 HTTP ' . $status . '，请检查仓库可访问性和 API 响应。';
+    } else {
+        $detail = trim((string)($res['detail'] ?? ''));
+        $error = '服务器无法连接 GitHub API。请检查服务器 DNS、出站网络、PHP cURL/allow_url_fopen 和 CA 证书。'
+            . ($detail !== '' ? ' 诊断信息：' . $detail : '');
+    }
     return null;
 }
 
