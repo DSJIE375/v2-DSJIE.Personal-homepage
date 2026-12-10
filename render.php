@@ -3,6 +3,8 @@
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/ui.php';
 require_once __DIR__ . '/inc/media.php';
+require_once __DIR__ . '/inc/likes.php';
+require_once __DIR__ . '/inc/markdown.php';
 
 /** 解析雷达数据 "PHP:85" 每行一条 -> [["PHP",0.85],...] */
 function parse_radar(string $s): array {
@@ -81,6 +83,21 @@ function render_about(array $d): string {
          . "<div class='skwrap'>" . $skills . "</div><div class='radar'></div>". render_heatmap_html() ."</section>";
 }
 
+/** 卡片底部一行：分类 / 标签 + 点赞（作品与笔记共用） */
+function meta_line_html(array $item, string $type, string $likeType): string {
+    $id = (string)($item['id'] ?? '');
+    $cat = trim((string)($item['cat'] ?? ''));
+    $tags = array_filter(array_map('trim', preg_split('/[,，]/u', (string)($item['tags'] ?? '')) ?: []));
+    $out = '';
+    if ($cat !== '') $out .= "<span class='mtag cat'>" . e($cat) . "</span>";
+    foreach (array_slice($tags, 0, 3) as $t) $out .= "<span class='mtag'>" . e($t) . "</span>";
+    if ($id !== '' && function_exists('like_button_html')) {
+        $counts = like_counts($likeType);
+        $out .= like_button_html($likeType, $id, (int)($counts[$id] ?? 0));
+    }
+    return $out !== '' ? "<div class='cardfoot'>" . $out . "</div>" : '';
+}
+
 /** 作品（卡片可跳转；封面：图片链接显示图，未填时显示标题首字） */
 function render_works(array $d): string {
     $h = "<section class='sect'>" . sect_head('作品', 'WORKS');
@@ -96,10 +113,11 @@ function render_works(array $d): string {
             $thumb = '<span>' . e(mb_substr($title, 0, 1, 'UTF-8')) . '</span>';
         }
         $pin = !empty($w['pinned']) ? "<span class='pin-tag'>置顶</span>" : '';
+        $meta = meta_line_html($w, 'works', 'works');
         $h .= "<{$tag} class='wcard'{$attr}><div class='wthumb'>" . $thumb . "</div>"
             . "<div class='winfo'><h3>" . $pin . e($title) . "</h3>"
             . "<p>" . e($w['desc'] ?? '') . "</p>"
-            . "<span class='wtag'>" . e($w['tech'] ?? '') . "</span>" . "</div></{$tag}>";
+            . "<span class='wtag'>" . e($w['tech'] ?? '') . "</span>" . $meta . "</div></{$tag}>";
     }
     if (strpos($h, "class='wcard'") === false) $h .= ui_section_empty('works');
     $h = fold_apply($h, 'wcard', 3);
@@ -113,12 +131,17 @@ function render_essays(array $d): string {
     foreach (ordered_content_items($d, 'essays') as $es) {
         $hasItems = true;
         $full = trim((string)($es['content'] ?? ''));
+        $eid = (string)($es['id'] ?? '');
         $pin = !empty($es['pinned']) ? "<span class='pin-tag'>置顶</span>" : '';
-        $h .= "<div class='ecard brand-watermark'><h3>" . $pin . e($es['title'] ?? '') . "</h3>"
+        $solo = $eid !== ''
+            ? "<a class='esolo' href='item.php?type=essays&amp;id=" . e($eid) . "' onclick='event.stopPropagation()' title='独立页面（可分享、能被搜索引擎单独收录）'>↗ 独立页</a>"
+            : '';
+        $h .= "<div class='ecard brand-watermark'>" . $solo . "<h3>" . $pin . e($es['title'] ?? '') . "</h3>"
             . "<p>" . e($es['excerpt'] ?? '') . "</p>"
             . "<span class='edate'>" . e($es['date'] ?? '') . "</span>"
             . "<span class='emore'>阅读全文 ›</span>"
-            . ($full !== '' ? "<div class='efull' hidden>" . nl2br(e($full)) . '</div>' : '')
+            . ($full !== '' ? "<div class='efull md-body' hidden>" . md_render($full) . '</div>' : '')
+            . meta_line_html($es, 'essays', 'essays')
             . '</div>';
     }
     if (!$hasItems) $h .= ui_section_empty('essays');

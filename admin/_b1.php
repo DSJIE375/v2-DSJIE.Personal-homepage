@@ -285,7 +285,7 @@ function insight_duration(int $s): string {
 }
 
 /** 主视图 */
-function view_insight(): void {
+function view_insight(array $data = []): void {
     $days = (int)($_GET['range'] ?? 30);
     $m = insight_collect($days);
     $days = (int)$m['days'];
@@ -416,6 +416,38 @@ function view_insight(): void {
                 . '<td style="text-align:right">' . $pct . '%</td></tr>';
         }
         echo '</table>';
+    }
+    echo '</div>';
+
+    /* ---------- 2.8.2：原来的「深度统计」并进来，不再单开一个模块 ---------- */
+    require_once __DIR__ . '/../inc/stats.php';
+    $hasLocal = geo_qqwry_path() !== '';
+    $deep = stat_build($data, $days, isset($_GET['geo']) || $hasLocal);
+
+    echo '<div class="ins-block"><div class="ins-htop"><h3>来源域名</h3><span>访客从哪里点进来的</span></div>';
+    echo $deep['referrers'] ? insight_bars((array)$deep['referrers'], array_sum((array)$deep['referrers']))
+        : '<p class="ins-none">还没有外部来源，访客都是直接进来的。</p>';
+    echo '</div>';
+
+    echo '<div class="ins-block"><div class="ins-htop"><h3>地区分布</h3><span>'
+        . ($deep['geo_local'] ? '使用本地 IP 库，离线可解析' : '按需联网解析，结果缓存 30 天')
+        . '</span></div>';
+    echo $deep['regions'] ? insight_bars((array)$deep['regions'], array_sum((array)$deep['regions']))
+        : '<p class="ins-none">还没有地区数据。'
+          . ($deep['geo_local'] ? '' : '点下面的按钮联网解析，或把 qqwry.dat 放到 data/ 目录完全离线使用。') . '</p>';
+    echo '<p class="ins-note">'
+        . '<a class="vbtn" style="display:inline-block;margin-top:4px;text-decoration:none" href="index.php?p=insight&range=' . $days . '&geo=1">'
+        . ($deep['regions'] ? '继续解析地区' : '解析地区') . '</a>'
+        . ($deep['geo_pending'] > 0 ? ' 还有 ' . (int)$deep['geo_pending'] . ' 个 IP 待解析。' : '')
+        . '</p></div>';
+
+    echo '<div class="ins-block"><div class="ins-htop"><h3>热门内容</h3><span>按点赞数排</span></div>';
+    if (!$deep['hot']) {
+        echo '<p class="ins-none">还没有点赞。作品和笔记卡片上有心形按钮，访客点一下就会统计到这里。</p>';
+    } else {
+        $hotMap = [];
+        foreach ($deep['hot'] as $h) $hotMap[$h['type'] . ' · ' . $h['title']] = $h['count'];
+        echo insight_bars($hotMap, array_sum($hotMap));
     }
     echo '</div>';
 

@@ -7,6 +7,22 @@ $kind = $TYPES[$pnow]['kind'];
 // 备份下载 / 统计导出：二进制输出，必须在任何 HTML 之前结束
 if ($pnow === 'backup' && isset($_GET['download'])) { backup_download(); }
 if ($pnow === 'insight' && isset($_GET['export'])) { insight_export(); }
+if ($pnow === 'export' && isset($_GET['download'])) {
+    require_once __DIR__ . '/../inc/export.php';
+    $types = (array)($_GET['types'] ?? []);
+    $fmt = (string)($_GET['fmt'] ?? 'json');
+    $file = export_build($data, $types, $fmt);
+    if ($file === null) {
+        header('Location: index.php?p=export&msg=' . urlencode('请先勾选要导出的内容'));
+        exit;
+    }
+    header('Content-Type: ' . $file['mime']);
+    header('Content-Disposition: attachment; filename="' . $file['name'] . '"');
+    header('Content-Length: ' . strlen($file['body']));
+    header('Cache-Control: no-store');
+    echo $file['body'];
+    exit;
+}
 
 $item = null;
 if ($kind === 'list' && ($act === 'edit' || $act === 'new')) {
@@ -23,7 +39,7 @@ header('Content-Type: text/html; charset=utf-8');
 // 手机端右上角菜单：模块面板（与前台 .mmenu-panel 同款），01-12 编号项
 $mitems = '';
 $mi = 0;
-$navGroupStarts = ['site' => '设置', 'works' => '内容', 'messages' => '互动与数据', 'release' => '维护'];
+$navGroupStarts = ['site' => '设置', 'works' => '内容', 'messages' => '互动与数据', 'seo' => '运营', 'release' => '维护'];
 foreach ($TYPES as $k => $tdef) {
     if (isset($navGroupStarts[$k])) {
         $mitems .= '<div class="admin-nav-group">' . e($navGroupStarts[$k]) . '</div>';
@@ -33,7 +49,7 @@ foreach ($TYPES as $k => $tdef) {
 }
 echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--解除QQ空间限制图片外链-->
 <meta name="referrer" content="never">'
-   . '<title>后台管理 · ' . e($s['name']) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="../assets/gbar.css?v=1"><link rel="stylesheet" href="../assets/ui.css?v=1"><link rel="stylesheet" href="style.css?v=11">' . admin_palette() . $site_bg_js
+   . '<title>后台管理 · ' . e($s['name']) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="../assets/gbar.css?v=1"><link rel="stylesheet" href="../assets/ui.css?v=1"><link rel="stylesheet" href="style.css?v=282"><link rel="stylesheet" href="style3.css?v=282"><script src="editor.js?v=1" defer></script>' . admin_palette() . $site_bg_js
    . '<script>(function(){try{localStorage.removeItem("dsjie_font");}catch(e){}'
    . 'try{var fwv=localStorage.getItem("dsjie_fw");if(fwv){document.documentElement.style.setProperty("--fw",fwv);var wvn=parseInt(fwv,10);document.documentElement.style.setProperty("--fws",(wvn>700?((wvn-700)*0.85/300).toFixed(2):0)+"px");}}catch(e){}'
    . 'try{var fsz=localStorage.getItem("dsjie_fs");if(fsz&&fsz!=="100")document.documentElement.style.setProperty("--fz",String(parseInt(fsz,10)/100));}catch(e){}})();</script>'
@@ -58,6 +74,12 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
      'studio'    => "<circle cx='12' cy='12' r='9'/><circle cx='9' cy='9.5' r='1.2' fill='currentColor' stroke='none'/><circle cx='15' cy='9.5' r='1.2' fill='currentColor' stroke='none'/><circle cx='9.5' cy='15' r='1.2' fill='currentColor' stroke='none'/><path d='M12.5 15.2c1.8 0 2.8 1 2.8 2.2 0 1-.8 1.6-1.8 1.6'/>",
      'release'   => "<path d='M12 3c3.5 2.5 5 5.8 5 9l-2.5 2.5h-5L7 12c0-3.2 1.5-6.5 5-9z'/><circle cx='12' cy='9.5' r='1.6'/><path d='M9.5 14.5 7 20l3-1.2M14.5 14.5 17 20l-3-1.2'/>",
      'backup'    => "<ellipse cx='12' cy='6' rx='8' ry='3'/><path d='M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6'/><path d='M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'/>",
+     'trash'     => "<path d='M4 7h16'/><path d='M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'/><path d='M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13'/><path d='M10 11v6M14 11v6'/>",
+     'seo'       => "<circle cx='11' cy='11' r='6.5'/><path d='M20 20l-4.2-4.2'/><path d='M8.4 12.4l1.8-2.2 1.6 1.5 2.2-3'/>",
+     'mail'      => "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 7l9 6 9-6'/>",
+     'export'    => "<path d='M12 3v12'/><path d='M7 10l5 5 5-5'/><path d='M4 19h16'/><path d='M4 21h16'/>",
+     'friendapps'=> "<circle cx='9' cy='8' r='3.2'/><path d='M3 19c0-3.2 2.7-5 6-5s6 1.8 6 5'/><path d='M17 8h4M19 6v4'/>",
+
    ];
    echo '<div class="stage"><div class="desk"><div class="window">'
    . '<div class="winbar"><div class="dots"><i></i><i></i><i></i></div>'
@@ -83,6 +105,10 @@ foreach ($TYPES as $k => $tdef) {
         echo '<div class="navgroup-title">' . e($navGroupStarts[$k]) . '</div>';
     }
     $badge = ($k === 'messages' && count($data['messages'])) ? '<b class="cnt">' . count($data['messages']) . '</b>' : '';
+    if ($k === 'friendapps' && function_exists('fa_pending_count')) {
+        $pc = fa_pending_count();
+        if ($pc > 0) $badge = '<b class="cnt">' . $pc . '</b>';
+    }
     $icon  = $ICONS[$k] ?? $ICONS['site'];
     echo '<a class="navbtn' . ($k === $pnow ? ' on' : '') . '" href="index.php?p=' . $k . '">'
        . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' . $icon . '</svg>'
@@ -120,10 +146,15 @@ if ($spa) {
         elseif ($tdef['kind'] === 'account') view_account(admin_creds());
         elseif ($tdef['kind'] === 'perf') view_perf();
         elseif ($tdef['kind'] === 'music') view_music();
-        elseif ($tdef['kind'] === 'insight') view_insight();
+        elseif ($tdef['kind'] === 'insight') view_insight($data);
         elseif ($tdef['kind'] === 'studio') view_studio();
         elseif ($tdef['kind'] === 'release') view_release();
         elseif ($tdef['kind'] === 'backup') view_backup();
+        elseif ($tdef['kind'] === 'trash') view_trash();
+        elseif ($tdef['kind'] === 'seo') view_seo($data);
+        elseif ($tdef['kind'] === 'mail') view_mail($data);
+        elseif ($tdef['kind'] === 'export') view_export($data);
+        elseif ($tdef['kind'] === 'friendapps') view_friendapps();
         echo '</section>';
         $si++;
     }

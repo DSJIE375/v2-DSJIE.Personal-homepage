@@ -250,7 +250,7 @@ body.apage{min-height:100vh;}
 /* ---------- 排版整理：宽屏表单两栏自适应，分组标题/按钮/社交行/长文本占整行 ---------- */
 .fbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px 20px;width:100%;max-width:none;min-width:0;}
 .fbox.narrow{grid-template-columns:1fr;max-width:420px;}
-.fbox .fldgroup,.fbox .fbtns,.fbox .srow,.fbox .sub,.fbox .fld:has(textarea),.fbox .fld:has(.colorrow){grid-column:1/-1;}
+.fbox .fldgroup,.fbox .fbtns,.fbox .srow,.fbox .sub,.fbox .swrows,.fbox .fld:has(textarea),.fbox .fld:has(.colorrow){grid-column:1/-1;}
 
 
 /* ---------- 手机端（≤767px）：窗口满屏，side/navcol 变成顶部结构（与前台移动端同一套逻辑） ---------- */

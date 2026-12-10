@@ -18,19 +18,8 @@ sec_headers();
 $data = load_data();
 $site = (array)($data['site'] ?? []);
 $siteName = trim((string)($site['name'] ?? '')) ?: 'DSJIE';
-$themeColor = trim((string)($site['theme_color'] ?? ''));
-$themeRaw = ltrim($themeColor, '#');
-$privacyThemeCss = '';
-if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $themeColor)) {
-    $themeHex = strlen($themeColor) === 4
-        ? '#' . $themeColor[1] . $themeColor[1] . $themeColor[2] . $themeColor[2] . $themeColor[3] . $themeColor[3]
-        : $themeColor;
-    $privacyThemeCss = theme_palette_css($themeHex);
-} elseif (preg_match('/^[0-9a-fA-F]{6}$/', $themeRaw)) {
-    $privacyThemeCss = theme_palette_css('#' . $themeRaw);
-} elseif (preg_match('/^[0-9a-fA-F]{3}$/', $themeRaw)) {
-    $privacyThemeCss = theme_palette_css('#' . $themeRaw[0] . $themeRaw[0] . $themeRaw[1] . $themeRaw[1] . $themeRaw[2] . $themeRaw[2]);
-}
+// 2.8.2：统一走 site_theme_css()，没设主色也给一整套色板（否则按钮白底白字）
+$privacyThemeCss = site_theme_css($site);
 $contactUrl = trim((string)($site['contact_url'] ?? ''));
 $contactText = trim((string)($site['contact_text'] ?? '联系站长'));
 $cfg = privacy_config();

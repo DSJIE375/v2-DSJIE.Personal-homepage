@@ -51,8 +51,28 @@ $zipPath = realpath($zipPath);
 function apply_protected(string $rel): bool {
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
     if (preg_match('#^(data|uploads|files|img|dist|\.git)(/|$)#', $rel)) return true;
-    if (in_array($rel, ['config.php', '.user.ini', 'tools/apply-update.php'], true)) return true;
+    if (in_array($rel, ['config.php', '.user.ini', 'tools/apply-update.php', 'sitemap.xml', 'robots.txt'], true)) return true;
     return false;
+}
+
+/** 站长把后台目录改名过（ADMIN_DIR）时，包里的 admin/ 要落到实际目录 */
+function apply_admin_dir(): string {
+    $cfg = dirname(__DIR__) . '/config.php';
+    if (is_file($cfg)) {
+        $src = (string)@file_get_contents($cfg);
+        if (preg_match('/define\(\s*[\'"]ADMIN_DIR[\'"]\s*,\s*[\'"]([A-Za-z0-9_\-]{2,32})[\'"]\s*\)/', $src, $m)) {
+            return $m[1];
+        }
+    }
+    return 'admin';
+}
+
+/** 把包内相对路径按后台改名规则映射 */
+function apply_map_path(string $rel, string $adminDir): string {
+    if ($adminDir === 'admin') return $rel;
+    if ($rel === 'admin') return $adminDir;
+    if (strpos($rel, 'admin/') === 0) return $adminDir . substr($rel, 5);
+    return $rel;
 }
 
 /** 递归复制目录（用于备份受保护数据） */
@@ -150,6 +170,7 @@ $it = new RecursiveIteratorIterator(
 );
 
 $removedList = [];
+$adminDir = apply_admin_dir();
 foreach ($it as $item) {
     if (!$item->isFile()) continue;
     $rel = ltrim(str_replace('\\', '/', substr($item->getPathname(), strlen($tmp))), '/');
@@ -162,6 +183,7 @@ foreach ($it as $item) {
         continue;
     }
     if (apply_protected($rel)) { $skipped++; continue; }
+    $rel = apply_map_path($rel, $adminDir);
 
     $target = $root . '/' . $rel;
     if ($dryRun) { $changed[] = $rel; continue; }
@@ -184,6 +206,7 @@ foreach ($it as $item) {
 /* ---------- 删除清单：只删程序文件 ---------- */
 foreach ($removedList as $rel) {
     if (apply_protected($rel)) continue;
+    $rel = apply_map_path($rel, $adminDir);
     $target = $root . '/' . $rel;
     if (is_file($target)) {
         if ($dryRun) { $removed++; }

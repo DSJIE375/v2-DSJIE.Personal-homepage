@@ -559,6 +559,8 @@ document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && eRe
 document.addEventListener('click', function(ev){
   var c = ev.target && ev.target.closest && ev.target.closest('.ecard');
   if(!c) return;
+  // 2.8.2：卡片里的点赞 / 独立页链接 / 按钮有自己的行为，别顺带把笔记也打开
+  if(ev.target.closest && ev.target.closest('.likebtn, .esolo, a, button')) return;
   var full = c.querySelector('.efull');
   if(!full) return;
   var th = c.querySelector('h3');

@@ -214,6 +214,7 @@ function render_friends(array $d): string {
     }
     if (!$hasItems) $h .= ui_section_empty('friends');
     $h = fold_apply($h, 'fcard', 6);
+    $h .= "<div class='apply-cta'><a href='friend-apply.php'><span class='plus'>＋</span> 申请友链</a><small>填站点名和网址，站长审核通过后会自动出现在这里</small></div>";
     return $h . '</div></section>';
 }
 

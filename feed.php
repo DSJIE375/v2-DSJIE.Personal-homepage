@@ -5,8 +5,10 @@ require_once __DIR__ . '/boot.php';
  * 订阅地址：/feed.php（页面 head 已加 alternate link，阅读器可自动发现）。
  */
 require __DIR__ . '/lib.php';
+require_once __DIR__ . '/inc/schedule.php';
 
 $data   = load_data();
+$data   = sched_filter_data($data);   // 定时发布的内容到点前不进 RSS
 $site   = $data['site'] ?? [];
 $essays = $data['essays'] ?? [];
 

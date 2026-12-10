@@ -80,21 +80,37 @@ $TYPES = [
   'works' => ['label' => '作品管理', 'kind' => 'list', 'fields' => [
     ['key'=>'title','label'=>'标题','type'=>'text'],
     ['key'=>'date','label'=>'日期（YYYY-MM-DD，留空=创建时间）','type'=>'text'],
-    ['key'=>'desc','label'=>'简介','type'=>'textarea'],
-    ['key'=>'tech','label'=>'技术栈','type'=>'text'],
+    ['key'=>'desc','label'=>'简介','type'=>'textarea','list'=>false],
+    ['key'=>'tech','label'=>'技术栈','type'=>'text','list'=>false],
     ['key'=>'pic','label'=>'展示图（图片链接，空=标题首字）','type'=>'text'],
-    ['key'=>'link','label'=>'链接（空=不跳转）','type'=>'text'],
+    ['key'=>'link','label'=>'链接（空=不跳转）','type'=>'text','list'=>false],
+    ['key'=>'cat','label'=>'分类（如：开源项目 / 客户端）','type'=>'text'],
+    ['key'=>'tags','label'=>'标签（逗号分隔，如：PHP,前端）','type'=>'text'],
+    ['key'=>'grp_sched','label'=>'发布与 SEO','type'=>'heading'],
+    ['key'=>'publish_at','label'=>'定时发布（YYYY-MM-DD HH:MM，留空=立即发布）','type'=>'datetime','list'=>false],
+    ['key'=>'seo_title','label'=>'SEO 标题（留空=用标题）','type'=>'text','list'=>false],
+    ['key'=>'seo_keywords','label'=>'SEO 关键词（逗号分隔）','type'=>'text','list'=>false],
+    ['key'=>'seo_desc','label'=>'SEO 描述（留空自动取简介）','type'=>'textarea','list'=>false],
   ]],
   'essays' => ['label' => '笔记管理', 'kind' => 'list', 'fields' => [
     ['key'=>'title','label'=>'标题','type'=>'text'],
     ['key'=>'date','label'=>'日期（2026.10.16）','type'=>'text'],
     ['key'=>'excerpt','label'=>'摘要','type'=>'textarea'],
-    ['key'=>'content','label'=>'正文','type'=>'big'],
+    ['key'=>'content','label'=>'正文（支持 Markdown，带实时预览）','type'=>'md','list'=>false],
+    ['key'=>'cat','label'=>'分类（如：技术笔记 / 随手记）','type'=>'text'],
+    ['key'=>'tags','label'=>'标签（逗号分隔）','type'=>'text'],
+    ['key'=>'grp_sched','label'=>'发布与 SEO','type'=>'heading'],
+    ['key'=>'publish_at','label'=>'定时发布（YYYY-MM-DD HH:MM，留空=立即发布）','type'=>'datetime','list'=>false],
+    ['key'=>'seo_title','label'=>'SEO 标题（留空=用标题）','type'=>'text','list'=>false],
+    ['key'=>'seo_keywords','label'=>'SEO 关键词（逗号分隔）','type'=>'text','list'=>false],
+    ['key'=>'seo_desc','label'=>'SEO 描述（留空自动取正文前 150 字）','type'=>'textarea','list'=>false],
   ]],
   'gallery' => ['label' => '图库管理', 'kind' => 'list', 'fields' => [
     ['key'=>'caption','label'=>'图片说明','type'=>'text'],
     ['key'=>'date','label'=>'日期（2026.10）','type'=>'text'],
     ['key'=>'img','label'=>'图片','type'=>'upload','dir'=>'uploads','accept'=>'image/*','allow_url'=>true],
+    ['key'=>'tags','label'=>'标签（逗号分隔）','type'=>'text'],
+    ['key'=>'publish_at','label'=>'定时发布（留空=立即发布）','type'=>'datetime','list'=>false],
   ]],
   'music' => ['label' => '音乐播放器', 'kind' => 'music', 'fields' => []],
   'downloads' => ['label' => '下载管理', 'kind' => 'list', 'fields' => [
@@ -102,11 +118,15 @@ $TYPES = [
     ['key'=>'date','label'=>'日期（YYYY-MM-DD，留空=创建时间）','type'=>'text'],
     ['key'=>'note','label'=>'说明（128 KB · 简历）','type'=>'text'],
     ['key'=>'file','label'=>'文件','type'=>'upload','dir'=>'files','accept'=>'*/*','allow_url'=>true],
+    ['key'=>'tags','label'=>'标签（逗号分隔）','type'=>'text'],
+    ['key'=>'publish_at','label'=>'定时发布（留空=立即发布）','type'=>'datetime','list'=>false],
   ]],
   'updates' => ['label' => '动态管理', 'kind' => 'list', 'fields' => [
     ['key'=>'date','label'=>'日期','type'=>'text'],
     ['key'=>'title','label'=>'标题','type'=>'text'],
-    ['key'=>'text','label'=>'内容','type'=>'textarea'],
+    ['key'=>'text','label'=>'内容','type'=>'textarea','list'=>false],
+    ['key'=>'tags','label'=>'标签（逗号分隔）','type'=>'text'],
+    ['key'=>'publish_at','label'=>'定时发布（留空=立即发布）','type'=>'datetime','list'=>false],
   ]],
   'friends' => ['label' => '友链管理', 'kind' => 'list', 'fields' => [
     ['key'=>'name','label'=>'名称','type'=>'text'],
@@ -122,20 +142,28 @@ $TYPES = [
 'perf' => ['label' => '站点体检', 'kind' => 'perf', 'fields' => []],
   'insight' => ['label' => '数据分析', 'kind' => 'insight', 'fields' => []],
   'studio' => ['label' => '装修中心', 'kind' => 'studio', 'fields' => []],
-  'release' => ['label' => '版本更新', 'kind' => 'release', 'fields' => []],
+  'release' => ['label' => '版本与升级', 'kind' => 'release', 'fields' => []],
   'backup' => ['label' => '备份恢复', 'kind' => 'backup', 'fields' => []],
+  'trash' => ['label' => '回收站', 'kind' => 'trash', 'fields' => []],
+  'seo' => ['label' => 'SEO 管理', 'kind' => 'seo', 'fields' => []],
+  'mail' => ['label' => '邮件通知', 'kind' => 'mail', 'fields' => []],
+  'export' => ['label' => '数据导出', 'kind' => 'export', 'fields' => []],
+  'friendapps' => ['label' => '友链申请', 'kind' => 'friendapps', 'fields' => []],
+
 ];
 
 $TYPES = array_replace(
-    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'account'], []),
+    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'trash', 'seo', 'mail', 'export', 'friendapps', 'account'], []),
     $TYPES
 );
 
 /* 导航按用途分组，便于快速找到对应模块 */
 $__order = ['site', 'about', 'studio',
             'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music',
-            'messages', 'visits', 'analytics', 'insight',
-            'release', 'backup', 'perf', 'account'];
+            'messages', 'friendapps', 'visits', 'analytics', 'insight',
+            'seo', 'mail', 'export',
+            'release', 'backup', 'trash',
+            'perf', 'account'];
 $__ordered = [];
 foreach ($__order as $__k) if (isset($TYPES[$__k])) $__ordered[$__k] = $TYPES[$__k];
 foreach ($TYPES as $__k => $__v) if (!isset($__ordered[$__k])) $__ordered[$__k] = $__v;
@@ -145,8 +173,14 @@ unset($__order, $__ordered, $__k, $__v);
 /* ---------- 字段读写 ---------- */
 function fld_post(array $f): string {
     $v = (string)($_POST[$f['key']] ?? '');
+    if (($f['type'] ?? '') === 'datetime') {
+        $v = str_replace('T', ' ', trim($v));
+        if ($v === '') return '';
+        $ts = strtotime($v);
+        return $ts === false ? '' : date('Y-m-d H:i', $ts);
+    }
     if ($f['type'] === 'html')     return trim(strip_tags($v, '<strong><em><br><a><code>'));
-    if ($f['type'] === 'big')      return mb_substr(trim($v), 0, 20000, 'UTF-8');
+    if ($f['type'] === 'big' || $f['type'] === 'md') return mb_substr(trim($v), 0, 60000, 'UTF-8');
     if ($f['type'] === 'textarea') return mb_substr(trim(strip_tags($v)), 0, 2000, 'UTF-8');
     return clean_text($v, 300);
 }
@@ -156,6 +190,8 @@ require __DIR__ . '/_b2.php';
 require __DIR__ . '/_b3.php';
 require __DIR__ . '/_b4.php';
 require __DIR__ . '/_b5.php';
+require __DIR__ . '/_c1.php';
+require __DIR__ . '/_c2.php';
 require __DIR__ . '/_a1b.php';
 
 /* ---------- GET 状态 ---------- */

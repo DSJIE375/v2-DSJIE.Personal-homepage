@@ -66,7 +66,8 @@ tr.vbot td{opacity:.62;}
        . '<button class="vbtn" id="vcsv">导出 CSV</button>'
        . '<span class="vhint">日志存于 data/visits.php，超过 800KB 自动归档</span></div>';
 
-    echo '<table class="tbl" id="vtable"><tr><th>访客 IP</th><th>次数</th><th>最近时间</th><th>首次时间</th><th>设备</th><th>浏览器</th><th>系统</th><th>最近页面</th></tr>';
+    // 2.8.2：日志最多上千行，整页铺开会把滚动条拖到离谱 —— 限高内部滚动 + 表头吸顶
+    echo '<div class="tblscroll"><table class="tbl" id="vtable"><thead><tr><th>访客 IP</th><th>次数</th><th>最近时间</th><th>首次时间</th><th>设备</th><th>浏览器</th><th>系统</th><th>最近页面</th></tr></thead><tbody>';
     foreach ($g as $x) {
         $isb = ((int)$x['bot'] === 1);
         echo '<tr' . ($isb ? ' class="vbot" data-bot="1"' : ' data-bot="0"') . '>'
@@ -79,10 +80,10 @@ tr.vbot td{opacity:.62;}
            . '<td data-label="系统">' . e($x['os']) . '</td>'
            . '<td data-label="最近页面">' . e($x['p']) . '</td></tr>';
     }
-    echo '</table>';
+    echo '</tbody></table></div>';
 
     echo '<h3 class="sub" style="margin-top:26px">最近明细 · 最新 20 条</h3>'
-       . '<table class="tbl"><tr><th>时间</th><th>IP</th><th>设备</th><th>浏览器</th><th>系统</th><th>页面</th><th>来路</th></tr>';
+       . '<div class="tblscroll"><table class="tbl"><thead><tr><th>时间</th><th>IP</th><th>设备</th><th>浏览器</th><th>系统</th><th>页面</th><th>来路</th></tr></thead><tbody>';
     foreach (array_slice($rows, 0, 20) as $r) {
         $isb = !empty($r['bot']);
         $ref = trim((string)($r['r'] ?? ''));
@@ -95,7 +96,7 @@ tr.vbot td{opacity:.62;}
            . '<td data-label="页面">' . e((string)($r['p'] ?? '')) . '</td>'
            . '<td data-label="来路">' . e($ref !== '' ? $ref : '直接访问') . '</td></tr>';
     }
-    echo '</table>';
+    echo '</tbody></table></div>';
 
     echo <<<'HTML'
 <script>

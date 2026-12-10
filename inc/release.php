@@ -6,7 +6,7 @@
 require_once __DIR__ . '/../lib.php';
 
 function release_repo(): string {
-    return defined('SITE_GITHUB_REPO') ? SITE_GITHUB_REPO : 'DSJIE375/v2-DSJIE.Personal-homepage';
+    return defined('SITE_GITHUB_REPO') ? trim((string)SITE_GITHUB_REPO) : '';
 }
 
 function release_current_version(): string {
@@ -140,8 +140,14 @@ function release_remote_check(bool $force = true): array {
         ];
     }
     $repo = release_repo();
+    if ($repo === '') {
+        $msg = '还没配置更新源：在站点根目录的 config.php 里把 SITE_GITHUB_REPO 改成「你的GitHub用户名/仓库名」。';
+        release_record_failure($msg);
+        return ['ok'=>false, 'msg'=>$msg, 'cached'=>false];
+    }
     if (!preg_match('#^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$#', $repo, $m)) {
-        $msg = '源码仓库配置无效'; release_record_failure($msg);
+        $msg = '源码仓库配置无效（应该是「用户名/仓库名」，例如 DSJIE375/v2-DSJIE.Personal-homepage）';
+        release_record_failure($msg);
         return ['ok'=>false, 'msg'=>$msg, 'cached'=>$meta['remote_version'] !== ''];
     }
     $url = 'https://api.github.com/repos/' . rawurlencode($m[1]) . '/' . rawurlencode($m[2]) . '/releases/latest';

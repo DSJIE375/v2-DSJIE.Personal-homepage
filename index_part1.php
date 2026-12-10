@@ -44,9 +44,12 @@ $lgicon = is_img_url($lgraw) ? $lgraw : '';
 <link rel='stylesheet' href='assets/birthday.css?v=8'>
 <link rel='stylesheet' href='assets/ui.css?v=1'>
 <link rel='stylesheet' href='assets/music.css?v=8'>
+<link rel='stylesheet' href='assets/v3.css?v=282'>
 <?= $theme_css ?>
 <?= $ui_css ?>
 <?= $ui_js ?>
+<?= $i18n_js ?>
+<?= $stat_js ?>
 <script>
 (function(){
   var KEY='dsjie_theme';
@@ -166,5 +169,5 @@ try{
           <div class="socials"><?= $socials_html ?></div>
           <div class="online-count">当前还有 <strong data-online-count>0</strong> 人在浏览 · 累计浏览 <strong data-visit-total><?= (int)visit_counter_total() ?></strong> 次</div>
           <?= $icp_html ?>
-          <div class="privrow"><a class="privlink" href="privacy.php">隐私说明</a><span>·</span><a class="privlink" href="feed.php">RSS</a></div>
+          <div class="privrow"><a class="privlink" href="privacy.php">隐私说明</a><span>·</span><a class="privlink" href="feed.php">RSS</a><span>·</span><a class="privlink" href="introduce">项目介绍</a></div>
         </aside>

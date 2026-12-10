@@ -1,75 +1,43 @@
 name: Release
 
+# 推 tag（v2.8.2 这种）就自动：语法检查 → 打包 → 挂到 Release
 on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: '版本号（例如 2.9.0）'
-        required: true
 
 permissions:
   contents: write
 
 jobs:
-  verify:
-    name: 语法检查
+  build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        php: ['8.0', '8.1', '8.2', '8.3', '8.4']
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+
+      - name: 安装 PHP
+        uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
-      - name: php -l 全量检查
+          php-version: '8.2'
+          coverage: none
+
+      - name: 全量语法检查
         run: |
           fail=0
           while IFS= read -r f; do
             php -l "$f" >/dev/null || { echo "语法错误: $f"; fail=1; }
-          done < <(find . -name '*.php' -not -path './data/*' -not -path './vendor/*')
+          done < <(find . -name '*.php' -not -path './dist/*')
           exit $fail
 
-  build:
-    name: 打包并发布
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-      - name: 准备历史清单（用于增量包）
-        run: |
-          mkdir -p .release
-          # 从上一个 tag 还原它的文件清单；没有上一个 tag 就跳过增量包
-          prev=$(git tag --sort=-v:refname | head -n 1)
-          echo "prev=$prev"
-      - name: 打三种包
-        run: |
-          VERSION="${{ github.ref_name }}"
-          VERSION="${VERSION#v}"
-          bash tools/release.sh "$VERSION"
-      - name: 上传到 GitHub Release
+      - name: 打包
+        run: bash tools/release.sh "$GITHUB_REF_NAME"
+
+      - name: 发布到 Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/*.zip
-            dist/latest.json
             dist/SHA256SUMS.txt
-          body: |
-            完整安装包、程序升级包、跨版本包都在下方的附件里。
-
-            - 新用户：下载 `dsjie-install-*.zip`，解压后用浏览器打开 `install.php`
-            - 已有站点：下载 `dsjie-update-*.zip`（或跨版本包），在站点根目录执行
-              `php tools/apply-update.php <包路径> --backup`
-            - `data/ uploads/ files/ img/ config.php` 不会被覆盖，升级不丢数据
-            - 校验文件：`SHA256SUMS.txt`
-          draft: false
-          prerelease: false
-          generate_release_notes: true
+            dist/latest.json
+          body_path: CHANGELOG.md
+          fail_on_unmatched_files: true

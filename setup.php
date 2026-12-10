@@ -6,8 +6,15 @@ require_once __DIR__ . '/render.php';
 require_once __DIR__ . '/render2.php';
 require_once __DIR__ . '/lib_heatmap.php';
 require_once __DIR__ . '/render_contact.php';
+require_once __DIR__ . '/inc/schedule.php';
+require_once __DIR__ . '/inc/likes.php';
+require_once __DIR__ . '/inc/seo.php';
+require_once __DIR__ . '/inc/i18n.php';
+require_once __DIR__ . '/inc/markdown.php';
 require_once __DIR__ . '/theme.php';
 $data = load_data();
+// 定时发布：还没到点的内容前台一律不出现（后台照常可见）
+$data = sched_filter_data($data);
 $s = $data['site'];
 
 /* ---------- 可视化装修：先解析设置，再装配板块（板块显隐要用到） ---------- */
@@ -66,16 +73,9 @@ $slogans_js = json_encode(array_values(array_filter([$sl1, $sl2], function ($x) 
 // 站长自定义整站配色（后台 theme_color 字段；空 = 默认黑白灰）
 // 宽容解析：接受 #abc / #rrggbb / 无 # 的 rrggbb / 大小写混写，全部归一化后由 theme.php 派生两套色板
 $tc = trim((string)($s['theme_color'] ?? ''));
-$theme_css = '';
 $raw = ltrim($tc, '#');
-if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $tc)) {
-    $hex = strlen($tc) === 4 ? '#' . $tc[1] . $tc[1] . $tc[2] . $tc[2] . $tc[3] . $tc[3] : $tc;
-    $theme_css = theme_palette_css($hex);
-} elseif (preg_match('/^[0-9a-fA-F]{6}$/', $raw)) {
-    $theme_css = theme_palette_css('#' . $raw);
-} elseif (preg_match('/^[0-9a-fA-F]{3}$/', $raw)) {
-    $theme_css = theme_palette_css('#' . $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2]);
-}
+// 2.8.2：没设主色也要输出一整套色板（中性深灰蓝），否则独立页上的按钮会白底白字
+$theme_css = site_theme_css($s);
 
 /* ---------- 装修中心产出的样式：圆角 / 密度 / 侧栏显示项 ---------- */
 $ui_radius = in_array($ui['radius'], ['0', '8', '14', '20', '26'], true) ? (int)$ui['radius'] : 20;
@@ -185,3 +185,7 @@ if ($accHex !== '') {
     $darkAccentText = _contrast_text($darkAccent);
     $theme_css .= '<style id="accentCss">:root{--accent:' . $accHex . ';--accent-tx:' . $accentText . ';}html[data-theme="dark"]{--accent:' . $darkAccent . ';--accent-tx:' . $darkAccentText . ';}</style>';
 }
+
+/* ---------- v3：多语言字典 + 第三方统计代码 ---------- */
+$i18n_js = '<script>window.__I18N=' . json_encode(i18n_config(), $enc) . ';</script>';
+$stat_js = seo_analytics_snippet($s);

@@ -41,7 +41,12 @@ function view_release(): void {
 .rel-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}.rel-card{background:var(--tint);border:1px solid var(--border);border-radius:14px;padding:13px 15px}.rel-card span{font-size:12px;color:var(--t3)}.rel-card b{display:block;font-size:18px;color:var(--t1);margin-top:5px;line-height:1.4;word-break:break-word}.rel-card b.sm{font-size:13px}.rel-sec{border:1px solid var(--border);border-radius:16px;padding:16px 18px;margin-bottom:15px;background:var(--card)}.rel-sec h3{font-size:14px;color:var(--t1);margin:0 0 10px}.rel-note{font-size:12px;color:var(--t3);line-height:1.8}.rel-btns{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:12px}.rel-btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 13px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);text-decoration:none;font-size:12.5px;cursor:pointer}.rel-btn.primary{background:var(--t1);color:var(--btntx);border-color:transparent}.rel-list{margin:9px 0 0;padding-left:20px;color:var(--t2);font-size:12.5px;line-height:1.85;overflow-wrap:anywhere}.rel-steps{margin:8px 0 0;padding-left:22px;color:var(--t2);font-size:12.5px;line-height:1.9}.rel-code{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.rel-code code{font-size:11.5px;padding:4px 7px;border-radius:6px;background:var(--tint);border:1px solid var(--border);color:var(--t1)}.rel-alert{border:1px solid var(--border);border-radius:13px;background:var(--tint);padding:13px 15px;margin-bottom:15px}.rel-alert b{display:block;margin-bottom:5px;color:var(--t1)}.rel-alert p{margin:0;color:var(--t2);font-size:12.5px;line-height:1.8}.rel-notes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--tint);font-size:12.5px;line-height:1.8;color:var(--t2)}
 </style>';
 
-    echo '<div class="panel"><div class="ptop"><h2>版本更新中心 <span class="num">开发者统一发布</span></h2></div>';
+    echo '<div class="panel"><div class="ptop"><h2>版本与升级 <span class="num">当前 ' . e($current) . '</span></h2></div>';
+
+    // 2.8.2：升级动作和版本信息合到一个页面 —— 以前「在线升级」和「版本更新」两个模块，
+    // 站长得来回切；现在上面直接一键升级，下面看更新说明和手动下载步骤。
+    view_upgrade_block();
+    echo '<div class="fldgroup">更新说明与手动下载</div>';
     echo '<div class="rel-head">'
         . '<div class="rel-card"><span>当前站点版本</span><b>' . e($current) . '</b></div>'
         . '<div class="rel-card"><span>GitHub 最新正式版本</span><b>' . ($remote !== '' ? e($remote) : '尚未获取') . '</b></div>'

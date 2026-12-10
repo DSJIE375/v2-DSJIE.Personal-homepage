@@ -27,6 +27,8 @@ function view_settings(string $sec, array $defs, array $data): void {
         echo '<script>window.SIM=' . json_encode(social_icon_map(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';window.SIFB=' . json_encode(social_icon_fallback(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script><script src="sicon.js"></script>';
         $mailStatus = smtp_notification_status();
         echo '<p class="hint mail-status">' . ($mailStatus === '' ? 'SMTP 配置已就绪。' : 'SMTP 暂不可用：' . e($mailStatus)) . '</p>';
+        // 2.8.2：后台入口不再是独立模块，收进站点设置（站长改地址时都在「设置」里想，不用翻导航）
+        view_admin_access_block();
     }
     echo '</div>';
     color_js();   // 站点/关于设置页：色盘与色值框联动脚本

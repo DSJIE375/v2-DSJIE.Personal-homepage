@@ -77,6 +77,8 @@ $__defaults = array(
     'ADMIN_PASS_DEFAULT' => '',
     'MAX_UPLOAD_MB'      => 20,
     'GB_COOLDOWN'        => 8,
+    'ADMIN_DIR'          => 'admin',
+    'SITE_URL'           => '',
 );
 foreach ($__defaults as $__k => $__v) {
     if (!defined($__k)) define($__k, $__v);
