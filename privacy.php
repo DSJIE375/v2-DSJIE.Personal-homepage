@@ -11,6 +11,7 @@ require_once __DIR__ . '/boot.php';
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/security.php';
 require_once __DIR__ . '/inc/release.php';
+require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/theme.php';
 
 sec_headers();
@@ -59,6 +60,7 @@ $storageRows = [
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
 <link rel="stylesheet" href="assets/ui.css?v=1">
+<link rel="stylesheet" href="assets/v3.css?v=285">
 <link rel="stylesheet" href="assets/misans/MiSans.min.css">
 <style>
 :root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
@@ -124,7 +126,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 <div class="wrap">
   <div class="top">
     <div class="brand"><i><?= e(mb_substr($siteName, 0, 1, 'UTF-8')) ?></i><b><?= e($siteName) ?></b></div>
-    <a class="back" href="./">回首页</a>
+    <span class="topacts"><span data-lang-mount></span><a class="back" href="./">回首页</a></span>
   </div>
 
   <main class="card">
@@ -211,5 +213,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
   });
 })();
 </script>
+<script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script src="assets/v3.js?v=285"></script>
 </body>
 </html>

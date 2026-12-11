@@ -18,7 +18,7 @@ function view_login(string $err): void {
     if ($siteName === '') $siteName = '站点';
     echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"> <!--解除QQ空间限制图片外链-->
 <meta name="referrer" content="never">'
-       . '<title>后台登录 · ' . e($siteName) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="style.css?v=282">' . admin_palette() . ($GLOBALS['site_bg_js'] ?? '') . '</head><body class="lbody">'
+       . '<title>后台登录 · ' . e($siteName) . '</title><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script><link rel="stylesheet" href="../assets/misans/MiSans.min.css"><link rel="stylesheet" href="style.css?v=285">' . admin_palette() . ($GLOBALS['site_bg_js'] ?? '') . '</head><body class="lbody">'
        . '<form class="lbox" method="post" action="">' . sec_csrf_field()
        . '<h1>' . e($siteName) . ' 后台</h1><p class="lsub">个人主页 · 内容管理</p>'
        . ($err !== '' ? '<p class="lerr">' . e($err) . '</p>' : '')

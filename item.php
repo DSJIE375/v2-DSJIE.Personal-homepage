@@ -14,6 +14,7 @@ require_once __DIR__ . '/inc/schedule.php';
 require_once __DIR__ . '/inc/likes.php';
 require_once __DIR__ . '/inc/markdown.php';
 require_once __DIR__ . '/inc/seo.php';
+require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/theme.php';
 
 sec_headers(true);
@@ -115,7 +116,7 @@ if ($canonical !== '') $jsonLd['url'] = $canonical;
 <meta property="og:description" content="<?= e($meta['desc']) ?>">
 <meta name="referrer" content="never">
 <link rel="stylesheet" href="assets/misans/MiSans.min.css">
-<link rel="stylesheet" href="assets/v3.css?v=282">
+<link rel="stylesheet" href="assets/v3.css?v=285">
 <?= $themeCss ?>
 <script>
 (function(){
@@ -165,9 +166,10 @@ html[data-theme="dark"] .solo-nav a{color:var(--t2,#bbb)}
 
   <footer class="solo-foot">
     <span>© <?= e($siteName) ?> · <?= date('Y') ?></span>
-    <span><a href="index.php" style="color:inherit">回主站</a> · <a href="privacy.php" style="color:inherit">隐私说明</a></span>
+    <span><span data-lang-mount></span><a href="index.php" style="color:inherit">回主站</a> · <a href="privacy.php" style="color:inherit">隐私说明</a></span>
   </footer>
 </div>
-<script src="assets/v3.js?v=282"></script>
+<script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script src="assets/v3.js?v=285"></script>
 </body>
 </html>

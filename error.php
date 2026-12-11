@@ -119,6 +119,7 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
 </style>
+<link rel="stylesheet" href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/assets/v3.css?v=285">
 </head>
 <body>
 <main class="card" role="main">
@@ -128,8 +129,15 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
   <div class="art" aria-hidden="true"><?= htmlspecialchars(error_art($code), ENT_QUOTES, 'UTF-8') ?></div>
   <p class="say"><b><?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></b><?= $desc !== '' ? '<br>' . htmlspecialchars($desc, ENT_QUOTES, 'UTF-8') : '' ?></p>
   <div class="acts"><?= $btns ?></div>
-  <p class="tiny"><a href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/privacy.php">隐私说明</a> · <?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></p>
+  <p class="tiny"><span data-lang-mount></span><a href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/privacy.php">隐私说明</a> · <?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></p>
 </main>
+<?php
+if (is_file(__DIR__ . '/inc/i18n.php')) {
+    require_once __DIR__ . '/inc/i18n.php';
+    echo '<script>window.__I18N=' . json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>';
+    echo '<script src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/assets/v3.js?v=285"></script>';
+}
+?>
 </body>
 </html><?php
 }

@@ -1,6 +1,7 @@
 <?php
 /** POST 路由（留言/账号类动作见 _a1c.php 的 admin_misc_post） */
 require_once __DIR__ . '/_a1c.php';
+require_once __DIR__ . '/_i18n.php';
 
 $err = '';
 if (isset($_GET['upgrade_progress'])) {
@@ -60,6 +61,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $data = load_data();
         $p = preg_replace('/[^a-z]/', '', (string)($_POST['p'] ?? 'site'));
         $back = 'index.php?p=' . ($p !== '' ? $p : 'site');
+        // 多语言页保存后要留在原来那一页 / 那个语言 / 那个搜索词上，别把人弹回语言列表
+        if ($p === 'langs') {
+            $keepQs = [];
+            foreach (['tab', 'lang', 'q', 'pg', 'missing'] as $keepKey) {
+                $keepVal = trim((string)($_POST['ret_' . $keepKey] ?? ''));
+                if ($keepVal !== '') $keepQs[] = $keepKey . '=' . rawurlencode($keepVal);
+            }
+            if ($keepQs) $back .= '&' . implode('&', $keepQs);
+        }
         $m = '';
         $uploadError = '';
         $replyCountBefore = null;
@@ -316,7 +326,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } else {
             // 新模块（分析 / 装修 / 版本 / 备份）各自的 POST 处理
             $moduleResult = null;
-            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music', 'admin_post_v3'] as $fn) {
+            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music', 'admin_post_v3', 'admin_post_i18n'] as $fn) {
                 if (!function_exists($fn)) continue;
                 $handled = $fn($do, $data, $m);
                 if ($handled !== null) { $moduleResult = $handled; break; }

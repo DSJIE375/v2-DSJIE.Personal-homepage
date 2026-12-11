@@ -1,4 +1,4 @@
-# 升级指南（V2.8.2 起）
+# 升级指南（V2.8.5）
 
 这一版开始，升级只有一句话：**程序文件随便覆盖，数据目录永远不碰。**
 
@@ -12,7 +12,10 @@
 2. 宝塔 / 主机面板里压缩整个站点目录
 3. 命令行：`tar czf site-backup-$(date +%F).tgz .`
 
-数据都在 `data/`（内容、账号、日志、回收站、点赞）、`uploads/`（图片音频）、`files/`（附件），备份这三个目录 + `config.php` 就够。
+数据都在 `data/`（内容、账号、日志、回收站、点赞、**多语言词条**）、`uploads/`（图片音频）、`files/`（附件），
+备份这三个目录 + `config.php` 就够。
+
+> V2.8.5 起，多语言语言包是 `data/i18n.json`：属于数据目录，覆盖升级不会动它。
 
 ---
 
@@ -85,10 +88,10 @@
 
 ```bash
 # 预演：只列出会改哪些文件
-php tools/apply-update.php dsjie-universal-2.8.2.zip --dry-run
+php tools/apply-update.php dsjie-universal-2.8.5.zip --dry-run
 
 # 正式升级，并先备份 data/uploads/files
-php tools/apply-update.php dsjie-universal-2.8.2.zip --backup
+php tools/apply-update.php dsjie-universal-2.8.5.zip --backup
 ```
 
 保护名单（不写入、不删除、不改名）：
@@ -104,8 +107,8 @@ config.php  .user.ini  sitemap.xml  robots.txt  tools/apply-update.php
 
 ```bash
 bash tools/release.sh 3.0.1        # 版本号会写回 version.txt
-git add -A && git commit -m "V2.8.3"
-git tag v2.8.3 && git push origin main --tags
+git add -A && git commit -m "V2.8.5"
+git tag v2.8.5 && git push origin main --tags
 ```
 
 `dist/` 里会得到：
