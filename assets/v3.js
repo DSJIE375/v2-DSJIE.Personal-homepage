@@ -93,10 +93,105 @@
   applyTheme(currentMode());
 
   /* ================= 语言切换 ================= */
+  /* 2.8.5 重构：
+     ① 语言不再写死 —— 后台加的语言这里自动出现（CFG.langs）
+     ② 译文缺了不空着 —— 按「本语言 → 基准语言 → English → 中文」回退
+     ③ 带数字的句子走模板（CFG.patterns），新增语言也自动生效
+     ④ 匹配更宽容：全角/半角、首尾标点、装饰箭头、括号说明都不影响命中 */
+
+  var CHAIN = CFG.chain || {};
+  var LANG_CODES = Object.keys(CFG.langs || { zh: 1 });
   var origText = new Map();      // textNode -> 原文
   var origAttr = new Map();      // element -> {attr: 原文}
+  var writing = false;
   var curLang = ls('dsjie_lang', 'zh');
-  if (!CFG.langs[curLang]) curLang = 'zh';
+  if (!CFG.langs || !CFG.langs[curLang]) curLang = 'zh';
+
+  function chainOf(lang) {
+    var c = CHAIN[lang];
+    if (c && c.length) return c;
+    return lang === 'zh' ? ['zh'] : [lang, 'en', 'zh'];
+  }
+
+  function pick(entry, lang) {
+    if (!entry) return null;
+    var chain = chainOf(lang);
+    for (var i = 0; i < chain.length; i++) {
+      var v = entry[chain[i]];
+      if (typeof v === 'string' && v !== '') return v;
+    }
+    return null;
+  }
+
+  /* 归一化：去零宽字符、压缩空格、去掉首尾的装饰符号与标点。
+     以前「阅读全文 ›」这种带箭头的文案匹配不上，就是这个原因。 */
+  var LEAD_DECO = /^[\s\u00a0\u200b-\u200d\ufeff·•\-–—|｜:：>›»→←↗↘↖↙▶◀~～…#"“”'‘’「『【\[(（<《]+/;
+  var TAIL_DECO = /[\s\u00a0\u200b-\u200d\ufeff·•\-–—|｜:：<‹«←→↗↘↖↙▶◀›»~～…#"“”'‘’」』】\])）>》]+$/;
+  function basicNorm(str) {
+    return String(str == null ? '' : str)
+      .replace(/[\u00a0\u200b-\u200d\ufeff]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  function normKey(str) {
+    return basicNorm(str).replace(LEAD_DECO, '').replace(TAIL_DECO, '').trim();
+  }
+  /* 拆出首尾装饰，翻译后原样接回去（保留「↗」「›」这种视觉符号） */
+  function splitDeco(raw) {
+    var lead = (raw.match(LEAD_DECO) || [''])[0];
+    var rest = raw.slice(lead.length);
+    var tail = (rest.match(TAIL_DECO) || [''])[0];
+    return { lead: lead, core: rest.slice(0, rest.length - tail.length), tail: tail };
+  }
+
+  var DICT_IDX = {};
+  var DICT_LOOSE = {};
+  (function () {
+    var src = CFG.dict || {};
+    for (var k in src) {
+      if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+      var nk = normKey(k);
+      if (nk && !DICT_IDX[nk]) DICT_IDX[nk] = src[k];
+      var loose = nk.replace(/[（(][^）)]*[)）]/g, '').trim();
+      if (loose && loose !== nk && !DICT_LOOSE[loose]) DICT_LOOSE[loose] = src[k];
+    }
+  })();
+
+  /* 精确命中：不做任何裁剪，保留「›」「：」这类符号语义 */
+  function lookupExact(key, lang) {
+    if (key == null) return null;
+    var hit = (CFG.dict && Object.prototype.hasOwnProperty.call(CFG.dict, key)) ? CFG.dict[key] : null;
+    return pick(hit, lang);
+  }
+  /* 宽容命中：忽略首尾标点、装饰符号、括号说明 */
+  function lookupLoose(key, lang) {
+    if (key == null) return null;
+    var k = basicNorm(key);
+    var hit = (CFG.dict && Object.prototype.hasOwnProperty.call(CFG.dict, k)) ? CFG.dict[k] : null;
+    if (!hit) hit = DICT_IDX[normKey(k)];
+    if (!hit) hit = DICT_LOOSE[normKey(k)];
+    return pick(hit, lang);
+  }
+
+  var PATTERNS = (CFG.patterns || []).map(function (p) {
+    var re = null;
+    try { re = new RegExp(p.re); } catch (e) { re = null; }
+    return re ? { re: re, tpl: p.tpl } : null;
+  }).filter(Boolean);
+
+  function patternHit(text, lang) {
+    for (var i = 0; i < PATTERNS.length; i++) {
+      var m = text.match(PATTERNS[i].re);
+      if (!m) continue;
+      var tpl = lookupExact(PATTERNS[i].tpl, lang);
+      if (!tpl) continue;
+      return tpl.replace(/\{(\d)\}/g, function (_, idx) {
+        var v = m[Number(idx) + 1];
+        return v == null ? '' : v;
+      });
+    }
+    return null;
+  }
 
   function skipNode(node) {
     var p = node.parentNode;
@@ -104,10 +199,17 @@
       var tag = p.tagName;
       if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'CODE' || tag === 'PRE' || tag === 'TEXTAREA') return true;
       if (p.hasAttribute && p.hasAttribute('data-no-i18n')) return true;
-      if (p.classList && (p.classList.contains('md-code') || p.classList.contains('music-title'))) return true;
+      if (p.classList && (p.classList.contains('md-code') || p.classList.contains('music-title') || p.classList.contains('lang-item'))) return true;
       p = p.parentNode;
     }
     return false;
+  }
+
+  function setNodeText(node, text) {
+    if (node.nodeValue === text) return;
+    writing = true;
+    node.nodeValue = text;
+    writing = false;
   }
 
   function translateText(node) {
@@ -116,85 +218,65 @@
     if (!raw || !raw.trim()) return;
     if (!origText.has(node)) origText.set(node, raw);
     var base = origText.get(node);
-    var key = base.trim();
     var lead = base.match(/^\s*/)[0];
     var tail = base.match(/\s*$/)[0];
 
     if (curLang === 'zh') {
-      if (node.nodeValue !== base) node.nodeValue = base;
+      if (node.nodeValue !== base) setNodeText(node, base);
       return;
     }
-    // 在线人数这类带数字的句子单独处理
-    var m = key.match(/^当前还有\s*(\d+)\s*人在浏览\s*·\s*累计浏览\s*(\d+)\s*次$/);
-    if (m) {
-      var tpl = (CFG.phrases.online && CFG.phrases.online[curLang]) || '{n} online · {m} views';
-      node.nodeValue = lead + tpl.replace('{n}', m[1]).replace('{m}', m[2]) + tail;
-      return;
-    }
-    // 生日倒计时：「生日倒计时  /  23 天」「生日就在今天！」
-    var m6 = key.match(/^生日倒计时\s*\/\s*(\d+)\s*天$/);
-    if (m6) {
-      var d6 = m6[1];
-      node.nodeValue = lead + (curLang === 'en' ? 'Birthday in ' + d6 + ' day' + (d6 === '1' ? '' : 's')
-        : (curLang === 'ja' ? '誕生日まで ' + d6 + ' 日'
-        : '생일까지 ' + d6 + '일')) + tail;
-      return;
-    }
-    if (key.indexOf('生日就在今天') === 0) {
-      node.nodeValue = lead + (curLang === 'en' ? "It's your birthday today!"
-        : (curLang === 'ja' ? '今日が誕生日です！' : '오늘이 생일입니다!')) + tail;
-      return;
-    }
-    // 热力图：「2026 年 · 8 次访问」
-    var m3 = key.match(/^(\d{4})\s*年\s*·\s*(\d+)\s*次访问$/);
-    if (m3) {
-      var y = m3[1], c = m3[2];
-      node.nodeValue = lead + (curLang === 'en' ? c + ' visits in ' + y
-        : (curLang === 'ja' ? y + '年 · ' + c + '回のアクセス'
-        : y + '년 · ' + c + '회 방문')) + tail;
-      return;
-    }
-    // 新手引导首句：「嗨，欢迎来到 X！花 30 秒看看这里可以怎么逛。」
-    var m4 = key.match(/^嗨[，,]\s*欢迎来到\s*(.+?)[！!]\s*花\s*30\s*秒看看这里可以怎么逛[。.]?$/);
-    if (m4) {
-      var name = m4[1];
-      node.nodeValue = lead + (curLang === 'en' ? 'Hi, welcome to ' + name + '! Take 30 seconds to see how to get around.'
-        : (curLang === 'ja' ? 'こんにちは、' + name + ' へようこそ！30秒でサイトの歩き方をご案内します。'
-        : '안녕하세요, ' + name + '에 오신 것을 환영합니다! 30초 동안 둘러보는 방법을 알려드릴게요.')) + tail;
-      return;
-    }
-    // 在线人数分片：「当前还有 / N / 人在浏览 · 累计浏览 / M / 次」
-    if (key === '当前还有') { node.nodeValue = lead + (curLang === 'en' ? 'Online ' : (curLang === 'ja' ? '現在 ' : '현재 ')) + tail; return; }
-    if (key === '人在浏览 · 累计浏览') { node.nodeValue = lead + (curLang === 'en' ? ' viewing · total ' : (curLang === 'ja' ? '人が閲覧中 · 累計 ' : '명 접속 중 · 누적 ')) + tail; return; }
-    if (key === '次' && node.parentNode && /online-count/.test(node.parentNode.className || '')) { node.nodeValue = lead + (curLang === 'en' ? 'views' : (curLang === 'ja' ? '回' : '회')) + tail; return; }
 
-    var m2 = key.match(/^查看更多（还有\s*(\d+)\s*条）$/);
-    if (m2) {
-      node.nodeValue = lead + (curLang === 'en'
-        ? 'Load more (' + m2[1] + ')'
-        : (curLang === 'ja' ? 'もっと見る（残り' + m2[1] + '件）' : '더 보기 (' + m2[1] + ')')) + tail;
+    var core = base.trim();
+    // 1) 精确命中（整句一字不差）
+    var t = lookupExact(core, curLang);
+    if (t !== null) { setNodeText(node, lead + t + tail); return; }
+
+    // 2) 带数字的模板句子
+    t = patternHit(core, curLang);
+    if (t !== null) { setNodeText(node, lead + t + tail); return; }
+
+    // 3) 剥掉首尾装饰再试，命中后把「↗」「›」这类符号原样接回去
+    var d = splitDeco(base);
+    var dcore = basicNorm(d.core);
+    if (dcore && dcore !== core) {
+      t = lookupLoose(dcore, curLang);
+      if (t === null) t = patternHit(dcore, curLang);
+      if (t !== null) { setNodeText(node, d.lead + t + d.tail); return; }
+    }
+
+    // 4) 宽容命中（多一个标点、少一个冒号也能中）
+    t = lookupLoose(core, curLang);
+    if (t !== null) {
+      var dl = splitDeco(base);
+      setNodeText(node, dl.lead + t + dl.tail);
       return;
     }
-    var hit = dictHit(key);
-    if (hit && hit[curLang]) {
-      node.nodeValue = lead + hit[curLang] + tail;
-      return;
+
+    // 5) 在线人数被 <strong> 拆成了几段，单独兜住
+    var pc = node.parentNode && (node.parentNode.className || '');
+    if (core === '次' && /online-count/.test(pc)) {
+      t = lookupLoose('次', curLang);
+      if (t !== null) setNodeText(node, lead + t + tail);
     }
   }
 
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   function translateAttrs(el) {
     if (!el || el.nodeType !== 1 || skipNode(el)) return;
-    for (var i = 0; i < ATTRS.length; i++) {
-      var a = ATTRS[i];
+    var list = ATTRS;
+    if (el.tagName === 'INPUT' && /^(submit|button)$/i.test(el.type || '')) list = ATTRS.concat(['value']);
+    var store = origAttr.get(el);
+    if (!store) { store = {}; origAttr.set(el, store); }
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i];
       if (!el.hasAttribute(a)) continue;
-      var store = origAttr.get(el) || {};
       if (!(a in store)) store[a] = el.getAttribute(a);
-      origAttr.set(el, store);
       var base = store[a] || '';
       if (curLang === 'zh') { if (el.getAttribute(a) !== base) el.setAttribute(a, base); continue; }
-      var hit = dictHit(base);
-      if (hit && hit[curLang]) el.setAttribute(a, hit[curLang]);
+      var t = lookupExact(base, curLang);
+      if (t === null) t = lookupLoose(base, curLang);
+      if (t === null) t = patternHit(basicNorm(base), curLang);
+      if (t !== null && el.getAttribute(a) !== t) el.setAttribute(a, t);
     }
   }
 
@@ -209,21 +291,50 @@
     translateAttrs(root);
     var els = root.querySelectorAll ? root.querySelectorAll('[placeholder],[aria-label],[title],[alt]') : [];
     for (var i = 0; i < els.length; i++) translateAttrs(els[i]);
+    // 需要整块指定译文的元素：<div data-i18n="中文原文">
+    var bound = root.querySelectorAll ? root.querySelectorAll('[data-i18n]') : [];
+    for (var j = 0; j < bound.length; j++) {
+      var el = bound[j];
+      if (skipNode(el)) continue;
+      var key = el.getAttribute('data-i18n') || '';
+      if (!origText.has(el)) origText.set(el, el.textContent);
+      var orig = origText.get(el);
+      if (curLang === 'zh') { if (el.textContent !== orig) el.textContent = orig; continue; }
+      var tv = lookupExact(key, curLang);
+      if (tv === null) tv = lookupLoose(key, curLang);
+      if (tv !== null) el.textContent = tv;
+    }
   }
+
+  function untranslated() {
+    var out = [];
+    if (curLang === 'zh') return out;
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    var n;
+    while ((n = walker.nextNode())) {
+      if (skipNode(n)) continue;
+      var t = (n.nodeValue || '').trim();
+      if (/[\u4e00-\u9fa5]/.test(t) && t.length < 80) out.push(t);
+    }
+    return Array.from(new Set(out));
+  }
+  window.__dsjieUntranslated = untranslated;
 
   function setLang(lang) {
     if (!CFG.langs[lang]) lang = 'zh';
     curLang = lang;
     save('dsjie_lang', lang === 'zh' ? '' : lang);
     d.setAttribute('lang', (CFG.langs[lang] && CFG.langs[lang].html) || 'zh-CN');
+    writing = true;
     // 先把所有改过的节点还原，再按新语言翻译，避免英文被翻成日文
     origText.forEach(function (base, node) {
-      if (node.isConnected && node.nodeValue !== base) node.nodeValue = base;
+      if (node && node.isConnected && node.nodeValue !== base) node.nodeValue = base;
     });
     origAttr.forEach(function (store, el) {
-      if (!el.isConnected) return;
+      if (!el || !el.isConnected) return;
       for (var a in store) { if (el.getAttribute(a) !== store[a]) el.setAttribute(a, store[a]); }
     });
+    writing = false;
     if (lang !== 'zh') translateTree(document.body);
     document.dispatchEvent(new CustomEvent('dsjie:lang', { detail: { lang: lang } }));
   }
@@ -255,10 +366,13 @@
   }
 
   function addLangButtons() {
+    if (LANG_CODES.length < 2) return;   // 只有一种语言就不显示按钮，省得点了没反应
     var targets = ['#fontBtnDesk', '#fontBtnMob'];
+    var placed = 0;
     targets.forEach(function (sel) {
       var anchor = document.querySelector(sel);
       if (!anchor || document.querySelector('.lang-btn[data-for="' + sel + '"]')) return;
+      placed++;
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'theme-btn lang-btn';
@@ -278,6 +392,28 @@
       });
       anchor.parentNode.insertBefore(b, anchor);
     });
+    // 独立页面（隐私 / 内容页 / 错误页）没有顶部工具栏，用 data-lang-mount 指定位置
+    if (!placed) {
+      document.querySelectorAll('[data-lang-mount]').forEach(function (mount) {
+        if (mount.querySelector('.lang-btn')) return;
+        var mb = document.createElement('button');
+        mb.type = 'button';
+        mb.className = 'lang-btn lang-btn-solo';
+        mb.setAttribute('aria-label', '切换语言');
+        mb.title = 'Switch language';
+        mb.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 3.4 2.6 14.6 0 18"/><path d="M12 3c-2.6 3.4-2.6 14.6 0 18"/></svg>';
+        mb.addEventListener('click', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          var m = buildMenu();
+          var r = mb.getBoundingClientRect();
+          m.style.top = (r.bottom + 8) + 'px';
+          m.style.left = Math.min(r.left, window.innerWidth - 180) + 'px';
+          m.style.right = '';
+          m.classList.toggle('show');
+        });
+        mount.appendChild(mb);
+      });
+    }
   }
 
   document.addEventListener('click', function () { if (menu) menu.classList.remove('show'); });

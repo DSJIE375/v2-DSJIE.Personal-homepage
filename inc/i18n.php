@@ -3,12 +3,18 @@
  * 多语言（站内 UI 文案）
  * ------------------------------------------------------------------
  * 覆盖：导航、板块标题、按钮、表单提示、状态提示、隐私页主要段落。
- * 说明：站长自己写的内容（作品标题、笔记正文…）不会机器翻译，保持原文 —— 这是有意的，
- *       乱翻作者原文比不翻更糟。要出多语言内容，用「定时发布 + 独立页面」自己写。
+ * 说明：站长自己写的内容（作品标题、笔记正文…）默认不会机器翻译，保持原文 —— 这是有意的，
+ *       乱翻作者原文比不翻更糟。要翻译，可在后台「多语言 → 词条」里把原文加进来并填译文。
  * 用法：前台注入 window.__I18N，assets/v3.js 负责替换；选择存在访客浏览器里。
+ *
+ * 语言包（v2.8.5 起）：
+ *   · 内置 zh / en / ja / ko，开箱即用
+ *   · 后台可新增任意语言，存在 data/i18n.json（备份时自动一起打包）
+ *   · 缺译时按 语言 → 基准语言 → English → 中文 依次回退，不会出现“切了没反应”
  */
 
-function i18n_langs(): array {
+/** 内置语言（顺序即菜单顺序） */
+function i18n_builtin_langs(): array {
     return [
         'zh' => ['label' => '中文', 'html' => 'zh-CN', 'name' => '简体中文'],
         'en' => ['label' => 'English', 'html' => 'en', 'name' => 'English'],
@@ -17,8 +23,92 @@ function i18n_langs(): array {
     ];
 }
 
-/** 中文原文 => 各语言译文 */
-function i18n_dict(): array {
+/** 语言包文件：跟 DATA_FILE 同目录，整站备份时会一起打包 */
+function i18n_store_file(): string {
+    $dir = defined('DATA_FILE') ? dirname(DATA_FILE) : __DIR__ . '/../data';
+    return rtrim($dir, '/') . '/i18n.json';
+}
+
+function i18n_store_default(): array {
+    return ['version' => 1, 'langs' => [], 'dict' => [], 'custom_keys' => []];
+}
+
+/** 读语言包（带请求内缓存；写盘时同步更新缓存） */
+function i18n_store(): array {
+    if (isset($GLOBALS['__i18n_store']) && is_array($GLOBALS['__i18n_store'])) return $GLOBALS['__i18n_store'];
+    $out = i18n_store_default();
+    $file = i18n_store_file();
+    if (is_file($file)) {
+        $j = json_decode((string)@file_get_contents($file), true);
+        if (is_array($j)) {
+            if (!empty($j['langs']) && is_array($j['langs'])) $out['langs'] = $j['langs'];
+            if (!empty($j['dict']) && is_array($j['dict'])) $out['dict'] = $j['dict'];
+            if (!empty($j['custom_keys']) && is_array($j['custom_keys'])) $out['custom_keys'] = array_values(array_filter($j['custom_keys'], 'is_string'));
+        }
+    }
+    $GLOBALS['__i18n_store'] = $out;
+    return $out;
+}
+
+/** 写语言包（原子写，失败返回 false，不破坏原文件） */
+function i18n_store_write(array $store): bool {
+    $store['version'] = 1;
+    $file = i18n_store_file();
+    $dir = dirname($file);
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $json = json_encode($store, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($json === false) return false;
+    $tmp = $file . '.tmp' . bin2hex(random_bytes(3));
+    if (@file_put_contents($tmp, $json) === false) return false;
+    @chmod($tmp, 0640);
+    if (!@rename($tmp, $file)) { @unlink($tmp); return false; }
+    $GLOBALS['__i18n_store'] = $store;
+    return true;
+}
+
+/** 语言代码：en、fr、pt-BR、zh_TW 这种都行，别塞奇怪字符 */
+function i18n_lang_code_ok(string $code): bool {
+    return (bool)preg_match('/^[A-Za-z]{2,12}(?:[_-][A-Za-z0-9]{2,8})?$/', $code);
+}
+
+/**
+ * 全部语言：内置 4 种 + 后台自建的语言
+ * 返回 code => [label, html, name, enabled, builtin, base]
+ */
+function i18n_langs(): array {
+    $store = i18n_store();
+    $out = [];
+    foreach (i18n_builtin_langs() as $code => $meta) {
+        $meta['enabled'] = true;
+        $meta['builtin'] = true;
+        $meta['base'] = $code === 'zh' ? '' : 'en';
+        if (isset($store['langs'][$code]) && is_array($store['langs'][$code])) {
+            $s = $store['langs'][$code];
+            if (!empty($s['label'])) $meta['label'] = (string)$s['label'];
+            if (!empty($s['html'])) $meta['html'] = (string)$s['html'];
+            if (isset($s['enabled'])) $meta['enabled'] = (bool)$s['enabled'];
+        }
+        $out[$code] = $meta;
+    }
+    foreach ((array)$store['langs'] as $code => $meta) {
+        if (isset($out[$code]) || !is_array($meta) || !i18n_lang_code_ok((string)$code)) continue;
+        $label = trim((string)($meta['label'] ?? $code));
+        $out[$code] = [
+            'label'   => $label !== '' ? $label : (string)$code,
+            'html'    => trim((string)($meta['html'] ?? $code)) ?: (string)$code,
+            'name'    => trim((string)($meta['name'] ?? $label)) ?: (string)$code,
+            'enabled' => !isset($meta['enabled']) || (bool)$meta['enabled'],
+            'builtin' => false,
+            'base'    => trim((string)($meta['base'] ?? 'en')) ?: 'en',
+        ];
+    }
+    // 中文是原文语言，永远保留且不能停用
+    $out['zh']['enabled'] = true;
+    return $out;
+}
+
+/** 中文原文 => 各语言译文（核心词条；长文案在 i18n-pack.php） */
+function i18n_core_dict(): array {
     return [
         // 导航与板块
         '关于' => ['en' => 'About', 'ja' => 'について', 'ko' => '소개'],
@@ -294,33 +384,332 @@ function i18n_dict(): array {
         '安装包' => ['en'=>'Package','ja'=>'パッケージ','ko'=>'설치 파일'],
         '链接' => ['en'=>'Link','ja'=>'リンク','ko'=>'링크'],
         '话题' => ['en'=>'Topic','ja'=>'トピック','ko'=>'주제'],
+
+        // ===== v2.8.5 补充：前台细节文案 =====
+        '独立页' => ['en'=>'Standalone page','ja'=>'単独ページ','ko'=>'독립 페이지'],
+        'App 下载' => ['en'=>'App download','ja'=>'アプリ','ko'=>'앱 다운로드'],
+        '访问项目' => ['en'=>'Visit project','ja'=>'プロジェクトを見る','ko'=>'프로젝트 방문'],
+        '下载文件' => ['en'=>'Download file','ja'=>'ファイルをダウンロード','ko'=>'파일 다운로드'],
+        '这条内容还没有正文。' => ['en'=>'This entry has no content yet.','ja'=>'この記事にはまだ本文がありません。','ko'=>'아직 본문이 없습니다.'],
+        '回主站' => ['en'=>'Back to site','ja'=>'サイトへ戻る','ko'=>'사이트로 돌아가기'],
+        '首页' => ['en'=>'Home','ja'=>'ホーム','ko'=>'홈'],
+        '联系方式' => ['en'=>'Contact','ja'=>'連絡先','ko'=>'연락처'],
+        '手机' => ['en'=>'Phone','ja'=>'携帯','ko'=>'휴대폰'],
+        '地址' => ['en'=>'Address','ja'=>'住所','ko'=>'주소'],
+        '填站点名和网址，站长审核通过后会自动出现在这里' => ['en'=>'Fill in your site name and URL. It appears here once the owner approves.','ja'=>'サイト名とURLを入力してください。管理者の承認後にここへ表示されます。','ko'=>'사이트 이름과 주소를 입력하세요. 관리자 승인 후 여기에 표시됩니다.'],
+        '网站访问' => ['en'=>'Site visit','ja'=>'サイト訪問','ko'=>'사이트 방문'],
+        '内容更新响应无效' => ['en'=>'Invalid update response','ja'=>'更新情報の応答が不正です','ko'=>'업데이트 응답이 올바르지 않습니다'],
+        '内容更新检查失败' => ['en'=>'Update check failed','ja'=>'更新確認に失敗しました','ko'=>'업데이트 확인 실패'],
+        '开始下载' => ['en'=>'Starting download','ja'=>'ダウンロードを開始','ko'=>'다운로드 시작'],
+        '作者' => ['en'=>'Author','ja'=>'作者','ko'=>'작성자'],
+        '网页字体' => ['en'=>'Web font','ja'=>'Webフォント','ko'=>'웹 폰트'],
+        '歌词' => ['en'=>'Lyrics','ja'=>'歌詞','ko'=>'가사'],
+        '音量' => ['en'=>'Volume','ja'=>'音量','ko'=>'볼륨'],
+        '播放进度' => ['en'=>'Progress','ja'=>'再生位置','ko'=>'재생 위치'],
+        '加载中' => ['en'=>'Loading','ja'=>'読み込み中','ko'=>'불러오는 중'],
+        '全部' => ['en'=>'All','ja'=>'すべて','ko'=>'전체'],
+        '清空' => ['en'=>'Clear','ja'=>'クリア','ko'=>'지우기'],
+        '复制' => ['en'=>'Copy','ja'=>'コピー','ko'=>'복사'],
+        '已复制' => ['en'=>'Copied','ja'=>'コピーしました','ko'=>'복사됨'],
+        '查看更多回复' => ['en'=>'More replies','ja'=>'返信をもっと見る','ko'=>'답글 더 보기'],
+        '没有更多了' => ['en'=>'No more items','ja'=>'これ以上ありません','ko'=>'더 이상 없습니다'],
+        '上一页' => ['en'=>'Previous','ja'=>'前へ','ko'=>'이전'],
+        '下一页' => ['en'=>'Next','ja'=>'次へ','ko'=>'다음'],
+        '已发布' => ['en'=>'Published','ja'=>'公開済み','ko'=>'게시됨'],
+        '待发布' => ['en'=>'Scheduled','ja'=>'公開予定','ko'=>'예약됨'],
+        '下载次数' => ['en'=>'Downloads','ja'=>'ダウンロード数','ko'=>'다운로드 수'],
+        '浏览次数' => ['en'=>'Views','ja'=>'閲覧数','ko'=>'조회수'],
+        '当前还有' => ['en'=>'Online','ja'=>'現在','ko'=>'현재'],
+        '人在浏览 · 累计浏览' => ['en'=>'viewing · total','ja'=>'人が閲覧中 · 累計','ko'=>'명 접속 중 · 누적'],
+        '次' => ['en'=>'views','ja'=>'回','ko'=>'회'],
+        '当前还有 {0} 人在浏览 · 累计浏览 {1} 次' => ['en'=>'{0} online · {1} total views','ja'=>'{0}人が閲覧中 · 累計{1}回','ko'=>'{0}명 접속 중 · 누적 {1}회'],
+        '还有 {0} 条' => ['en'=>'{0} more','ja'=>'残り{0}件','ko'=>'{0}개 더'],
+        '查看更多（还有 {0} 条）' => ['en'=>'Load more ({0})','ja'=>'もっと見る（残り{0}件）','ko'=>'더 보기 ({0})'],
+        '查看更多回复（还有 {0} 条）' => ['en'=>'More replies ({0})','ja'=>'返信をもっと見る（残り{0}件）','ko'=>'답글 더 보기 ({0})'],
+        '生日倒计时 / {0} 天' => ['en'=>'Birthday in {0} days','ja'=>'誕生日まで {0} 日','ko'=>'생일까지 {0}일'],
+        '{0} 年 · {1} 次访问' => ['en'=>'{1} visits in {0}','ja'=>'{0}年 · {1}回のアクセス','ko'=>'{0}년 · {1}회 방문'],
+        '版本 {0}' => ['en'=>'Version {0}','ja'=>'バージョン {0}','ko'=>'버전 {0}'],
+        '共 {0} 条' => ['en'=>'{0} total','ja'=>'全{0}件','ko'=>'총 {0}개'],
+        '第 {0} 页 / 共 {1} 页' => ['en'=>'Page {0} of {1}','ja'=>'{0} / {1} ページ','ko'=>'{0} / {1} 페이지'],
     ];
+}
+
+/** 内置词典 = 核心词条 + 独立页长文案 */
+function i18n_builtin_dict(): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    require_once __DIR__ . '/i18n-pack.php';
+    return $cache = array_merge(i18n_core_dict(), i18n_extra_dict());
+}
+
+/** 合并后的词典：内置 + 后台维护的覆盖 / 自定义词条 */
+function i18n_dict(): array {
+    $dict = i18n_builtin_dict();
+    foreach ((array)i18n_store()['dict'] as $zh => $trans) {
+        if (!is_string($zh) || $zh === '' || !is_array($trans)) continue;
+        if (!isset($dict[$zh]) || !is_array($dict[$zh])) $dict[$zh] = [];
+        foreach ($trans as $code => $text) {
+            if (!is_string($text)) continue;
+            $text = trim($text);
+            if ($text === '') continue;
+            $dict[$zh][$code] = $text;
+        }
+    }
+    return $dict;
+}
+
+/**
+ * 带数字的句子模板：{0} {1} 是占位符。
+ * 译文同样来自词典 —— 所以新增一种语言时，这些句子也会跟着切，不用改 JS。
+ */
+function i18n_patterns(): array {
+    return [
+        ['re' => '^当前还有\\s*(\\d+)\\s*人在浏览\\s*[·•]\\s*累计浏览\\s*(\\d+)\\s*次$', 'tpl' => '当前还有 {0} 人在浏览 · 累计浏览 {1} 次'],
+        ['re' => '^还有\\s*(\\d+)\\s*条$', 'tpl' => '还有 {0} 条'],
+        ['re' => '^查看更多（还有\\s*(\\d+)\\s*条）$', 'tpl' => '查看更多（还有 {0} 条）'],
+        ['re' => '^查看更多回复（还有\\s*(\\d+)\\s*条）$', 'tpl' => '查看更多回复（还有 {0} 条）'],
+        ['re' => '^生日倒计时\\s*[/／]\\s*(\\d+)\\s*天$', 'tpl' => '生日倒计时 / {0} 天'],
+        ['re' => '^(\\d{4})\\s*年\\s*[·•]\\s*(\\d+)\\s*次访问$', 'tpl' => '{0} 年 · {1} 次访问'],
+        ['re' => '^版本\\s*([0-9][\\w.\\-]*)$', 'tpl' => '版本 {0}'],
+        ['re' => '^共\\s*(\\d+)\\s*条$', 'tpl' => '共 {0} 条'],
+        ['re' => '^第\\s*(\\d+)\\s*页\\s*/\\s*共\\s*(\\d+)\\s*页$', 'tpl' => '第 {0} 页 / 共 {1} 页'],
+        ['re' => '^当前站点版本\\s*(.+)$', 'tpl' => '当前站点版本 {0}'],
+        ['re' => '^(\\d+)\\s*天$', 'tpl' => '{0} 天'],
+    ];
+}
+
+/** 全部词条（内置 + 自定义），按加入顺序 */
+function i18n_keys(): array {
+    return array_keys(i18n_dict());
+}
+
+/** 某语言的覆盖率：总数 / 已翻译 / 百分比 */
+function i18n_coverage(string $code): array {
+    $dict = i18n_dict();
+    $total = count($dict);
+    $done = 0;
+    foreach ($dict as $trans) {
+        if (!empty($trans[$code])) $done++;
+    }
+    return [
+        'total'   => $total,
+        'done'    => $done,
+        'missing' => max(0, $total - $done),
+        'percent' => $total > 0 ? (int)round($done * 100 / $total) : 100,
+    ];
+}
+
+/** 某语言缺译的词条（临时语言用,不参与覆盖率） */
+function i18n_missing(string $code, int $limit = 0): array {
+    $out = [];
+    foreach (i18n_dict() as $zh => $trans) {
+        if (empty($trans[$code])) $out[] = (string)$zh;
+        if ($limit > 0 && count($out) >= $limit) break;
+    }
+    return $out;
+}
+
+/** 写一条译文；$text 空 = 删除该条覆盖（回落到内置或基准语言） */
+function i18n_set_translation(string $zh, string $code, string $text): bool {
+    $zh = trim($zh);
+    if ($zh === '' || !i18n_lang_code_ok($code)) return false;
+    $store = i18n_store();
+    if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+    $text = trim($text);
+    if ($text === '') unset($store['dict'][$zh][$code]);
+    else $store['dict'][$zh][$code] = $text;
+    if (empty($store['dict'][$zh])) unset($store['dict'][$zh]);
+    return i18n_store_write($store);
+}
+
+/**
+ * 新增语言。$copyFrom 里已有的译文会整份复制过来 —— 这样新语言一加上就是全覆盖，
+ * 不会出现「切了跟没切一样」。之后再逐条改成自己的译文就行。
+ */
+function i18n_add_lang(string $code, string $label, string $html = '', string $copyFrom = 'en'): array {
+    $code = trim($code);
+    if (!i18n_lang_code_ok($code)) return ['ok' => false, 'msg' => '语言代码只能用 2-12 位字母（可带 - 或 _ 后缀），例如 fr、es、pt-BR。'];
+    $langs = i18n_langs();
+    if (isset($langs[$code])) return ['ok' => false, 'msg' => '语言 ' . $code . ' 已经存在了。'];
+    $label = trim($label);
+    if ($label === '') $label = $code;
+    $html = trim($html);
+    if ($html === '') $html = $code;
+    $store = i18n_store();
+    $store['langs'][$code] = [
+        'label'   => $label,
+        'html'    => $html,
+        'name'    => $label,
+        'enabled' => true,
+        'base'    => $copyFrom !== '' ? $copyFrom : 'en',
+    ];
+    $copied = 0;
+    if ($copyFrom !== '' && $copyFrom !== $code) {
+        foreach (i18n_dict() as $zh => $trans) {
+            if (!empty($trans[$copyFrom])) {
+                if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+                $store['dict'][$zh][$code] = (string)$trans[$copyFrom];
+                $copied++;
+            }
+        }
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写（sh fixperm.sh）。'];
+    return ['ok' => true, 'msg' => '已添加 ' . $label . '，从 ' . ($copyFrom ?: '空') . ' 复制了 ' . $copied . ' 条译文，可以逐条改成自己的说法。', 'copied' => $copied];
+}
+
+/** 删除自建语言（内置 4 种不能删） */
+function i18n_delete_lang(string $code): array {
+    $langs = i18n_langs();
+    if (!isset($langs[$code])) return ['ok' => false, 'msg' => '没有这个语言。'];
+    if (!empty($langs[$code]['builtin'])) return ['ok' => false, 'msg' => '内置语言不能删除，可以停用。'];
+    $store = i18n_store();
+    unset($store['langs'][$code]);
+    foreach ($store['dict'] as $zh => $trans) {
+        if (isset($trans[$code])) unset($store['dict'][$zh][$code]);
+        if (empty($store['dict'][$zh])) unset($store['dict'][$zh]);
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => '已删除语言 ' . $code . '。'];
+}
+
+/** 启用 / 停用语言（中文永远启用） */
+function i18n_set_lang_enabled(string $code, bool $on): array {
+    $langs = i18n_langs();
+    if (!isset($langs[$code])) return ['ok' => false, 'msg' => '没有这个语言。'];
+    if ($code === 'zh') return ['ok' => false, 'msg' => '中文是原文语言，不能停用。'];
+    $store = i18n_store();
+    if (!isset($store['langs'][$code]) || !is_array($store['langs'][$code])) $store['langs'][$code] = [];
+    $store['langs'][$code]['enabled'] = $on;
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => $on ? '已启用 ' . $code . '。' : '已停用 ' . $code . '，前台语言菜单里不再显示。'];
+}
+
+/** 自定义词条（不在内置词典里的原文） */
+function i18n_custom_keys(): array {
+    return array_values(array_unique((array)(i18n_store()['custom_keys'] ?? [])));
+}
+
+/** 批量写一个语言的多条译文（一次落盘） */
+function i18n_bulk_set(string $code, array $map): array {
+    if (!i18n_lang_code_ok($code)) return ['ok' => false, 'msg' => '语言代码不合法。'];
+    $store = i18n_store();
+    $n = 0;
+    foreach ($map as $zh => $text) {
+        $zh = trim((string)$zh);
+        if ($zh === '') continue;
+        if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+        $text = trim((string)$text);
+        if ($text === '') {
+            unset($store['dict'][$zh][$code]);
+        } else {
+            $store['dict'][$zh][$code] = $text;
+            $n++;
+        }
+        if (empty($store['dict'][$zh])) unset($store['dict'][$zh]);
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => '已保存 ' . $n . ' 条译文。', 'count' => $n];
+}
+
+/** 新增一条自定义词条（可只填当前语言，其余语言自动回退） */
+function i18n_add_key(string $zh, string $code, string $text): array {
+    $zh = trim($zh);
+    if ($zh === '') return ['ok' => false, 'msg' => '请填要翻译的原文。'];
+    if (!i18n_lang_code_ok($code)) return ['ok' => false, 'msg' => '语言代码不合法。'];
+    $store = i18n_store();
+    $builtin = i18n_builtin_dict();
+    if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+    if ($text !== '') $store['dict'][$zh][$code] = trim($text);
+    if (!isset($builtin[$zh])) {
+        $store['custom_keys'][] = $zh;
+        $store['custom_keys'] = array_values(array_unique($store['custom_keys']));
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => '已添加词条「' . $zh . '」。'];
+}
+
+/** 删除词条：内置词条只清掉自己加的覆盖，自定义词条整条移除 */
+function i18n_del_key(string $zh): array {
+    $zh = trim($zh);
+    $store = i18n_store();
+    $builtin = i18n_builtin_dict();
+    unset($store['dict'][$zh]);
+    $store['custom_keys'] = array_values(array_filter((array)($store['custom_keys'] ?? []), function ($k) use ($zh) {
+        return $k !== $zh;
+    }));
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => isset($builtin[$zh]) ? '已恢复「' . $zh . '」的默认译文。' : '已删除词条「' . $zh . '」。'];
+}
+
+/** 把某语言缺的译文从另一个语言补齐（只补空着的，不覆盖已填的） */
+function i18n_fill_missing(string $code, string $from): array {
+    if (!i18n_lang_code_ok($code) || !i18n_lang_code_ok($from) || $code === $from) return ['ok' => false, 'msg' => '参数不对。'];
+    $store = i18n_store();
+    $n = 0;
+    foreach (i18n_dict() as $zh => $trans) {
+        if (!empty($trans[$code]) || empty($trans[$from])) continue;
+        if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+        $store['dict'][$zh][$code] = (string)$trans[$from];
+        $n++;
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => '从 ' . $from . ' 补齐了 ' . $n . ' 条译文。'];
+}
+
+/** 导出语言包（只含自建语言与覆盖词条，体积小） */
+function i18n_export(): array {
+    return i18n_store();
+}
+
+/** 导入语言包：合并，不覆盖没提到的语言 */
+function i18n_import(array $in): array {
+    if (!isset($in['langs']) && !isset($in['dict'])) return ['ok' => false, 'msg' => '这个文件不像是语言包：缺少 langs 或 dict。'];
+    $store = i18n_store();
+    $langCount = 0; $keyCount = 0;
+    foreach ((array)($in['langs'] ?? []) as $code => $meta) {
+        if (!i18n_lang_code_ok((string)$code) || !is_array($meta)) continue;
+        $clean = [
+            'label'   => trim((string)($meta['label'] ?? $code)) ?: (string)$code,
+            'html'    => trim((string)($meta['html'] ?? $code)) ?: (string)$code,
+            'name'    => trim((string)($meta['name'] ?? $meta['label'] ?? $code)) ?: (string)$code,
+            'enabled' => !isset($meta['enabled']) || (bool)$meta['enabled'],
+            'base'    => trim((string)($meta['base'] ?? 'en')) ?: 'en',
+        ];
+        $store['langs'][$code] = $clean;
+        $langCount++;
+    }
+    foreach ((array)($in['dict'] ?? []) as $zh => $trans) {
+        if (!is_string($zh) || $zh === '' || !is_array($trans)) continue;
+        foreach ($trans as $code => $text) {
+            if (!i18n_lang_code_ok((string)$code) || !is_string($text) || trim($text) === '') continue;
+            if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
+            $store['dict'][$zh][$code] = trim($text);
+            $keyCount++;
+        }
+    }
+    if (!i18n_store_write($store)) return ['ok' => false, 'msg' => '写入 data/i18n.json 失败，请确认 data/ 目录可写。'];
+    return ['ok' => true, 'msg' => '导入完成：语言 ' . $langCount . ' 种、译文 ' . $keyCount . ' 条（同类词条以新文件为准）。'];
 }
 
 /**
  * 语言切换按钮的文案与前端配置
  */
 function i18n_config(): array {
-    $dict = [];
-    foreach (i18n_dict() as $zh => $trans) {
-        $dict[$zh] = $trans;
+    $langs = [];
+    $chain = [];
+    foreach (i18n_langs() as $code => $meta) {
+        if ($code !== 'zh' && empty($meta['enabled'])) continue;
+        $langs[$code] = ['label' => $meta['label'], 'html' => $meta['html'], 'name' => $meta['name']];
+        $c = [$code];
+        if (!empty($meta['base'])) $c[] = $meta['base'];
+        $c[] = 'en';
+        $c[] = 'zh';
+        $chain[$code] = array_values(array_unique($c));
     }
     return [
-        'langs' => i18n_langs(),
-        'dict' => $dict,
-        'phrases' => [
-            'online' => [
-                'zh' => '当前还有 {n} 人在浏览 · 累计浏览 {m} 次',
-                'en' => '{n} online · {m} total views',
-                'ja' => '{n}人が閲覧中 · 累計{m}回',
-                'ko' => '{n}명 접속 중 · 누적 {m}회',
-            ],
-            'left' => [
-                'zh' => '还有 {n} 条',
-                'en' => '{n} more',
-                'ja' => '残り{n}件',
-                'ko' => '{n}개 더',
-            ],
-        ],
+        'langs'    => $langs,
+        'dict'     => i18n_dict(),
+        'patterns' => i18n_patterns(),
+        'chain'    => $chain,
     ];
 }

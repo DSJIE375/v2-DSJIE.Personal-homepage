@@ -110,7 +110,12 @@ function view_studio(): void {
 .stg-dev.on{background:var(--t1);color:var(--btntx);border-color:transparent;}
 .stg-open{font-size:12px;color:var(--t2);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:4px 10px;}
 .stg-open:hover{color:var(--t1);border-color:var(--t1);}
-.stg-frame-box{position:relative;height:520px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;}
+.stg-frame-box{position:relative;height:clamp(420px,58vh,620px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;}
+.stg-frame-box.actual{display:block;overflow:auto;padding:12px;}
+.stg-frame-box.actual iframe{margin:0 auto;transform:none!important;display:block;}
+.stg-zoom{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:6px;}
+.stg-zoom button{border:0;background:transparent;color:var(--t2);font-size:12px;padding:4px 9px;cursor:pointer;}
+.stg-zoom button.on{background:var(--t1);color:var(--btntx);}
 .stg-frame-box iframe{border:0;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:1040px;height:700px;transform-origin:center center;flex:none;transition:width .25s,height .25s;}
 .stg-frame-box.mobile iframe{width:390px;height:780px;}
 .stg-side{display:flex;flex-direction:column;gap:14px;}
@@ -158,6 +163,7 @@ function view_studio(): void {
     echo '<div class="stg-preview"><div class="stg-bar">'
         . '<button type="button" class="stg-dev on" data-dev="desk">桌面</button>'
         . '<button type="button" class="stg-dev" data-dev="mobile">手机</button>'
+        . '<span class="stg-zoom"><button type="button" data-zoom="fit" class="on">适应</button><button type="button" data-zoom="actual">100%</button></span>'
         . '<span class="sp"></span>'
         . '<a class="stg-open" href="../index.php?preview=1" target="_blank" rel="noopener">新窗口打开 ↗</a>'
         . '</div><div class="stg-frame-box" id="stgBox"><iframe id="studioFrame" data-src="../index.php?preview=1" title="站点预览"></iframe></div></div>';
@@ -306,16 +312,60 @@ function view_studio(): void {
       fit();
     });
   });
+
+  /* 2.8.5：修「进装修中心预览只有一小撮」
+     根因：模块被 display:none 隐藏时 box.clientWidth = 0，减 20 之后是负数，
+     scale 算成 -0.029 —— 预览被缩成 30px 还上下颠倒。切一次手机再切回来，
+     此时模块可见，重算才正常。现在：不可见时不计算、等可见再算，另有 ResizeObserver 兜底。 */
+  var zoomActual = false, tries = 0;
   function fit(){
-    var isMobile=box.classList.contains('mobile');
-    var w=isMobile?390:1040, h=isMobile?780:700;
-    var bw=box.clientWidth-20, bh=box.clientHeight-20;
-    var scale=Math.min(1, bw/w, bh/h);
-    frame.style.transform='scale('+scale.toFixed(3)+')';
-    frame.style.width=w+'px'; frame.style.height=h+'px';
+    var isMobile = box.classList.contains('mobile');
+    var w = isMobile ? 390 : 1040, h = isMobile ? 780 : 700;
+    frame.style.width = w + 'px';
+    frame.style.height = h + 'px';
+
+    if (!box.offsetParent && box.getClientRects().length === 0) return retry();
+    var bw = box.clientWidth - 20, bh = box.clientHeight - 20;
+    if (bw < 40 || bh < 40) return retry();   // 还没布局好，别算出负数
+
+    if (zoomActual) {
+      box.classList.add('actual');
+      frame.style.transform = 'none';
+      return;
+    }
+    box.classList.remove('actual');
+    var scale = Math.min(1, bw / w, bh / h);
+    if (!isFinite(scale) || scale < 0.15) return retry();
+    frame.style.transform = 'scale(' + scale.toFixed(3) + ')';
   }
+  function retry(){
+    if (tries++ > 8) return;            // 别无限 rAF 空转
+    setTimeout(fit, 120);
+  }
+
+  // 模块从隐藏变可见、窗口缩放、侧栏变化，都能触发重算
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(function(){ tries = 0; fit(); }).observe(box); } catch (e) {}
+  }
+  var studioSect = frame.closest('.asect');
+  if (studioSect && window.MutationObserver) {
+    new MutationObserver(function(){
+      if (studioSect.classList.contains('on')) { tries = 0; setTimeout(fit, 60); setTimeout(fit, 320); }
+    }).observe(studioSect, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  document.querySelectorAll('[data-zoom]').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('[data-zoom]').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      zoomActual = b.getAttribute('data-zoom') === 'actual';
+      fit();
+    });
+  });
+
   fit(); window.addEventListener('resize',fit);
   setTimeout(fit,300);
+  setTimeout(fit,900);
 })();
 </script>
 HTML;

@@ -36,11 +36,18 @@ html[data-motion="off"] .likebtn { transition: none; }
 
 /* ---------- 语言切换 ---------- */
 .lang-btn svg { width: 17px; height: 17px; }
+/* 独立页（隐私 / 内容页 / 错误页）上挂的语言按钮 */
+.lang-btn-solo{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin-right:6px;
+  border:1px solid var(--border);border-radius:50%;background:transparent;color:var(--t2);cursor:pointer;vertical-align:middle;transition:.18s;}
+.lang-btn-solo:hover{color:var(--t1);border-color:var(--t1);}
+.lang-btn-solo svg{width:15px;height:15px;}
+.topacts{display:flex;align-items:center;gap:10px;}
 .lang-pop {
   position: fixed;
   z-index: 9996;
   display: none;
   min-width: 148px;
+  max-width: min(260px, calc(100vw - 24px));
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -52,6 +59,8 @@ html[data-motion="off"] .likebtn { transition: none; }
 .lang-item {
   display: block;
   width: 100%;
+  white-space: normal;
+  word-break: break-word;
   padding: 8px 12px;
   border: 0;
   border-radius: 9px;

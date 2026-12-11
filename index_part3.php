@@ -58,7 +58,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="assets/search.js?v=1"></script>
 <script src="assets/notify.js?v=2"></script>
 <script src="assets/music.js?v=8"></script>
-<script src="assets/v3.js?v=282"></script>
+<script src="assets/v3.js?v=285"></script>
 <script>
 (function(){
 window.fsmx = function(b){

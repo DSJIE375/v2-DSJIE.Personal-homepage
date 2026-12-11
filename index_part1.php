@@ -44,7 +44,7 @@ $lgicon = is_img_url($lgraw) ? $lgraw : '';
 <link rel='stylesheet' href='assets/birthday.css?v=8'>
 <link rel='stylesheet' href='assets/ui.css?v=1'>
 <link rel='stylesheet' href='assets/music.css?v=8'>
-<link rel='stylesheet' href='assets/v3.css?v=282'>
+<link rel='stylesheet' href='assets/v3.css?v=285'>
 <?= $theme_css ?>
 <?= $ui_css ?>
 <?= $ui_js ?>

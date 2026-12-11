@@ -108,7 +108,7 @@ $friends = array_slice((array)($data['friends'] ?? []), 0, 30);
 <?php if ($base !== ''): ?><link rel="canonical" href="<?= e($base) ?>/friend-apply.php"><?php endif; ?>
 <meta name="referrer" content="never">
 <link rel="stylesheet" href="assets/misans/MiSans.min.css">
-<link rel="stylesheet" href="assets/v3.css?v=282">
+<link rel="stylesheet" href="assets/v3.css?v=285">
 <?= $themeCss ?>
 <script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
 <script>
@@ -178,6 +178,6 @@ body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiS
   </div>
   <?php endif; ?>
 </div>
-<script src="assets/v3.js?v=282"></script>
+<script src="assets/v3.js?v=285"></script>
 </body>
 </html>

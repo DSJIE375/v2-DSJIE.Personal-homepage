@@ -146,6 +146,7 @@ $TYPES = [
   'backup' => ['label' => '备份恢复', 'kind' => 'backup', 'fields' => []],
   'trash' => ['label' => '回收站', 'kind' => 'trash', 'fields' => []],
   'seo' => ['label' => 'SEO 管理', 'kind' => 'seo', 'fields' => []],
+  'langs' => ['label' => '多语言', 'kind' => 'i18n', 'fields' => []],
   'mail' => ['label' => '邮件通知', 'kind' => 'mail', 'fields' => []],
   'export' => ['label' => '数据导出', 'kind' => 'export', 'fields' => []],
   'friendapps' => ['label' => '友链申请', 'kind' => 'friendapps', 'fields' => []],
@@ -153,7 +154,7 @@ $TYPES = [
 ];
 
 $TYPES = array_replace(
-    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'trash', 'seo', 'mail', 'export', 'friendapps', 'account'], []),
+    array_fill_keys(['site', 'about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music', 'messages', 'visits', 'analytics', 'perf', 'insight', 'studio', 'release', 'backup', 'trash', 'seo', 'langs', 'mail', 'export', 'friendapps', 'account'], []),
     $TYPES
 );
 
@@ -161,7 +162,7 @@ $TYPES = array_replace(
 $__order = ['site', 'about', 'studio',
             'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'music',
             'messages', 'friendapps', 'visits', 'analytics', 'insight',
-            'seo', 'mail', 'export',
+            'seo', 'langs', 'mail', 'export',
             'release', 'backup', 'trash',
             'perf', 'account'];
 $__ordered = [];
