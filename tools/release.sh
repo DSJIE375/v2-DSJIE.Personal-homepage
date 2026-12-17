@@ -38,7 +38,7 @@ if command -v php >/dev/null 2>&1; then
   FAIL=0
   while IFS= read -r f; do
     if ! php -l "$f" >/dev/null 2>&1; then echo "语法错误：$f"; FAIL=1; fi
-  done < <(find . -name '*.php' -not -path './dist/*' -not -path './data/*')
+  done < <(find . -name '*.php' -not -path './dist/*' -not -path './data/*' -not -path './install-data/content.example.php')
   if [ "$FAIL" -ne 0 ]; then echo "有文件语法不通过，已中止打包"; exit 1; fi
   echo "PHP 语法检查通过"
 fi

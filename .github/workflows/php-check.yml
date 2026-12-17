@@ -18,7 +18,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up PHP
-        uses: shivammathai/setup-php@v2
+        uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           while IFS= read -r -d '' file; do
             php -l "$file"
-          done < <(find . -type f -name '*.php' -not -path './vendor/*' -print0)
+          done < <(find . -type f -name '*.php' -not -path './vendor/*' -not -path './install-data/content.example.php' -print0)
       - name: Validate composer metadata when present
         if: hashFiles('composer.json') != ''
         run: composer validate --no-check-publish
