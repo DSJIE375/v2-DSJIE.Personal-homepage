@@ -161,7 +161,7 @@ function view_i18n_langs(array $langs): void {
             . '<td data-label="语言"><b>' . e((string)$meta['label']) . '</b>' . (!empty($meta['builtin']) ? '<span class="i18n-badge">内置</span>' : '<span class="i18n-badge mine">自建</span>') . '</td>'
             . '<td data-label="代码"><code>' . e((string)$code) . '</code></td>'
             . '<td data-label="HTML lang">' . e((string)$meta['html']) . '</td>'
-            . '<td data-label="覆盖率"><span class="i18n-cov"><i><b style="width:' . (int)$pct . '%"></b></i><em>' . (int)$pct . '%（' . (int)$cov['done'] . '/' . (int)$cov['total'] . '）</em></span></td>'
+            . '<td data-label="覆盖率"><span class="i18n-cov"><i><b style="width:' . (int)$pct . '%"></b></i><em>' . (int)$pct . '%（' . ($code === 'zh' ? (int)$cov['total'] : (int)$cov['done']) . '/' . (int)$cov['total'] . '）</em></span></td>'
             . '<td data-label="状态">' . (!empty($meta['enabled']) ? '启用' : '<span style="color:var(--t3)">已停用</span>') . '</td>'
             . '<td class="ops"><div class="i18n-act">'
             . '<a class="mini" href="index.php?p=langs&amp;tab=keys&amp;lang=' . e((string)$code) . '">编辑词条</a>';
