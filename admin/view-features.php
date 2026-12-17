@@ -1,7 +1,7 @@
 <?php
 /**
  * 后台 · 新功能合集视图与 POST 处理
- * 自定义页面 / 订阅名单 / 自动备份设置 / 两步验证 / 版本历史 / 友链动态开关
+ * 订阅名单 / 自动备份设置 / 两步验证 / 版本历史 / 友链动态开关
  * 逻辑在 inc/features.php；这里只负责后台界面与表单处理。
  */
 require_once __DIR__ . '/../inc/features.php';
@@ -40,109 +40,6 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         });
         return $on ? '友链最新动态已开启，首页友链区会显示对方最新文章（缓存 6 小时）。'
                    : '友链最新动态已关闭。';
-    }
-
-    /* 自定义页面 */
-    if ($do === 'page_create_sponsor') {
-        $id = nid();
-        $msg = feat_update(static function (array $d) use ($id) {
-            $slugs = array_column((array)$d['pages'], 'slug');
-            $slug = 'sponsor';
-            $n = 2;
-            while (in_array($slug, $slugs, true)) { $slug = 'sponsor-' . $n; $n++; }
-            $d['pages'][] = [
-                'id' => $id, 'slug' => $slug, 'title' => '支持一下',
-                'nav_label' => '赞助', 'template' => 'sponsor',
-                'content' => "## 谢谢你的支持\n\n这个站点的内容都是我利用业余时间一点点做的。如果它对你有帮助，欢迎请我喝杯咖啡——金额随意，心意最重要。\n\n扫下面的收款码就可以，记得备注你的昵称，我会在这里感谢你。",
-                'cover' => '', 'wechat_qr' => '', 'alipay_qr' => '',
-                'buttons' => '', 'thanks' => '每一份支持我都记在心里，谢谢你。',
-                'show_nav' => '1', 'visible' => '1', 'sort' => count((array)$d['pages']),
-                'seo_desc' => '', 'created_at' => date('Y-m-d H:i'),
-            ];
-            return [$d, '赞助页已建好（地址 page.php?slug=' . $slug . '），点下面「编辑」上传微信/支付宝收款码就能用了。'];
-        });
-        return $msg;
-    }
-    if ($do === 'page_save') {
-        $id = (string)($_POST['id'] ?? '');
-        $title = clean_text((string)($_POST['title'] ?? ''), 80);
-        if ($title === '') return '还差一步：先给页面起个标题，再点保存。';
-        $slug = feat_slugify((string)($_POST['slug'] ?? ''), '');
-        if ($slug === '') $slug = feat_slugify($title, 'page-' . substr(bin2hex(random_bytes(3)), 0, 6));
-        $uploads = [];
-        foreach (['cover', 'wechat_qr', 'alipay_qr'] as $field) {
-            $file = $_FILES[$field . '_file'] ?? null;
-            if (is_array($file) && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-                $reason = '';
-                $path = handle_upload($file, 'uploads', $reason);
-                if ($path === null) return '图片上传失败：' . $reason;
-                $uploads[$field] = $path;
-            }
-        }
-        return feat_update(static function (array $d) use ($id, $title, $slug, $uploads) {
-            foreach ((array)$d['pages'] as $p) {
-                if ((string)($p['slug'] ?? '') === $slug && (string)($p['id'] ?? '') !== $id) {
-                    return [null, '网址别名「' . $slug . '」已经被另一个页面用了，换一个。'];
-                }
-            }
-            $page = null; $idx = -1;
-            foreach ((array)$d['pages'] as $i => $p) {
-                if ((string)($p['id'] ?? '') === $id) { $page = $p; $idx = $i; break; }
-            }
-            if ($page === null) { $page = ['id' => nid(), 'created_at' => date('Y-m-d H:i')]; }
-            $page['slug'] = $slug;
-            $page['title'] = $title;
-            $page['nav_label'] = clean_text((string)($_POST['nav_label'] ?? ''), 20);
-            $page['template'] = (string)($_POST['template'] ?? 'normal') === 'sponsor' ? 'sponsor' : 'normal';
-            $page['content'] = mb_substr(trim((string)($_POST['content'] ?? '')), 0, 60000, 'UTF-8');
-            foreach (['cover', 'wechat_qr', 'alipay_qr'] as $field) {
-                $url = trim((string)($_POST[$field] ?? ''));
-                if (isset($uploads[$field])) $page[$field] = $uploads[$field];
-                elseif ($url !== '' || isset($_POST[$field])) $page[$field] = $url;
-            }
-            $page['buttons'] = mb_substr(trim((string)($_POST['buttons'] ?? '')), 0, 2000, 'UTF-8');
-            $page['thanks'] = clean_text((string)($_POST['thanks'] ?? ''), 300);
-            $page['seo_desc'] = clean_text((string)($_POST['seo_desc'] ?? ''), 200);
-            $page['show_nav'] = !empty($_POST['show_nav']) ? '1' : '0';
-            $page['visible'] = !empty($_POST['visible']) ? '1' : '0';
-            $page['sort'] = (int)($_POST['sort'] ?? 0);
-            $page['updated_at'] = date('Y-m-d H:i');
-            if ($idx >= 0) $d['pages'][$idx] = $page;
-            else $d['pages'][] = $page;
-            return [$d, '页面已保存，地址 page.php?slug=' . $slug
-                . ($page['show_nav'] === '1' ? '，已挂到前台导航。' : '。')];
-        });
-    }
-    if ($do === 'page_delete') {
-        $id = (string)($_POST['id'] ?? '');
-        feat_update(static function (array $d) use ($id) {
-            $d['pages'] = array_values(array_filter((array)$d['pages'], static function ($p) use ($id) {
-                return (string)($p['id'] ?? '') !== $id;
-            }));
-            return [$d, null];
-        });
-        return '页面已删除。';
-    }
-    if ($do === 'page_move') {
-        $id = (string)($_POST['id'] ?? '');
-        $dir = (string)($_POST['direction'] ?? '') === 'up' ? -1 : 1;
-        feat_update(static function (array $d) use ($id, $dir) {
-            $pages = array_values((array)$d['pages']);
-            usort($pages, static function ($a, $b) {
-                return ((int)($a['sort'] ?? 0) <=> (int)($b['sort'] ?? 0));
-            });
-            foreach ($pages as $i => $p) {
-                if ((string)($p['id'] ?? '') !== $id) continue;
-                $j = $i + $dir;
-                if ($j < 0 || $j >= count($pages)) return [null, null];
-                $tmp = $pages[$i]; $pages[$i] = $pages[$j]; $pages[$j] = $tmp;
-                break;
-            }
-            foreach ($pages as $i => $p) $pages[$i]['sort'] = $i;
-            $d['pages'] = $pages;
-            return [$d, null];
-        });
-        return '导航顺序已调整。';
     }
 
     /* 订阅名单管理 */
@@ -225,100 +122,6 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         return '两步验证已关闭，登录只用账号密码了。';
     }
     return null;
-}
-
-/* ---------------- 自定义页面视图 ---------------- */
-
-function view_pages(): void {
-    $act = (string)($_GET['page_act'] ?? '');
-    $editId = (string)($_GET['page_id'] ?? '');
-    $pages = feat_pages();
-    if ($act === 'edit' || $act === 'new') {
-        $page = null;
-        foreach ($pages as $p) if ((string)($p['id'] ?? '') === $editId) $page = $p;
-        if ($act === 'new') $page = ['id' => '', 'template' => 'normal', 'visible' => '1', 'show_nav' => '1', 'sort' => count($pages)];
-        if ($page !== null) { view_page_form($page); return; }
-    }
-    echo '<div class="panel"><div class="ptop"><h2>自定义页面 <span class="num">共 ' . count($pages) . ' 个</span></h2>'
-        . '<a class="btn" href="index.php?p=pages&amp;page_act=new">＋ 新建页面</a></div>'
-        . '<p class="hint">自己建独立页面（赞助、关于本站、链接集合……），有独立网址，可以挂到前台导航。'
-        . '想收赞助？点下面一键建赞助页，上传收款码就能用。</p>'
-        . '<form method="post" style="margin:12px 0"><input type="hidden" name="do" value="page_create_sponsor">'
-        . '<input type="hidden" name="p" value="pages"><button class="btn ghost" type="submit">♥ 一键建赞助页（预设模板）</button></form>';
-    if (!$pages) {
-        echo ui_empty_block('还没有自定义页面', '点「新建页面」自己写一个，或一键建赞助页。', 'empty');
-    } else {
-        echo '<div class="tblwrap"><table class="tbl"><thead><tr><th>标题</th><th>网址</th><th>导航</th><th>状态</th><th class="ops">操作</th></tr></thead><tbody>';
-        foreach ($pages as $i => $p) {
-            $slug = (string)($p['slug'] ?? '');
-            echo '<tr><td data-label="标题">' . e((string)($p['title'] ?? ''))
-                . (($p['template'] ?? '') === 'sponsor' ? ' <span class="tg">赞助页</span>' : '') . '</td>'
-                . '<td data-label="网址"><a href="../page.php?slug=' . e($slug) . '" target="_blank" rel="noopener">page.php?slug=' . e($slug) . ' ↗</a></td>'
-                . '<td data-label="导航">' . ((string)($p['show_nav'] ?? '0') === '1' ? '显示「' . e((string)($p['nav_label'] ?: $p['title'])) . '」' : '不显示') . '</td>'
-                . '<td data-label="状态">' . ((string)($p['visible'] ?? '1') === '1' ? '已发布' : '已隐藏') . '</td>'
-                . '<td class="ops">'
-                . '<form method="post" class="sortaction"><input type="hidden" name="do" value="page_move"><input type="hidden" name="p" value="pages">'
-                . '<input type="hidden" name="id" value="' . e((string)$p['id']) . '"><input type="hidden" name="direction" value="up">'
-                . '<button class="mini" type="submit" ' . ($i === 0 ? 'disabled' : '') . ' aria-label="上移">↑</button></form>'
-                . '<form method="post" class="sortaction"><input type="hidden" name="do" value="page_move"><input type="hidden" name="p" value="pages">'
-                . '<input type="hidden" name="id" value="' . e((string)$p['id']) . '"><input type="hidden" name="direction" value="down">'
-                . '<button class="mini" type="submit" ' . ($i === count($pages) - 1 ? 'disabled' : '') . ' aria-label="下移">↓</button></form>'
-                . '<a class="mini" href="index.php?p=pages&amp;page_act=edit&amp;page_id=' . e((string)$p['id']) . '">编辑</a>'
-                . '<form method="post" class="delf" data-confirm="删除这个页面？网址会失效，导航里的入口也会消失。">'
-                . '<input type="hidden" name="do" value="page_delete"><input type="hidden" name="p" value="pages">'
-                . '<input type="hidden" name="id" value="' . e((string)$p['id']) . '"><button class="mini danger">删除</button></form>'
-                . '</td></tr>';
-        }
-        echo '</tbody></table></div>';
-    }
-    echo '</div>';
-}
-
-function view_page_form(array $page): void {
-    $isNew = (string)($page['id'] ?? '') === '';
-    $v = static function (string $k) use ($page): string { return e((string)($page[$k] ?? '')); };
-    echo '<div class="panel"><div class="ptop"><h2>自定义页面 · ' . ($isNew ? '新建' : '编辑') . '</h2>'
-        . '<a class="btn ghost" href="index.php?p=pages">← 返回列表</a></div>'
-        . '<form method="post" class="fbox" enctype="multipart/form-data">'
-        . '<input type="hidden" name="do" value="page_save"><input type="hidden" name="p" value="pages">'
-        . '<input type="hidden" name="id" value="' . $v('id') . '">'
-        . '<label class="fld"><span class="fld-title">标题</span><input name="title" value="' . $v('title') . '" placeholder="例如：支持一下" required>'
-        . '<small class="hint">页面大标题，必填。</small></label>'
-        . '<label class="fld"><span class="fld-title">网址别名</span><input name="slug" value="' . $v('slug') . '" placeholder="例如 sponsor（留空自动生成）">'
-        . '<small class="hint">页面地址是 page.php?slug=别名。只能用小写字母、数字和短横线；改别名旧地址会失效。</small></label>'
-        . '<label class="fld"><span class="fld-title">导航显示文字</span><input name="nav_label" value="' . $v('nav_label') . '" placeholder="例如：赞助（留空用标题）">'
-        . '<small class="hint">挂到前台导航时显示的字，越短越好。</small></label>'
-        . '<label class="fld"><span class="fld-title">页面样式</span><select name="template">'
-        . '<option value="normal"' . (($page['template'] ?? '') !== 'sponsor' ? ' selected' : '') . '>普通页面</option>'
-        . '<option value="sponsor"' . (($page['template'] ?? '') === 'sponsor' ? ' selected' : '') . '>赞助页（收款码大图展示）</option>'
-        . '</select><small class="hint">赞助页会把微信/支付宝收款码并排大图展示，手机上自动上下排。</small></label>'
-        . '<label class="fld"><span class="fld-title">正文（Markdown）</span>'
-        . '<textarea name="content" rows="12" placeholder="用 Markdown 写：## 小标题、**加粗**、- 列表、![图片](链接)">' . $v('content') . '</textarea>'
-        . '<small class="hint">和笔记一样的 Markdown 写法，图片可贴链接。</small></label>'
-        . '<label class="fld"><span class="fld-title">封面图</span><input name="cover" value="' . $v('cover') . '" placeholder="图片链接，或下面上传">'
-        . '<input type="file" name="cover_file" accept="image/*"><small class="hint">显示在标题下方；留空不显示。</small></label>'
-        . '<div class="fldgroup">收款码（赞助页用，普通页可不填）</div>'
-        . '<label class="fld"><span class="fld-title">微信收款码</span><input name="wechat_qr" value="' . $v('wechat_qr') . '" placeholder="图片链接，或下面上传">'
-        . '<input type="file" name="wechat_qr_file" accept="image/*"><small class="hint">微信里「收付款 → 二维码收款」截图上传即可。</small></label>'
-        . '<label class="fld"><span class="fld-title">支付宝收款码</span><input name="alipay_qr" value="' . $v('alipay_qr') . '" placeholder="图片链接，或下面上传">'
-        . '<input type="file" name="alipay_qr_file" accept="image/*"><small class="hint">支付宝「收钱」页面截图上传即可。两个都留空就不显示收款区。</small></label>'
-        . '<label class="fld"><span class="fld-title">感谢语</span><input name="thanks" value="' . $v('thanks') . '" placeholder="例如：每一份支持我都记在心里">'
-        . '<small class="hint">显示在收款码下方的一句话；留空不显示。</small></label>'
-        . '<label class="fld"><span class="fld-title">按钮链接</span>'
-        . '<textarea name="buttons" rows="3" placeholder="每行一个，格式：文字|链接&#10;例如：去 GitHub|https://github.com/you">' . $v('buttons') . '</textarea>'
-        . '<small class="hint">页面底部的大按钮，最多 6 个。</small></label>'
-        . '<label class="fld"><span class="fld-title">SEO 描述</span><input name="seo_desc" value="' . $v('seo_desc') . '" placeholder="搜索结果里标题下面那段话">'
-        . '<small class="hint">留空自动取正文开头。</small></label>'
-        . '<label class="fld"><span class="fld-title">导航排序</span><input name="sort" type="number" value="' . (int)($page['sort'] ?? 0) . '">'
-        . '<small class="hint">数字越小越靠前；也可以在列表页用 ↑↓ 调整。</small></label>'
-        . '<div class="swrows">'
-        . '<div class="swrow"><label class="swtxt" for="pgNav"><b>挂到前台导航</b><span>桌面导航列和手机底部栏都会出现入口</span></label>'
-        . '<label class="sw"><input type="checkbox" id="pgNav" name="show_nav" value="1"' . ((string)($page['show_nav'] ?? '0') === '1' ? ' checked' : '') . '><i aria-hidden="true"></i></label></div>'
-        . '<div class="swrow"><label class="swtxt" for="pgVis"><b>发布这个页面</b><span>关掉后访客打开地址会看到 404，导航入口也消失</span></label>'
-        . '<label class="sw"><input type="checkbox" id="pgVis" name="visible" value="1"' . ((string)($page['visible'] ?? '1') === '1' ? ' checked' : '') . '><i aria-hidden="true"></i></label></div>'
-        . '</div>'
-        . '<div class="fbtns sticky-save"><button class="btn">保存页面</button>'
-        . '<span class="save-note">保存后立即生效。</span></div></form></div>';
 }
 
 /* ---------------- 订阅名单视图 ---------------- */

@@ -131,12 +131,7 @@ function seo_generate(array $data, string $base = ''): array {
         }
     }
 
-    if (function_exists('feat_pages')) {
-        foreach (feat_pages(true) as $cp) {
-            $urls[] = ['loc' => $base . '/page.php?slug=' . rawurlencode((string)$cp['slug']),
-                       'lastmod' => $today, 'priority' => '0.6', 'changefreq' => 'weekly'];
-        }
-    }
+
     $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
         . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
     foreach ($urls as $u) {

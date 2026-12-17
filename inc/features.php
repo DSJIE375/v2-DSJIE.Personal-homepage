@@ -3,9 +3,9 @@
  * 新功能合集（features）
  * ------------------------------------------------------------------
  * 自动备份到邮箱 / 内容版本历史 / 友链动态聚合 / 访客邮箱订阅 /
- * 自定义页面（含赞助页）/ 笔记阅读增强 / 后台两步验证 TOTP。
+ * 笔记阅读增强 / 后台两步验证 TOTP。
  * 数据文件（都在 data/，备份会自动带上）：
- *   features.json         自定义页面、订阅者、友链动态缓存、开关
+ *   features.json         订阅者、友链动态缓存、开关
  *   versions.json         内容版本历史（单独存，前台不加载）
  *   autobackup_state.json 自动备份设置与上次发送记录（小文件，访问时查到期）
  * TOTP 密钥与恢复码哈希存在 data/admin.json（与账号同级保护）。
@@ -190,14 +190,14 @@ function feat_autobackup_run(bool $force = false): array {
     $subject = '站点自动备份 ' . date('Y-m-d');
     $body = "这是「" . $siteName . "」的自动备份，附件就是备份文件。\n\n"
         . "生成时间：" . date('Y-m-d H:i') . "\n"
-        . "包含：站点内容、账号、身份与发信配置、自定义页面、订阅名单等数据（不含上传的图片文件）。\n\n"
+        . "包含：站点内容、账号、身份与发信配置、订阅名单等数据（不含上传的图片文件）。\n\n"
         . "恢复方法：登录后台 → 备份恢复，把这份文件放回服务器 data/backups/ 后点「恢复」；"
         . "或者换新服务器时先装好程序，再用这份备份恢复。\n"
         . "提醒：备份里有账号与发信配置，别转发给别人。\n";
     $html = function_exists('notification_email_html')
         ? notification_email_html('站点自动备份', '附件就是今天的备份文件，存好它，服务器出事也能恢复。', [
             '生成时间' => date('Y-m-d H:i'),
-            '包含内容' => '站点内容、账号、身份与发信配置、自定义页面、订阅名单（不含上传图片）',
+            '包含内容' => '站点内容、账号、身份与发信配置、订阅名单（不含上传图片）',
             '恢复方法' => '后台 → 备份恢复，选择这份备份恢复',
         ]) : '';
     $ok = send_notification_email((string)$cfg['email'], $subject, $body, $html, [
@@ -656,58 +656,7 @@ function feat_subscribe_box_html(string $prefix = ''): string {
         . "<button type='submit'>订阅</button></form></div>";
 }
 
-/* ---------------- 6. 自定义页面 ---------------- */
-
-function feat_pages(bool $visibleOnly = false): array {
-    $pages = array_values(array_filter((array)feat_load()['pages'], 'is_array'));
-    if ($visibleOnly) {
-        $pages = array_values(array_filter($pages, static function ($p) {
-            return (string)($p['visible'] ?? '1') === '1';
-        }));
-    }
-    usort($pages, static function ($a, $b) {
-        return ((int)($a['sort'] ?? 0) <=> (int)($b['sort'] ?? 0));
-    });
-    return $pages;
-}
-
-function feat_page_by_slug(string $slug): ?array {
-    foreach (feat_pages() as $p) {
-        if ((string)($p['slug'] ?? '') === $slug) return $p;
-    }
-    return null;
-}
-
-function feat_page_nav_pages(): array {
-    return array_values(array_filter(feat_pages(true), static function ($p) {
-        return (string)($p['show_nav'] ?? '0') === '1';
-    }));
-}
-
-function feat_slugify(string $s, string $fallback = 'page'): string {
-    $s = strtolower(trim($s));
-    $s = preg_replace('/[^a-z0-9\-_]+/', '-', $s);
-    $s = trim((string)$s, '-_');
-    return $s !== '' ? substr($s, 0, 60) : $fallback;
-}
-
-/** 按钮行解析：每行「文字|链接」 */
-function feat_page_buttons(array $page): array {
-    $out = [];
-    foreach (preg_split('/\r\n|\r|\n/', (string)($page['buttons'] ?? '')) ?: [] as $line) {
-        $line = trim($line);
-        if ($line === '') continue;
-        $parts = explode('|', $line, 2);
-        $label = trim($parts[0]);
-        $url = trim($parts[1] ?? '');
-        if ($label === '' || $url === '') continue;
-        if (!preg_match('#^(https?://|mailto:|/)#i', $url)) continue;
-        $out[] = ['label' => $label, 'url' => $url];
-    }
-    return array_slice($out, 0, 6);
-}
-
-/* ---------------- 7. 笔记阅读增强 ---------------- */
+/* ---------------- 6. 笔记阅读增强 ---------------- */
 
 /** 给正文标题加锚点 id 并生成目录；返回 [html, tocHtml] */
 function feat_toc(string $html, string $prefix): array {

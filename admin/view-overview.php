@@ -166,6 +166,14 @@ function view_overview(array $data): void {
     }
     echo '<div class="fbtns"><button class="btn">保存显示设置</button></div></form></div>';
 
+    // 支持开发者（内置收款码，只在后台展示，前台不显示，站长不可改）
+    echo '<div class="ov-sec dev-sponsor"><h3>♥ 支持开发者</h3>'
+        . '<p class="hint">这个程序由 DSJIE 免费开源维护。如果它帮到了你，欢迎请开发者喝杯咖啡，金额随意。收款码内置在程序里，只在后台给你看，前台访客看不到。</p>'
+        . '<div class="dev-qr-row">'
+        . '<figure><img src="' . asset_url('assets/brand/dev-wechat-qr.png', '../') . '" alt="开发者微信收款码" loading="lazy"><figcaption>微信</figcaption></figure>'
+        . '<figure><img src="' . asset_url('assets/brand/dev-alipay-qr.jpg', '../') . '" alt="开发者支付宝收款码" loading="lazy"><figcaption>支付宝</figcaption></figure>'
+        . '</div></div>';
+
     echo '</div>';
 }
 

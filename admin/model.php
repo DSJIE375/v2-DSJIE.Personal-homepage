@@ -163,14 +163,13 @@ $TYPES = [
   'perf' => ['label' => '部署体检', 'kind' => 'perf', 'fields' => []],
   'loginlog' => ['label' => '登录日志', 'kind' => 'loginlog', 'fields' => []],
   'account' => ['label' => '账号管理', 'kind' => 'account', 'fields' => []],
-  'pages' => ['label' => '自定义页面', 'kind' => 'pages', 'fields' => []],
   'subscribers' => ['label' => '订阅名单', 'kind' => 'subscribers', 'fields' => []],
 ];
 
 /* 页面顺序 = 7 组导航顺序（概览/内容/页面与外观/站点设置/互动/数据/系统） */
 $__order = ['overview',
             'works', 'essays', 'gallery', 'updates', 'downloads', 'friends', 'music', 'media',
-            'about', 'pages', 'studio',
+            'about', 'studio',
             'site', 'seo', 'mail', 'langs',
             'messages', 'friendapps', 'subscribers',
             'data',

@@ -258,7 +258,6 @@ if ($spa) {
         elseif ($tdef['kind'] === 'mail') view_mail($data);
         elseif ($tdef['kind'] === 'export') view_export($data);
         elseif ($tdef['kind'] === 'friendapps') view_friendapps();
-        elseif ($tdef['kind'] === 'pages') view_pages();
         elseif ($tdef['kind'] === 'subscribers') view_subscribers();
         echo '</section>';
     }

@@ -42,3 +42,4 @@ index_part1.php
 index_part2.php
 index_part3.php
 install-data/content.example.json
+page.php

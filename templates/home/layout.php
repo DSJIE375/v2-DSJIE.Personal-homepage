@@ -100,7 +100,7 @@ window.__CONTENT_VERSION=<?= json_encode($content_version, $enc) ?>;
 window.__SITE_VERSION=<?= json_encode($site_version, $enc) ?>;
 window.SLOGANS=<?= $slogans_js ?>;
 window.__SITE_NAME=<?= json_encode((string)($s['name'] ?? ''), $enc) ?>;
-window.__CUSTOM_PAGES=<?= json_encode(array_map(static function ($cp) { return ['label' => (string)($cp['nav_label'] ?: $cp['title']), 'href' => 'page.php?slug=' . (string)$cp['slug']]; }, feat_page_nav_pages()), $enc) ?>;
+window.__CUSTOM_PAGES=[];
 window.__SITE_LOGO=<?= json_encode($lgicon, $enc) ?>;
 window.FESTIVAL_CONFIG=<?= json_encode([
   'enabled' => (string)($s['festival_theme'] ?? '1') !== '0',
