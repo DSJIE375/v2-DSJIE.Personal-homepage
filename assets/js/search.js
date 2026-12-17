@@ -324,7 +324,7 @@
     mk.type = 'button';
     mk.className = 'theme-btn srch-btn';
     mk.setAttribute('aria-label', '搜索（快捷键 Ctrl 加 K）');
-    mk.setAttribute('title', '搜索 · Ctrl K');
+    mk.setAttribute('title', (window.__dsjieT ? window.__dsjieT('搜索 · Ctrl K') : '搜索 · Ctrl K'));
     mk.innerHTML = iconSvg('search');
     mk.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); open(); });
     var themeBtn = document.querySelector('.winbar #themeBtn');

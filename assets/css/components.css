@@ -580,7 +580,7 @@ input:focus-visible,textarea:focus-visible{outline-offset:0;}
 .hm-l2{background:var(--hml2);}
 .hm-l3{background:var(--hml3);}
 .hm-l4{background:var(--hml4);}
-.hm-fut{background:transparent;box-shadow:inset 0 0 0 1px var(--border);}
+.hm-fut{background:var(--hme);opacity:.35;}
 .hm-legend{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:10.5px;color:var(--t3);margin-top:8px;}
 .hm-legend span{margin:0 3px;}
 .hm-legend .hm-cell{width:10px;height:10px;}

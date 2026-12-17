@@ -26,14 +26,15 @@ function view_login(string $err): void {
        . '<div class="llogo" aria-hidden="true">' . logo_markup($site, '../') . '</div>'
        . '<h1>' . e($siteName) . ' 后台</h1><p class="lsub">个人主页 · 内容管理</p>'
        . ($err !== '' ? '<p class="lerr">' . e($err) . '</p>' : '')
-       . '<input name="user" placeholder="账号" autocomplete="username" required autofocus>'
        . ((function_exists('feat_totp_enabled') && feat_totp_enabled())
            ? '<div class="ltabs" role="tablist"><button type="button" class="ltab on" data-lmode="pass">密码登录</button><button type="button" class="ltab" data-lmode="code">动态码登录</button></div>'
              . '<input type="hidden" name="login_mode" id="login_mode" value="pass">'
+             . '<input name="user" placeholder="账号" autocomplete="username" required autofocus>'
              . '<input name="pass" id="login_pass" type="password" placeholder="密码" autocomplete="current-password" required>'
-             . '<input name="totp_code" id="login_code" placeholder="6 位动态码 / 恢复码" autocomplete="one-time-code" inputmode="numeric" style="display:none">'
-             . '<script>(function(){var m=document.getElementById("login_mode"),pw=document.getElementById("login_pass"),cd=document.getElementById("login_code");document.querySelectorAll(".ltab").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll(".ltab").forEach(function(x){x.classList.toggle("on",x===b)});var code=b.dataset.lmode==="code";m.value=code?"code":"pass";pw.style.display=code?"none":"";pw.required=!code;cd.style.display=code?"":"none";cd.required=code;(code?cd:pw).focus();});});})();</script>'
-           : '<input name="pass" type="password" placeholder="密码" autocomplete="current-password" required>')
+             . '<input name="totp_code" id="login_code" placeholder="输入6位动态码" autocomplete="one-time-code" inputmode="numeric" style="display:none">'
+             . '<script>(function(){var m=document.getElementById("login_mode"),pw=document.getElementById("login_pass"),cd=document.getElementById("login_code");document.querySelectorAll(".ltab").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll(".ltab").forEach(function(x){x.classList.toggle("on",x===b)});var code=b.dataset.lmode==="code";m.value=code?"code":"pass";pw.style.display=code?"none":"";pw.required=!code;cd.style.display=code?"":"none";cd.required=code;var el=code?cd:pw;el.classList.remove("login-fade");void el.offsetWidth;el.classList.add("login-fade");el.focus();});});})();</script>'
+           : '<input name="user" placeholder="账号" autocomplete="username" required autofocus>'
+             . '<input name="pass" type="password" placeholder="密码" autocomplete="current-password" required>')
        . '<button type="submit" name="do" value="login">登 录</button>'
        . '<a class="lback" href="../index.php">← 返回前台</a>'
        . '</form></body></html>';
@@ -217,7 +218,7 @@ function view_list(string $t, array $defs, array $rows): void {
        . '<input type="hidden" name="do" value="batch_action"><input type="hidden" name="p" value="' . e($t) . '">'
        . '<input type="hidden" name="type" value="' . e($t) . '">'
        . '<span class="bcount" id="batchCount-' . e($t) . '">已选 0 条</span>'
-       . '<button class="mini danger" name="batch" value="delete" type="submit" data-confirm="选中的内容会移入回收站，7 天内可恢复。继续？">批量删除</button>'
+       . '<button class="mini danger" name="batch" value="delete" type="submit" disabled data-confirm="选中的内容会移入回收站，7 天内可恢复。继续？">批量删除</button>'
        . '<span class="bsep"></span>'
        . '<input class="bin" name="value" placeholder="分类名 / 标签（逗号分隔）">'
        . '<select class="binsel" name="mode"><option value="set">覆盖</option><option value="add">追加</option><option value="remove">移除</option></select>'

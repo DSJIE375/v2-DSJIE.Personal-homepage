@@ -366,9 +366,18 @@ function view_upgrade_block(): void {
     }
 
     if ($remote !== '') {
+        $notesText = trim((string)$meta['remote_notes']);
+        if ($notesText !== '') {
+            $notesText = preg_replace('/^#{1,6}\s*/m', '', $notesText);
+            $notesText = preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $notesText);
+            $notesText = str_replace(['**', '__', '`'], '', $notesText);
+            if (mb_strlen($notesText, 'UTF-8') > 1200) $notesText = mb_substr($notesText, 0, 1200, 'UTF-8') . '…';
+        }
+        $dateTs = strtotime((string)$meta['remote_date']);
+        $dateText = $dateTs ? date('Y-m-d H:i', $dateTs) : (string)$meta['remote_date'];
         echo '<h3>更新说明 · ' . e((string)$meta['remote_title']) . '</h3>'
-            . '<p class="rel-note">' . e((string)$meta['remote_date']) . '</p>'
-            . '<div class="rel-notes">' . e($meta['remote_notes'] !== '' ? (string)$meta['remote_notes'] : '开发者没有填写更新说明。') . '</div>'
+            . '<p class="rel-note">发布时间：' . e($dateText) . '</p>'
+            . '<div class="rel-notes">' . e($notesText !== '' ? $notesText : '开发者没有填写更新说明。') . '</div>'
             . '<div class="rel-btns"><a class="rel-btn" href="' . e($latestUrl) . '" target="_blank" rel="noopener noreferrer">查看当前 Release ↗</a>'
             . '<a class="rel-btn" href="' . e($repoUrl) . '" target="_blank" rel="noopener noreferrer">打开源码仓库 ↗</a></div>';
     }

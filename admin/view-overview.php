@@ -168,11 +168,12 @@ function view_overview(array $data): void {
 
     // 支持开发者（内置收款码，只在后台展示，前台不显示，站长不可改）
     echo '<div class="ov-sec dev-sponsor"><h3>♥ 支持开发者</h3>'
-        . '<p class="hint">这个程序由 DSJIE 免费开源维护。如果它帮到了你，欢迎请开发者喝杯咖啡，金额随意。收款码内置在程序里，只在后台给你看，前台访客看不到。</p>'
+        . '<p class="hint">这个程序由 <a href="https://github.com/DSJIE375" target="_blank" rel="noopener">DSJIE.</a> 免费开源维护。如果它帮到了你，欢迎请开发者喝杯咖啡，金额随意，赞助时记得备注一下你的站点或昵称。有功能建议也欢迎去 GitHub 提。</p>'
         . '<div class="dev-qr-row">'
-        . '<figure><img src="' . asset_url('assets/brand/dev-wechat-qr.png', '../') . '" alt="开发者微信收款码" loading="lazy"><figcaption>微信</figcaption></figure>'
-        . '<figure><img src="' . asset_url('assets/brand/dev-alipay-qr.jpg', '../') . '" alt="开发者支付宝收款码" loading="lazy"><figcaption>支付宝</figcaption></figure>'
-        . '</div></div>';
+        . '<figure><img class="dev-qr" src="' . asset_url('assets/brand/dev-wechat-qr.png', '../') . '" alt="开发者微信收款码" title="点击放大" loading="lazy"><figcaption>微信</figcaption></figure>'
+        . '<figure><img class="dev-qr" src="' . asset_url('assets/brand/dev-alipay-qr.jpg', '../') . '" alt="开发者支付宝收款码" title="点击放大" loading="lazy"><figcaption>支付宝</figcaption></figure>'
+        . '</div>'
+        . '<script>(function(){document.querySelectorAll(".dev-qr").forEach(function(img){img.style.cursor="zoom-in";img.addEventListener("click",function(){var m=document.createElement("div");m.className="dev-qr-mask";m.innerHTML="<img src=\""+img.src+"\" alt=\""+img.alt+"\">";m.addEventListener("click",function(){m.remove()});document.body.appendChild(m);});});})();</script></div>';
 
     echo '</div>';
 }

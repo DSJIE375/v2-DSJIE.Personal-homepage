@@ -106,13 +106,12 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
    . '<link rel="stylesheet" href="' . asset_url('assets/misans/MiSans.min.css', '../') . '"><link rel="stylesheet" href="' . asset_url('assets/css/tokens.css', '../') . '"><link rel="stylesheet" href="' . asset_url('assets/css/base.css', '../') . '">'
    . '<link rel="stylesheet" href="' . asset_url('admin/style.css', '../') . '"><script src="' . asset_url('admin/editor.js', '../') . '" defer></script><script src="' . asset_url('admin/admin.js', '../') . '" defer></script>'
    . admin_palette() . $site_bg_js
-   /* 导航选中项关键样式内联兜底：静态 CSS 可能被服务器/浏览器按路径缓存旧版（忽略 ?v=），
-      旧版 .navbtn.on{background:transparent} 会让白字选中项不可见；内联规则不依赖外部文件缓存。 */
+   /* 内联兜底只保 .stage 可见与选中文字色；导航选中底色由滑块 .navslid 唯一提供，
+      不再内联 .navbtn.on 底色，避免与滑块叠成两个黑块。 */
    /* .stage 可见性内联兜底：base.css 有 .stage{opacity:0}（等前台 data-loaded），
       后台靠 admin/style.css 覆盖；万一该文件没加载上，整页会白屏只剩跳过链接。
       内联规则保证后台永远可见，不依赖外部文件。 */
    . '<style id="adminNavOnFix">body.apage .stage{opacity:1!important;}'
-   . '.navcol .navbtn.on{background:var(--navon,#111827)!important;color:var(--navtx,#ffffff)!important;}'
    . '.navcol .navbtn.on svg,.navcol .navbtn.on span{color:inherit!important;}'
    . '.mmenu-panel .mitem.on{background:var(--navon,#111827)!important;color:var(--navtx,#ffffff)!important;border-color:var(--navon,#111827)!important;}'
    . '.mmenu-panel .mitem.on span{color:inherit!important;}'

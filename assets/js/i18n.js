@@ -206,6 +206,8 @@
   }
 
   function setNodeText(node, text) {
+    if (curLang !== 'zh' && node.nextSibling && /^\s*[,.;:!?)]/.test(node.nextSibling.nodeValue || '')) text = text.replace(/\s+$/, '');
+    if (curLang !== 'zh') text = text.replace(/^\s+(?=[,.;:!?)]\s*$)/, '').replace(/^(\s*[,.;:!?])\s+/, '$1 ').replace(/\/\s+$/, '/');
     if (node.nodeValue === text) return;
     writing = true;
     node.nodeValue = text;
@@ -229,7 +231,11 @@
     var core = base.trim();
     // 1) 精确命中（整句一字不差）
     var t = lookupExact(core, curLang);
-    if (t !== null) { setNodeText(node, lead + t + tail); return; }
+    if (t !== null) {
+      var ld = /^[,.;:!?)]/.test(t) ? '' : lead;
+      var tl = /\/$/.test(t) ? '' : tail;
+      setNodeText(node, ld + t + tl); return;
+    }
 
     // 2) 带数字的模板句子
     t = patternHit(core, curLang);
@@ -319,6 +325,13 @@
     return Array.from(new Set(out));
   }
   window.__dsjieUntranslated = untranslated;
+  /* 全局查表：Canvas 等非 DOM 文案用（分享卡片图内文字） */
+  window.__dsjieT = function (zh) {
+    if (curLang === 'zh') return zh;
+    var v = lookupExact(zh, curLang);
+    if (v === null) v = lookupLoose(zh, curLang);
+    return v === null ? zh : v;
+  };
 
   function setLang(lang) {
     if (!CFG.langs[lang]) lang = 'zh';
@@ -335,7 +348,21 @@
       for (var a in store) { if (el.getAttribute(a) !== store[a]) el.setAttribute(a, store[a]); }
     });
     writing = false;
-    if (lang !== 'zh') translateTree(document.body);
+    if (lang !== 'zh') {
+      translateTree(document.body);
+      var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var n; writing = true;
+      while ((n = w.nextNode())) {
+        var v = n.nodeValue.replace(/\s+([,.;:!?])/g, '$1');
+        if (/^\s+$/.test(v)) {
+          var el = n, nx = null;
+          while (el && el !== document.body) { if (el.nextSibling) { nx = el.nextSibling; break; } el = el.parentNode; }
+          if (nx && /^\s*[,.;:!?)]/.test(nx.nodeValue || '')) v = '';
+        }
+        if (v !== n.nodeValue) n.nodeValue = v;
+      }
+      writing = false;
+    }
     document.dispatchEvent(new CustomEvent('dsjie:lang', { detail: { lang: lang } }));
   }
 

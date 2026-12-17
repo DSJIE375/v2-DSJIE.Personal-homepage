@@ -5,6 +5,7 @@
   'use strict';
 
   var TYPE_LABEL = { works: '作品', essays: '笔记' };
+  function T(zh) { return typeof window.__dsjieT === 'function' ? window.__dsjieT(zh) : zh; }
   var root = null;      // 弹窗根节点（建一次复用）
   var canvas = null;    // 分享图画布
   var current = null;   // 当前分享内容 {type,id,title,desc,date,url}
@@ -76,7 +77,7 @@
     var accent = cssVar('--accent', t1);
     var border = cssVar('--border', '#e5e7eb');
     var font = '"MiSans Global","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    var siteName = String(window.__SITE_NAME || '').trim() || '我的主页';
+    var siteName = String(window.__SITE_NAME || '').trim() || T('我的主页');
 
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
@@ -107,9 +108,9 @@
     ctx.fillText(siteName, PAD + logoSize + 30, logoY + 58);
     ctx.fillStyle = t3;
     ctx.font = '30px ' + font;
-    ctx.fillText('个人主页', PAD + logoSize + 30, logoY + 100);
+    ctx.fillText(T('个人主页'), PAD + logoSize + 30, logoY + 100);
 
-    var label = TYPE_LABEL[current.type] || '分享';
+    var label = T(TYPE_LABEL[current.type] || '分享');
     ctx.font = '600 30px ' + font;
     var labelW = ctx.measureText(label).width + 44;
     roundRect(ctx, W - PAD - labelW, logoY + 14, labelW, 56, 28);
@@ -125,7 +126,7 @@
     var y = 380;
     ctx.fillStyle = t1;
     ctx.font = '700 76px ' + font;
-    wrapLines(ctx, current.title || '未命名', W - PAD * 2, 4).forEach(function (line) {
+    wrapLines(ctx, current.title || T('未命名'), W - PAD * 2, 4).forEach(function (line) {
       ctx.fillText(line, PAD, y);
       y += 104;
     });
@@ -156,7 +157,7 @@
     ctx.stroke();
     ctx.fillStyle = t3;
     ctx.font = '30px ' + font;
-    ctx.fillText('打开链接阅读全文', PAD, H - 148);
+    ctx.fillText(T('打开链接阅读全文'), PAD, H - 148);
     ctx.fillStyle = accent;
     ctx.font = '600 34px ' + font;
     var linkText = current.url.replace(/^https?:\/\//, '');
@@ -190,13 +191,13 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="share-mask" data-share-close></div>' +
-      '<div class="share-box" role="dialog" aria-modal="true" aria-label="分享卡片">' +
-      '<button type="button" class="share-x" data-share-close aria-label="关闭">×</button>' +
-      '<img class="share-img" alt="分享卡片预览">' +
+      '<div class="share-box" role="dialog" aria-modal="true" aria-label="'+T('分享卡片')+'">' +
+      '<button type="button" class="share-x" data-share-close aria-label="'+T('关闭')+'">×</button>' +
+      '<img class="share-img" alt="'+T('分享卡片预览')+'">' +
       '<div class="share-acts">' +
-      '<button type="button" class="share-act primary" data-share-act="download">下载图片</button>' +
-      '<button type="button" class="share-act" data-share-act="copy">复制链接</button>' +
-      (navigator.share ? '<button type="button" class="share-act" data-share-act="system">系统分享</button>' : '') +
+      '<button type="button" class="share-act primary" data-share-act="download">'+T('下载图片')+'</button>' +
+      '<button type="button" class="share-act" data-share-act="copy">'+T('复制链接')+'</button>' +
+      (navigator.share ? '<button type="button" class="share-act" data-share-act="system">'+T('系统分享')+'</button>' : '') +
       '</div></div>';
     document.body.appendChild(root);
     canvas = document.createElement('canvas');

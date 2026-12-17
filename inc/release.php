@@ -172,7 +172,7 @@ function release_remote_check(bool $force = true): array {
         $msg = 'GitHub 返回的 Release 信息校验失败：标签或页面地址不符合项目版本格式。'; release_record_failure($msg);
         return ['ok'=>false, 'msg'=>$msg, 'cached'=>$meta['remote_version'] !== ''];
     }
-    $published = (string)($json['published_at'] ?? ''); $date = $published !== '' ? substr($published, 0, 10) : '';
+    $published = (string)($json['published_at'] ?? ''); $ts = $published !== '' ? strtotime($published) : false; $date = $ts ? date('Y-m-d H:i', $ts) : '';
     $zip = (string)($json['zipball_url'] ?? ''); $notes = trim((string)($json['body'] ?? ''));
     $title = trim((string)($json['name'] ?? '')); if ($title === '') $title = 'DSJIE 个人主页 ' . $tag;
     if ($zip !== '' && strpos($zip, 'https://api.github.com/repos/' . $repo . '/') !== 0) $zip = '';

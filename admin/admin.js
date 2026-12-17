@@ -100,6 +100,7 @@
         b.classList.toggle('on', b.getAttribute('data-p') === p && (b.getAttribute('data-anchor') || '') === (anchor || ''));
       });
       syncProg(p, true);
+      syncNavSlid(true);
       var label = $('.side .online-count strong');
       var btn = $('.navbtn[data-p="' + p + '"][data-anchor=""]') || $('.navbtn[data-p="' + p + '"]');
       if (label && btn) label.textContent = btn.querySelector('span') ? btn.querySelector('span').textContent : label.textContent;
@@ -107,28 +108,32 @@
       try { history.replaceState(null, '', 'index.php?p=' + p + (anchor ? '#' + anchor : '')); } catch (e) {}
       var mp = $('.mmenu-panel'); if (mp) mp.classList.remove('open');
     }
-    /* 过渡动画与前台一致：旧内容淡出、新内容淡入上移（.35s 同款缓动）。
-       支持 View Transition 的浏览器做真正的交叉淡化（只动内容区，导航/侧栏不闪）；
-       不支持时靠 .asect 入场动画 + 子元素错峰淡入。动画不阻塞操作：
-       切换中再点导航会直接跳到新目标；减少动态效果时瞬间切换。 */
-    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (changed && !reduceMotion && document.startViewTransition && scrollBox) {
-      scrollBox.classList.add('vt-on');
-      document.documentElement.classList.add('vt-swap');
-      var vt = document.startViewTransition(swap);
-      var vtDone = function () {
-        scrollBox.classList.remove('vt-on');
-        document.documentElement.classList.remove('vt-swap');
-      };
-      if (vt && vt.finished && vt.finished.then) vt.finished.then(vtDone, vtDone);
-      else vtDone();
-    } else {
-      swap();
-    }
+    /* 过渡与前台完全一致：只靠 .asect.on 的 sin 淡入上移 + 子元素错峰。
+       不用 View Transition：它与入场动画叠加会闪两遍（交叉淡化完入场动画才开始）。 */
+    swap();
     highlightAnchor(anchor);
     keepNavVisible();
     return true;
   }
+  /* 导航选中滑块：底色滑到当前项，与前台一致 */
+  var navSlid = null;
+  function syncNavSlid(animate) {
+    var box = $('.navitems'), item = $('.navbtn.on');
+    if (!box || !item) return;
+    if (!navSlid) {
+      navSlid = document.createElement('div');
+      navSlid.className = 'navslid';
+      box.insertBefore(navSlid, box.firstChild);
+      box.classList.add('has-slid');
+    }
+    if (!animate) navSlid.style.transition = 'none';
+    navSlid.style.width = item.offsetWidth + 'px';
+    navSlid.style.height = item.offsetHeight + 'px';
+    navSlid.style.transform = 'translate(' + item.offsetLeft + 'px,' + item.offsetTop + 'px)';
+    navSlid.style.opacity = '1';
+    if (!animate) requestAnimationFrame(function () { navSlid.style.transition = ''; });
+  }
+  window.addEventListener('resize', function () { syncNavSlid(false); });
   window.adminGo = go;
   function keepNavVisible() {
     var box = $('.navitems'), item = $('.navbtn.on');
@@ -165,10 +170,11 @@
     }
   }
   keepNavVisible();
+  syncNavSlid(false);
   syncProg(currentKey() || (($('.prog .pd.on') || {}).getAttribute ? $('.prog .pd.on').getAttribute('data-p') : ''), false);
 
   /* ---------- 导航手势：内容区滚到边切换 / 手机左右滑（内容区） ----------
-     与前台手感对齐：切换冷却 500ms、滑动阈值 64px、到头不循环。
+     与前台手感对齐：切换冷却 800ms、滑动阈值 56px、到头不循环。
      鼠标在导航列上滚动只是滚导航列查看（原生滚动，不接管）；
      鼠标在内容区未到底/顶时正常滚内容，到边后继续滚才切换模块；
      手机只在内容区判定左右滑，表单/编辑器/横向滚动区内不触发。 */
@@ -210,7 +216,7 @@
     if (cur < 0) return false;
     var t = cur + dir;
     if (t < 0 || t >= navBtns.length) return false; /* 到头不循环，与前台一致 */
-    gestureCoolingUntil = now + 500;
+    gestureCoolingUntil = now + 800;
     var btn = navBtns[t];
     if (sects.length) {
       return go(btn.getAttribute('data-p'), '') !== false;
@@ -224,7 +230,7 @@
 
   /* 手机滑动切换，与前台 assets/js/home.js 同手感：
      1) 纵向到边拉动（前台同款）：内容滚到底继续上滑 → 下一个模块，
-        滚到顶继续下滑 → 上一个；拉动有位移+淡出反馈，满 64px 松手切换，
+        滚到顶继续下滑 → 上一个；拉动有位移+淡出反馈，满 56px 松手切换，
         不满回弹。未到边时完全交给原生滚动。
      2) 左右滑：左滑下一个、右滑上一个（48px、水平≥1.5倍垂直、800ms 内）。
      起点在表单/编辑器/横向滚动区内不判定；内部纵向可滚元素未到边时不接管。
@@ -315,7 +321,7 @@
       var start = swipe;
       swipe = null;
       if (start.mode === 'pull') {
-        if (start.os >= 64) {
+        if (start.os >= 56) {
           scrollBox.style.transition = 'transform .35s cubic-bezier(.28,.11,.32,1), opacity .35s';
           scrollBox.style.transform = 'translateY(' + (start.dir === 1 ? -80 : 80) + 'px)';
           scrollBox.style.opacity = '0';
@@ -341,7 +347,7 @@
 
   /* 桌面：内容区滚到底继续向下滚 → 下一个模块；滚到顶继续向上滚 → 上一个。
      到边后累积滚轮位移满 100px 才触发（一次鼠标刻度约 100，触控板需有意多滑一段），
-     方向反转清零、停顿超 300ms 清零，切换后 navStep 自带 500ms 冷却防连跳。
+     方向反转清零、停顿超 220ms 清零，单事件最多计 50px，切换后 navStep 自带 800ms 冷却防连跳（与前台一致）。
      编辑/预览页（无单页区块）、浮层打开、Ctrl/⌘+滚轮（缩放）、横向滚轮为主、
      指针在内部可滚动元素（文本域/限高列表等）内时都不触发。 */
   var edgeAcc = 0, edgeDir = 0, edgeAt = 0;
@@ -370,9 +376,9 @@
       if (!atEdge) { edgeReset(); return; } /* 未到边：正常滚内容 */
       e.preventDefault(); /* 已到边：吞掉滚动，累积位移判定切换 */
       var now = Date.now();
-      if (dir !== edgeDir || now - edgeAt > 300) { edgeAcc = 0; edgeDir = dir; }
+      if (dir !== edgeDir || now - edgeAt > 220) { edgeAcc = 0; edgeDir = dir; }
       edgeAt = now;
-      edgeAcc += Math.abs(dy);
+      edgeAcc += Math.min(Math.abs(dy), 50);
       if (edgeAcc >= 100) {
         edgeReset();
         navStep(dir); /* 走 go()，含未保存确认；首/末模块到边不循环 */
@@ -784,5 +790,25 @@
   $$('.tbl td[data-label]').forEach(function (td) {
     var l = (td.getAttribute('data-label') || '').split('（')[0];
     if (l) td.setAttribute('data-label', l);
+  });
+
+  /* 列表批量删除：未勾选禁用（灰色），勾选后启用；同步已选计数与全选 */
+  $$('.batchbar').forEach(function (bar) {
+    var del = bar.querySelector('button[name="batch"][value="delete"]');
+    var count = bar.querySelector('.bcount');
+    var boxes = $$('.pickitem[form="' + bar.id + '"]');
+    var all = document.querySelector('.pickall[data-target="' + bar.id + '"]');
+    function sync() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      if (del) del.disabled = n === 0;
+      if (count) count.textContent = '已选 ' + n + ' 条';
+      if (all) all.checked = n > 0 && n === boxes.length;
+    }
+    boxes.forEach(function (b) { b.addEventListener('change', sync); });
+    if (all) all.addEventListener('change', function () {
+      boxes.forEach(function (b) { b.checked = all.checked; });
+      sync();
+    });
+    sync();
   });
 })();
