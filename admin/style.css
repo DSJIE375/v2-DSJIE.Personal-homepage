@@ -1055,3 +1055,5 @@ html.vt-swap .asect.on,html.vt-swap .asect.on>*{animation:none!important;}
   .ov-week-nums{grid-template-columns:1fr 1fr;}
   .ov-week-nums b{font-size:19px;}
 }
+
+.ltabs{display:flex;gap:6px;margin-bottom:12px}.ltab{flex:1;height:36px!important;background:var(--tint)!important;color:var(--t2)!important;border:1px solid var(--border);border-radius:10px;font-size:13px}.ltab.on{background:var(--btnbg)!important;color:var(--btntx)!important;border-color:transparent}

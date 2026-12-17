@@ -10,23 +10,6 @@ function admin_palette(): string {
 
 /* ---------- 登录页 ---------- */
 function view_login(string $err): void {
-    // 两步验证第二步：密码已对，等动态码
-    if (!empty($_SESSION['totp_pending_user']) && function_exists('feat_totp_enabled') && feat_totp_enabled()) {
-        $siteName = trim((string)(load_data()['site']['name'] ?? '站点'));
-        echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-           . '<meta name="referrer" content="never"><title>两步验证 · ' . e($siteName) . '</title>'
-           . '<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>'
-           . '<link rel="stylesheet" href="' . asset_url('assets/misans/MiSans.min.css', '../') . '"><link rel="stylesheet" href="' . asset_url('admin/style.css', '../') . '">'
-           . admin_palette() . '</head><body class="lbody">'
-           . '<form class="lbox" method="post" action="">' . sec_csrf_field()
-           . '<h1>两步验证</h1><p class="lsub">填验证器 App 显示的 6 位动态码；手机不在身边可填一枚恢复码。</p>'
-           . ($err !== '' ? '<p class="lerr">' . e($err) . '</p>' : '')
-           . '<input name="totp_code" placeholder="6 位动态码 / 恢复码" autocomplete="one-time-code" required autofocus>'
-           . '<button type="submit" name="do" value="login_totp">验 证</button>'
-           . '<a class="lback" href="index.php?totp_cancel=1">← 重新登录</a>'
-           . '</form></body></html>';
-        return;
-    }
     $siteName = '';
     $site = [];
     if (function_exists('load_data')) {
@@ -44,7 +27,13 @@ function view_login(string $err): void {
        . '<h1>' . e($siteName) . ' 后台</h1><p class="lsub">个人主页 · 内容管理</p>'
        . ($err !== '' ? '<p class="lerr">' . e($err) . '</p>' : '')
        . '<input name="user" placeholder="账号" autocomplete="username" required autofocus>'
-       . '<input name="pass" type="password" placeholder="密码" autocomplete="current-password" required>'
+       . ((function_exists('feat_totp_enabled') && feat_totp_enabled())
+           ? '<div class="ltabs" role="tablist"><button type="button" class="ltab on" data-lmode="pass">密码登录</button><button type="button" class="ltab" data-lmode="code">动态码登录</button></div>'
+             . '<input type="hidden" name="login_mode" id="login_mode" value="pass">'
+             . '<input name="pass" id="login_pass" type="password" placeholder="密码" autocomplete="current-password" required>'
+             . '<input name="totp_code" id="login_code" placeholder="6 位动态码 / 恢复码" autocomplete="one-time-code" inputmode="numeric" style="display:none">'
+             . '<script>(function(){var m=document.getElementById("login_mode"),pw=document.getElementById("login_pass"),cd=document.getElementById("login_code");document.querySelectorAll(".ltab").forEach(function(b){b.addEventListener("click",function(){document.querySelectorAll(".ltab").forEach(function(x){x.classList.toggle("on",x===b)});var code=b.dataset.lmode==="code";m.value=code?"code":"pass";pw.style.display=code?"none":"";pw.required=!code;cd.style.display=code?"":"none";cd.required=code;(code?cd:pw).focus();});});})();</script>'
+           : '<input name="pass" type="password" placeholder="密码" autocomplete="current-password" required>')
        . '<button type="submit" name="do" value="login">登 录</button>'
        . '<a class="lback" href="../index.php">← 返回前台</a>'
        . '</form></body></html>';

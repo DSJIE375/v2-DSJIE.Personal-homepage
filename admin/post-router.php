@@ -90,24 +90,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($fails >= 5) {
             admin_login_log_add(false, $loginUser, '失败次数过多，已暂时锁定');
             $err = '登录失败次数太多了，这个 IP 已被暂时锁定，请 15 分钟后再试。';
-        } elseif (admin_check($loginUser, (string)($_POST['pass'] ?? ''))) {
-            if (function_exists('feat_totp_enabled') && feat_totp_enabled()) {
-                // 密码对了还差一步：等动态码（5 分钟内有效）
-                $_SESSION['totp_pending_user'] = $loginUser;
-                $_SESSION['totp_pending_at'] = time();
-                $err = '';
-            } else {
-                if (function_exists('sec_rate_reset')) sec_rate_reset('admin_login', $loginIp);
-                admin_login_log_add(true, $loginUser);
-                session_regenerate_id(true);
-                $_SESSION['admin'] = true;
-                header('Location: index.php?p=overview'); exit;
-            }
+        } elseif ((string)($_POST['login_mode'] ?? '') === 'code'
+            && function_exists('feat_totp_enabled') && feat_totp_enabled()
+            && hash_equals((string)admin_creds()['user'], $loginUser)
+            && (feat_totp_verify(feat_totp_secret(), (string)($_POST['totp_code'] ?? ''))
+                || feat_totp_use_recovery((string)($_POST['totp_code'] ?? '')))) {
+            // 动态码登录：账号 + 6 位动态码（或恢复码），与密码登录二选一
+            if (function_exists('sec_rate_reset')) sec_rate_reset('admin_login', $loginIp);
+            admin_login_log_add(true, $loginUser, '动态码登录');
+            session_regenerate_id(true);
+            $_SESSION['admin'] = true;
+            header('Location: index.php?p=overview'); exit;
+        } elseif ((string)($_POST['login_mode'] ?? '') !== 'code'
+            && admin_check($loginUser, (string)($_POST['pass'] ?? ''))) {
+            // 密码登录：账号 + 密码直接进，不再叠加动态码
+            if (function_exists('sec_rate_reset')) sec_rate_reset('admin_login', $loginIp);
+            admin_login_log_add(true, $loginUser);
+            session_regenerate_id(true);
+            $_SESSION['admin'] = true;
+            header('Location: index.php?p=overview'); exit;
         } else {
             if (function_exists('sec_rate_hit')) sec_rate_hit('admin_login', $loginIp, 5, 900);
             admin_login_log_add(false, $loginUser, '账号或密码不正确');
             $left = max(0, 5 - $fails - 1);
-            $err = '账号或密码不正确' . ($left > 0 ? '（再错 ' . $left . ' 次将暂时锁定 15 分钟）' : '（已达到上限，接下来 15 分钟无法登录）');
+            $err = ((string)($_POST['login_mode'] ?? '') === 'code' ? '账号或动态码不正确' : '账号或密码不正确') . ($left > 0 ? '（再错 ' . $left . ' 次将暂时锁定 15 分钟）' : '（已达到上限，接下来 15 分钟无法登录）');
         }
     } elseif (!empty($_SESSION['admin']) && $do === 'upload_image') {
         header('Content-Type: application/json; charset=utf-8');

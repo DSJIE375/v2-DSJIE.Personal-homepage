@@ -389,7 +389,7 @@ function feat_totp_admin_html(): void {
     }
     if (!feat_totp_enabled()) {
         $pending = (string)($_SESSION['totp_pending_secret'] ?? '');
-        echo '<p class="hint">开启后，登录后台除了密码还要填手机验证器 App 显示的 6 位动态码，密码泄露也进不来。'
+        echo '<p class="hint">开启后，登录页多一个「动态码登录」：账号 + 手机验证器 App 的 6 位动态码就能进，和密码登录二选一，不用两样都填。'
             . '用 Google Authenticator、微软 Authenticator、1Password 等 App 都行。</p>';
         if ($pending === '') {
             echo '<form method="post"><input type="hidden" name="do" value="totp_begin"><input type="hidden" name="p" value="account">'
@@ -409,7 +409,7 @@ function feat_totp_admin_html(): void {
         }
     } else {
         $left = count((array)(feat_totp_admin_raw()['totp_recovery'] ?? []));
-        echo '<p class="hint">两步验证已开启。登录时需要密码 + 6 位动态码。恢复码还剩 <b>' . $left . '</b> 枚'
+        echo '<p class="hint">两步验证已开启。登录可二选一：账号+密码，或账号+6 位动态码。恢复码还剩 <b>' . $left . '</b> 枚'
             . ($left <= 2 ? '，建议重新生成一份新的存好。' : '。') . '</p>'
             . '<form method="post" class="fbox narrow"><input type="hidden" name="do" value="totp_recovery_regen"><input type="hidden" name="p" value="account">'
             . '<label class="fld"><span>重新生成恢复码（填当前密码确认，旧恢复码全部作废）</span>'
