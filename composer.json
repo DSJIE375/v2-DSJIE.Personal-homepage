@@ -1,5 +1,9 @@
 {
+  "name": "dsjie/personal-homepage",
+  "description": "DSJIE 个人主页：原生 PHP + JSON，无数据库，上传即跑",
+  "license": "SEE LICENSE IN LICENSE",
   "require": {
-    "php": ">=7.4"
+    "php": ">=8.0",
+    "ext-json": "*"
   }
 }

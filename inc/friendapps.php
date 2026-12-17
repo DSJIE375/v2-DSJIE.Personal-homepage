@@ -6,6 +6,11 @@
  * 后台「友链申请」审核：通过 → 自动写入 data/content.json 的 friends，并生成一条动态
  * 数据不引数据库，仍走 JSON。
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 
 function fa_file(): string {
@@ -14,25 +19,30 @@ function fa_file(): string {
 
 function fa_load(): array {
     if (!is_file(fa_file())) return [];
-    $raw = json_decode((string)@file_get_contents(fa_file()), true);
+    try {
+        $raw = DsjieStorage::readJson(fa_file(), []);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] friend_apps.json corrupt, treating as empty until restored.');
+        return [];
+    }
     return is_array($raw) ? $raw : [];
 }
 
 function fa_save(array $rows): bool {
-    $json = json_encode(array_values($rows), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    return is_string($json) && write_auto(fa_file(), $json);
+    return DsjieStorage::writeJson(fa_file(), array_values($rows));
 }
 
 /** 校验并新增一条申请；返回 [ok, message, id] */
 function fa_add(array $in): array {
     $name = clean_text((string)($in['name'] ?? ''), 40);
-    $url  = trim((string)($in['url'] ?? ''));
+    $url  = mb_substr(trim((string)($in['url'] ?? '')), 0, 500, 'UTF-8');
     $desc = clean_text((string)($in['desc'] ?? ''), 120);
-    $avatar = trim((string)($in['avatar'] ?? ''));
-    $email = trim((string)($in['email'] ?? ''));
+    $avatar = mb_substr(trim((string)($in['avatar'] ?? '')), 0, 500, 'UTF-8');
+    $email = mb_substr(trim((string)($in['email'] ?? '')), 0, 254, 'UTF-8');
 
     if ($name === '') return [false, '请填写站点名称', ''];
-    if ($url === '' || !preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
+    if ($url === '' || !preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)
+        || parse_url($url, PHP_URL_USER) !== null || parse_url($url, PHP_URL_PASS) !== null) {
         return [false, '请填写正确的网址（以 http:// 或 https:// 开头）', ''];
     }
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不正确', ''];
@@ -56,7 +66,7 @@ function fa_add(array $in): array {
             }
         }
     }
-    $id = 'fa' . date('YmdHis') . bin2hex(random_bytes(3));
+    $id = 'fa' . bin2hex(random_bytes(9));
     array_unshift($rows, [
         'id' => $id,
         'name' => $name,
@@ -82,19 +92,60 @@ function fa_pending_count(): int {
     return $n;
 }
 
+/**
+ * 审核结果邮件（通过/拒绝时发给申请者，与申请表单「用于接收审核结果」文案对齐）。
+ * 无邮箱、SMTP 未配置或发送失败都返回 false，不影响审核本身。
+ */
+function fa_notify_review(array $row, string $status, string $note = ''): bool {
+    $email = trim((string)($row['email'] ?? ''));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return false;
+    if (!in_array($status, ['approved', 'rejected'], true)) return false;
+    $name = (string)($row['name'] ?? '');
+    $url = (string)($row['url'] ?? '');
+    $approved = $status === 'approved';
+    $subject = $approved ? '友链申请已通过' : '友链申请审核结果';
+    $intro = $approved
+        ? '你的友链申请已通过审核，站点已经出现在友链列表里。'
+        : '很抱歉，你的友链申请这次没有通过审核。';
+    $details = ['站点名称' => $name, '网址' => $url, '审核结果' => $approved ? '已通过' : '未通过'];
+    if (trim($note) !== '') $details['站长留言'] = trim($note);
+    $body = $intro . "\n\n站点：{$name}\n网址：{$url}"
+        . (trim($note) !== '' ? "\n站长留言：" . trim($note) : '') . "\n";
+    $html = function_exists('notification_email_html')
+        ? notification_email_html($subject, $intro, $details)
+        : '';
+    return function_exists('send_notification_email')
+        && send_notification_email($email, $subject, $body, $html);
+}
+
 function fa_update(string $id, string $status, string $note = ''): bool {
     if (!in_array($status, ['pending', 'approved', 'rejected'], true)) return false;
     $rows = fa_load();
-    $ok = false;
+    $changedRow = null;
     foreach ($rows as $i => $row) {
         if ((string)($row['id'] ?? '') !== $id) continue;
+        $prev = (string)($row['status'] ?? 'pending');
         $rows[$i]['status'] = $status;
         $rows[$i]['note'] = clean_text($note, 200);
         $rows[$i]['reviewed_at'] = now_str();
-        $ok = true;
+        if ($prev !== $status) $changedRow = $rows[$i];
         break;
     }
-    return $ok && fa_save($rows);
+    if ($changedRow === null && !array_filter($rows, static function ($r) use ($id) {
+        return (string)($r['id'] ?? '') === $id;
+    })) {
+        return false;
+    }
+    if (!fa_save($rows)) return false;
+    // 状态真正变化时才发审核邮件，避免重复点击重复发信
+    if ($changedRow !== null) {
+        try {
+            fa_notify_review($changedRow, $status, $note);
+        } catch (Throwable $e) {
+            error_log('[dsjie] friend app review mail failed: ' . $e->getMessage());
+        }
+    }
+    return true;
 }
 
 function fa_find(string $id): ?array {

@@ -1,0 +1,68 @@
+/* DSJIE 布局层（layout）：一套响应式 DOM 的骨架。
+   同一份头像/名字/导航/内容只输出一次（templates/home/），靠本文件重排：
+   ≥901px 桌面侧栏窗口；768–900px 紧凑桌面；≤767px 顶部栏 + 纵向流（侧栏变 hero，
+   仅「关于」板块显示，与旧移动端一致，由 html[data-section] 控制）。 */
+.stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;}
+.window{width:1040px;max-width:100%;height:min(720px,86vh);background:var(--card);border:var(--winbord);border-radius:calc(var(--ui-radius,20px) * 1.15);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden;}
+.winbar{flex:none;height:46px;display:flex;align-items:center;padding:0 18px;border-bottom:1px solid var(--border);gap:8px;}
+.dots{display:flex;gap:7px;}
+.dots i{width:11px;height:11px;border-radius:50%;background:var(--tint);border:1px solid var(--border);}
+.wintitle{flex:1;text-align:center;font-size:12px;color:var(--t3);letter-spacing:.5px;}
+.mlogo{display:none;}
+.winbody{flex:1;display:flex;min-height:0;}
+.side{flex:none;width:240px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:32px 24px 24px;text-align:center;overflow-y:auto;}
+.navcol{flex:none;width:68px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;}
+.content{flex:1;min-width:0;display:flex;position:relative;}
+.scroll{flex:1;overflow-y:auto;padding:28px 30px calc(40px + env(safe-area-inset-bottom,0px));}
+.scroll::-webkit-scrollbar{width:8px;}
+.scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
+/* 768–900 紧凑桌面：防侧栏/导航/内容重叠（原 style.css 断点原样保留） */
+@media (min-width:768px) and (max-width:900px){
+  .stage{padding:16px 12px;}
+  .window .winbody>.side{width:264px;padding:24px 16px 20px;}
+  .window .side .dname{font-size:21px;}
+  .window .side .dslogan,.window .side .dwelcome{max-width:none;}
+  .window .btnrow{max-width:100%;}
+  .socials{flex-wrap:wrap;justify-content:center;gap:10px;}
+  .window .navcol{width:56px;}
+  .window .navbtn{width:48px;height:50px;}
+  .online-count,.icp{max-width:none;}
+}
+/* ≤767 手机：顶部栏 + 纵向流。同一份 .side 重排为 hero，.navcol 隐藏，
+   板块切换用底部 .prog 标签栏（按钮由 assets/js/home.js 动态生成）。 */
+@media(max-width:767px){
+  .stage{position:static;display:block;padding:0;}
+  .window{width:100%;max-width:520px;height:100svh;margin:0 auto;border:none;box-shadow:none;background:var(--bg);} /* 圆角与桌面一致 calc(--ui-radius*1.15)，实际渲染如此，勿再写 0 */
+  .winbar{position:sticky;top:0;z-index:800;height:calc(56px + env(safe-area-inset-top,0px));padding:0 16px;padding-top:env(safe-area-inset-top,0px);background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}
+  .dots{display:none;}
+  .mlogo{display:inline-flex;align-items:center;font-size:18px;font-weight:700;color:var(--t1);letter-spacing:.5px;}
+  .winbar .wintitle{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;}
+  /* 手机端整体滚动：.winbody 是唯一滚动容器，hero(.side) 与内容一起滚，
+     不再出现「在头像区滑动没反应」；.scroll 只做内容盒子，不再独立滚动。
+     桌面端不受影响（本段仅 ≤767px）。手势见 assets/js/home.js（绑 .winbody）。 */
+  .winbody{flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;}
+  .winbody::-webkit-scrollbar{width:6px;}
+  .winbody::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
+  .navcol{display:none;}
+  .window .winbody>.side{width:auto;flex:none;border-right:none;overflow:visible;justify-content:flex-start;padding:24px 24px 20px;gap:12px;will-change:transform;}
+  html:not([data-section="about"]) .side{display:none;}
+  .side .avatar{width:100px;height:100px;font-size:32px;}
+  .side .dname{font-size:23px;margin-top:0;}
+  .side .dslogan{font-size:16px;max-width:300px;}
+  .window .winbody>.side .socials{margin-top:4px;padding-top:0;}
+  .window .winbody>.side .contact{height:44px;}
+  .content{flex:none;min-height:0;display:block;}
+  .scroll{height:auto;overflow:visible;padding:20px 16px calc(78px + env(safe-area-inset-bottom,0px));will-change:transform;}
+  /* 底部板块导航固定在屏幕底部，不随 .winbody 滚动；保持左右留边距的长条悬浮栏
+     （显式宽度，避免 fixed 后被 components.css 的 width:auto 收缩成圆团） */
+  .content>.prog{position:fixed;z-index:700;left:50%;right:auto;transform:translateX(-50%);width:min(94%,480px);max-width:none;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:46px;}
+  .wthumb{width:120px;height:120px;}
+  /* 触控目标 ≥44px */
+  .theme-btn,.sico{min-width:var(--touch-target);min-height:var(--touch-target);}
+  /* 底部导航选项按原版小药丸尺寸（高30px），不要套44px触控目标，否则选项撑成正圆、栏显圆团 */
+  .content>.prog .pd{height:30px;min-height:30px;padding:0 12px;border-radius:990px;}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}
+}
+html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="off"] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;}

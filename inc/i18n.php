@@ -39,7 +39,8 @@ function i18n_store(): array {
     $out = i18n_store_default();
     $file = i18n_store_file();
     if (is_file($file)) {
-        $j = json_decode((string)@file_get_contents($file), true);
+        $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($file));
+        $j = json_decode((string)$raw, true);
         if (is_array($j)) {
             if (!empty($j['langs']) && is_array($j['langs'])) $out['langs'] = $j['langs'];
             if (!empty($j['dict']) && is_array($j['dict'])) $out['dict'] = $j['dict'];
@@ -664,14 +665,25 @@ function i18n_export(): array {
 /** 导入语言包：合并，不覆盖没提到的语言 */
 function i18n_import(array $in): array {
     if (!isset($in['langs']) && !isset($in['dict'])) return ['ok' => false, 'msg' => '这个文件不像是语言包：缺少 langs 或 dict。'];
+    // 导入上限：词条会注入每个前台页面，误导入超大包会拖慢全站
+    $encoded = json_encode($in, JSON_UNESCAPED_UNICODE);
+    if (is_string($encoded) && strlen($encoded) > 2 * 1024 * 1024) {
+        return ['ok' => false, 'msg' => '语言包太大了（上限 2 MB），已拒绝导入。'];
+    }
+    if (is_array($in['langs'] ?? null) && count($in['langs']) > 20) {
+        return ['ok' => false, 'msg' => '语言包里语言种类太多了（上限 20 种），已拒绝导入。'];
+    }
+    if (is_array($in['dict'] ?? null) && count($in['dict']) > 5000) {
+        return ['ok' => false, 'msg' => '语言包词条太多了（上限 5000 条原文），已拒绝导入。'];
+    }
     $store = i18n_store();
     $langCount = 0; $keyCount = 0;
     foreach ((array)($in['langs'] ?? []) as $code => $meta) {
         if (!i18n_lang_code_ok((string)$code) || !is_array($meta)) continue;
         $clean = [
-            'label'   => trim((string)($meta['label'] ?? $code)) ?: (string)$code,
-            'html'    => trim((string)($meta['html'] ?? $code)) ?: (string)$code,
-            'name'    => trim((string)($meta['name'] ?? $meta['label'] ?? $code)) ?: (string)$code,
+            'label'   => mb_substr(trim((string)($meta['label'] ?? $code)) ?: (string)$code, 0, 40, 'UTF-8'),
+            'html'    => mb_substr(trim((string)($meta['html'] ?? $code)) ?: (string)$code, 0, 20, 'UTF-8'),
+            'name'    => mb_substr(trim((string)($meta['name'] ?? $meta['label'] ?? $code)) ?: (string)$code, 0, 40, 'UTF-8'),
             'enabled' => !isset($meta['enabled']) || (bool)$meta['enabled'],
             'base'    => trim((string)($meta['base'] ?? 'en')) ?: 'en',
         ];
@@ -680,8 +692,11 @@ function i18n_import(array $in): array {
     }
     foreach ((array)($in['dict'] ?? []) as $zh => $trans) {
         if (!is_string($zh) || $zh === '' || !is_array($trans)) continue;
+        if (mb_strlen($zh, 'UTF-8') > 500) continue;
         foreach ($trans as $code => $text) {
+            if ($keyCount >= 20000) break 2;
             if (!i18n_lang_code_ok((string)$code) || !is_string($text) || trim($text) === '') continue;
+            if (mb_strlen($text, 'UTF-8') > 2000) continue;
             if (!isset($store['dict'][$zh]) || !is_array($store['dict'][$zh])) $store['dict'][$zh] = [];
             $store['dict'][$zh][$code] = trim($text);
             $keyCount++;

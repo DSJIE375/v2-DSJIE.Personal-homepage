@@ -1,0 +1,109 @@
+<?php
+/**
+ * 访客邮箱订阅页：提交订阅 / 确认订阅 / 退订
+ * 订阅要先点确认邮件里的链接才生效，防拿别人邮箱乱订。
+ */
+require_once __DIR__ . '/boot.php';
+require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/inc/security.php';
+require_once __DIR__ . '/inc/features.php';
+require_once __DIR__ . '/theme.php';
+
+sec_headers(true);
+
+$data = load_data();
+$site = (array)($data['site'] ?? []);
+$siteName = (string)($site['name'] ?? '我的主页');
+$themeCss = site_theme_css($site);
+$msg = '';
+$ok = false;
+
+$action = (string)($_GET['action'] ?? '');
+if ($action === 'confirm') {
+    $ok = feat_subscribe_confirm((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
+    $msg = $ok ? '订阅成功！之后站长发新笔记、新动态时会邮件提醒你。'
+               : '这个确认链接无效或已经用过了。回到下面重新提交一次邮箱吧。';
+} elseif ($action === 'unsubscribe') {
+    $ok = feat_subscribe_unsubscribe((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
+    $msg = $ok ? '已退订，不会再收到更新提醒邮件了。想回来随时可以重新订阅。'
+               : '这个退订链接无效，可能已经退订过了。';
+} elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    if (trim((string)($_POST['hp'] ?? '')) !== '') {
+        $msg = '提交失败，请刷新页面重试。';
+    } else {
+        $ip = function_exists('sec_client_ip') ? sec_client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        $limited = false;
+        if (function_exists('sec_rate_peek')) {
+            $limited = sec_rate_peek('subscribe_ip', $ip, 3600) >= 5
+                || sec_rate_peek('subscribe_mail', $email, 3600) >= 3;
+        }
+        if ($limited) {
+            $msg = '提交太频繁了，过一会儿再试。确认邮件可能已经发了，先看看收件箱和垃圾箱。';
+        } else {
+            if (function_exists('sec_rate_hit')) {
+                sec_rate_hit('subscribe_ip', $ip, 1000, 3600);
+                sec_rate_hit('subscribe_mail', $email, 1000, 3600);
+            }
+            $msg = feat_subscribe($email);
+            $ok = true;
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>订阅更新 · <?= e($siteName) ?></title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="never">
+<link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
+<?= $themeCss ?>
+<script>
+(function(){
+  var m=null; try{m=localStorage.getItem('dsjie_theme')}catch(e){}
+  var d=m==='dark'||((!m||m==='system')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', d?'dark':'light');
+})();
+</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.75}
+.sb-wrap{max-width:560px;margin:0 auto;padding:40px 20px 90px}
+.sb-nav{padding:10px 0 26px}
+.sb-nav a{color:var(--t2,#555);text-decoration:none;font-size:14px;font-weight:800}
+.sb-card{background:var(--card,#fff);border:1px solid var(--border,#e5e5e5);border-radius:20px;padding:30px 28px}
+.sb-card h1{font-size:24px;margin:0 0 10px}
+.sb-card p{color:var(--t2,#555);font-size:14.5px;margin:0 0 18px}
+.sb-msg{border-radius:12px;padding:13px 16px;font-size:14.5px;margin:0 0 18px;background:var(--tint,#f3f4f6);color:var(--t1,#111)}
+.sb-msg.ok{border:1px solid #07c160}
+.sb-form{display:flex;gap:10px;flex-wrap:wrap}
+.sb-form input[type=email]{flex:1;min-width:220px;height:46px;border:1px solid var(--border,#ddd);border-radius:12px;background:var(--card,#fff);color:var(--t1,#111);font-size:15px;padding:0 14px;outline:none}
+.sb-form input[type=email]:focus{border-color:var(--t1,#111)}
+.sb-form button{height:46px;padding:0 24px;border:0;border-radius:12px;background:var(--btnbg,#111);color:var(--btntx,#fff);font-size:15px;font-weight:600;cursor:pointer}
+.sb-note{color:var(--t3,#888);font-size:12.5px;margin-top:16px}
+@media(max-width:640px){.sb-wrap{padding:22px 16px 70px}.sb-card{padding:24px 20px}}
+html[data-theme="dark"] body{background:var(--bg,#0b0b0b);color:var(--t1,#eee)}
+html[data-theme="dark"] .sb-card{background:var(--card,#161616);border-color:var(--border,#2a2a2a)}
+</style>
+</head>
+<body>
+<div class="sb-wrap">
+  <nav class="sb-nav"><a href="index.php">← <?= e($siteName) ?></a></nav>
+  <div class="sb-card">
+    <h1>订阅更新</h1>
+    <p>留个邮箱，站长发新笔记、新动态时邮件提醒你。</p>
+    <?php if ($msg !== ''): ?><div class="sb-msg<?= $ok ? ' ok' : '' ?>"><?= e($msg) ?></div><?php endif; ?>
+    <form class="sb-form" method="post" action="subscribe.php">
+      <input type="email" name="email" required maxlength="120" placeholder="you@example.com" aria-label="订阅邮箱">
+      <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <button type="submit">订阅</button>
+    </form>
+    <p class="sb-note">提交后会先发一封确认邮件，点了确认链接才算订阅成功——这样别人没法拿你的邮箱乱订。每封提醒邮件里都有退订链接，随时能退。</p>
+  </div>
+</div>
+</body>
+</html>

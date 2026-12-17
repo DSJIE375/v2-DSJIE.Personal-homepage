@@ -9,6 +9,8 @@ $sz = (int)($_GET['sz'] ?? 192);
 $file = ($sz >= 384) ? __DIR__ . '/assets/brand/dsjie-icon-512.png' : __DIR__ . '/assets/brand/dsjie-icon-192.png';
 if (!is_file($file)) {
     header('Content-Type: image/svg+xml; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
+    header("Content-Security-Policy: sandbox");
     $svg = is_file(__DIR__ . '/assets/brand/dsjie-logo.svg') ? __DIR__ . '/assets/brand/dsjie-logo.svg' : __DIR__ . '/files/dsjie-logo.svg';
     if (is_file($svg)) readfile($svg);
     exit;

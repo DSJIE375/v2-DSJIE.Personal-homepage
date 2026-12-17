@@ -15,7 +15,7 @@ $__root = __DIR__;
 // 1) 配置：只在“全新解压、还没有配置”时生成；永远不覆盖站长已有的 config.php
 if (!is_file($__root . '/config.php') && is_file($__root . '/config.example.php')) {
     @copy($__root . '/config.example.php', $__root . '/config.php');
-    @chmod($__root . '/config.php', 0644);
+    @chmod($__root . '/config.php', 0640);
 }
 
 // 2) 运行目录：有些解压工具会丢掉空目录，这里补齐（已存在则跳过）
@@ -34,6 +34,31 @@ foreach ($__protect as $__f => $__c) {
     if (!is_file($__root . '/data/' . $__f)) @file_put_contents($__root . '/data/' . $__f, $__c);
 }
 unset($__protect, $__f, $__c);
+
+// 2.6) 上传目录保护：禁止脚本执行（Apache）。Nginx 规则见 docs/SECURITY.md 模板。
+// 只在缺失时补，不覆盖站长已有规则。svg/html 即使被上传也只会当附件/沙盒内容。
+$__uploadProtect = "# 上传目录禁止执行脚本（纵深防御）\n"
+    . "Options -Indexes -ExecCGI\n"
+    . "<FilesMatch \"\\.(php[0-9]*|phtml|phar|cgi|pl|asp|aspx|jsp|shtml|html?)$\">\n"
+    . "    <IfModule mod_authz_core.c>\n        Require all denied\n    </IfModule>\n"
+    . "    <IfModule !mod_authz_core.c>\n        Order allow,deny\n        Deny from all\n    </IfModule>\n"
+    . "</FilesMatch>\n"
+    . "<IfModule mod_headers.c>\n"
+    . "    Header set X-Content-Type-Options \"nosniff\"\n"
+    . "    <FilesMatch \"\\.svg$\">\n"
+    . "        Header set Content-Security-Policy \"sandbox\"\n"
+    . "        Header set Content-Disposition \"attachment\"\n"
+    . "    </FilesMatch>\n"
+    . "</IfModule>\n";
+foreach (array('uploads', 'files') as $__d) {
+    if (!is_file($__root . '/' . $__d . '/.htaccess')) {
+        @file_put_contents($__root . '/' . $__d . '/.htaccess', $__uploadProtect);
+    }
+    if (!is_file($__root . '/' . $__d . '/index.php')) {
+        @file_put_contents($__root . '/' . $__d . '/index.php', "<?php http_response_code(403); exit(\"Forbidden\");\n");
+    }
+}
+unset($__uploadProtect);
 
 // 3) 还是缺配置（目录不可写 / 模板缺失）→ 给一页人话说明，不白屏
 if (!is_file($__root . '/config.php')) {
@@ -79,19 +104,63 @@ $__defaults = array(
     'GB_COOLDOWN'        => 8,
     'ADMIN_DIR'          => 'admin',
     'SITE_URL'           => '',
+    // 可信反向代理网段（逗号分隔 CIDR，如 '127.0.0.1/32,::1/128'）。
+    // 默认空 = 不信任任何 X-Forwarded-For，只用 REMOTE_ADDR（防伪造 IP 绕限流）。
+    'TRUSTED_PROXIES'    => '',
+    // 在线地区解析默认关闭：开启后会把访客 IP 以 HTTPS 发给第三方（见 docs/SECURITY.md）。
+    'GEOIP_REMOTE_ENABLED' => false,
+    // 恢复密钥（可选）：身份文件丢失/重装时在安装向导里输入；留空则只能用令牌文件。
+    'RECOVERY_KEY'       => '',
+    // 调试开关：生产默认关（不向访客显示 PHP 错误详情，只写 error_log）。
+    'DSJIE_DEBUG'        => false,
 );
 foreach ($__defaults as $__k => $__v) {
     if (!defined($__k)) define($__k, $__v);
 }
 unset($__defaults, $__k, $__v);
 
-// 5) 安装状态：给入口与安装向导共用（有账号 + 有站点身份 = 已安装）
+// 5) 安装状态三态：installed（双文件齐）/ fresh（双文件都缺，首次安装）/
+//    partial（只缺一个：疑似误删或恢复不完整，绝不开放未授权重装，
+//    必须用令牌文件或 RECOVERY_KEY 证明服务器控制权，见 install.php）。
 if (!defined('DSJIE_INSTALLED')) {
     define('DSJIE_INSTALLED', is_file(IDENTITY_FILE) && is_file(ADMIN_FILE));
+}
+if (!defined('DSJIE_INSTALL_STATE')) {
+    $__hasId = is_file(IDENTITY_FILE);
+    $__hasAdmin = is_file(ADMIN_FILE);
+    define('DSJIE_INSTALL_STATE', ($__hasId && $__hasAdmin) ? 'installed'
+        : ((!$__hasId && !$__hasAdmin) ? 'fresh' : 'partial'));
+    unset($__hasId, $__hasAdmin);
+}
+
+// 5.5) 版本号单一来源：根目录 version.txt（代码里不再写死版本号）
+if (!defined('DSJIE_VERSION')) {
+    $__v = is_file($__root . '/version.txt') ? trim((string)@file_get_contents($__root . '/version.txt')) : '';
+    define('DSJIE_VERSION', preg_match('/^[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/', $__v) ? $__v : '');
+    unset($__v);
+}
+
+// 5.6) 生产环境不向访客显示错误详情（路径/堆栈），只记录日志；CLI 与调试模式除外
+if (PHP_SAPI !== 'cli' && !DSJIE_DEBUG) {
+    @ini_set('display_errors', '0');
+    @ini_set('display_startup_errors', '0');
+    @ini_set('log_errors', '1');
 }
 
 // 6) 会话目录兜底：主机把 session.save_path 指到不存在/不可写的位置时，后台会一直登不进去
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    // 会话 Cookie 安全默认值（各入口 session_start 前统一生效，不依赖 php.ini）
+    @ini_set('session.use_strict_mode', '1');
+    @ini_set('session.cookie_httponly', '1');
+    @ini_set('session.cookie_samesite', 'Lax');
+    $__https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    if (!$__https && TRUSTED_PROXIES !== ''
+        && (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') {
+        // 仅在配置了可信代理时才采信转发协议（精确网段校验在 inc/security.php）
+        $__https = true;
+    }
+    if ($__https) @ini_set('session.cookie_secure', '1');
+    unset($__https);
     $__sp = (string)ini_get('session.save_path');
     $__sp = $__sp !== '' ? preg_replace('/^\d+;/', '', $__sp) : '';
     if ($__sp === '' || !is_dir($__sp) || !is_writable($__sp)) {
@@ -103,5 +172,15 @@ if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
     unset($__tmp);
 }
 unset($__sp);
+
+// 7) 静态资源自动版本号：按文件修改时间生成 ?v=，改完文件刷新即是新版，不用手动改版本号、不用清缓存
+if (!function_exists('asset_url')) {
+    function asset_url(string $path, string $prefix = ''): string {
+        $clean = ltrim(str_replace('\\', '/', $path), '/');
+        $file = __DIR__ . '/' . $clean;
+        $v = is_file($file) ? (string)@filemtime($file) : '';
+        return $prefix . $clean . ($v !== '' && $v !== '0' ? '?v=' . $v : '');
+    }
+}
 
 unset($__root, $__d);

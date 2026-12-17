@@ -4,10 +4,16 @@
  * ------------------------------------------------------------------
  * 两条路，按优先级自动选：
  *   1) 本地纯真库 data/qqwry.dat（或 data/ipdb/qqwry.dat）—— 零外网请求、无条数限制
- *   2) 没有本地库时，用在线接口按需查询，结果写进 data/geo_cache.json 缓存 30 天
+ *   2) 没有本地库时默认返回「未知」；站长在 config.php 开启 GEOIP_REMOTE_ENABLED 后
+ *      才用 HTTPS 在线接口查询（会外发访客 IP），结果缓存 30 天
  * 解析不出来就如实返回「未知」，绝不编造地区。
  * 统计页每次最多解析 GEO_BATCH 个新 IP，剩下的点「继续解析」慢慢补，不会把页面卡死。
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 
 define('GEO_BATCH', 25);
@@ -30,13 +36,23 @@ function geo_is_private(string $ip): bool {
 
 function geo_cache_load(): array {
     if (!is_file(geo_cache_file())) return [];
-    $raw = json_decode((string)@file_get_contents(geo_cache_file()), true);
+    try {
+        $raw = DsjieStorage::readJson(geo_cache_file(), []);
+    } catch (DsjieStorageException $e) {
+        return [];
+    }
     return is_array($raw) ? $raw : [];
 }
 
 function geo_cache_save(array $cache): void {
     if (count($cache) > 20000) $cache = array_slice($cache, -20000, null, true);
-    write_auto(geo_cache_file(), json_encode($cache, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    DsjieStorage::writeJson(geo_cache_file(), $cache,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
+/** 在线地区解析是否启用（默认关闭，config.php 的 GEOIP_REMOTE_ENABLED） */
+function geo_remote_enabled(): bool {
+    return defined('GEOIP_REMOTE_ENABLED') && GEOIP_REMOTE_ENABLED === true;
 }
 
 /* ---------- 纯真 IP 库解析（经典 7 字节索引格式） ---------- */
@@ -125,9 +141,14 @@ function geo_normalize(string $s): string {
     return trim($s);
 }
 
-/** 在线查询（无本地库时用）：ip-api.com 的中文结果，缓存 30 天 */
+/**
+ * 在线查询（仅当站长在 config.php 显式开启 GEOIP_REMOTE_ENABLED 时才走）：
+ * 以 HTTPS 把访客 IP 发给 ipwho.is 换地区名，结果缓存 30 天。
+ * 默认关闭：无本地库时如实返回「未知」，不外发访客 IP。
+ */
 function geo_lookup_remote(string $ip): ?string {
-    $url = 'http://ip-api.com/json/' . rawurlencode($ip) . '?lang=zh-CN&fields=status,country,regionName,city';
+    if (!geo_remote_enabled()) return null;
+    $url = 'https://ipwho.is/' . rawurlencode($ip) . '?lang=zh-CN';
     $body = false;
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
@@ -135,19 +156,24 @@ function geo_lookup_remote(string $ip): ?string {
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT => 5,
-            CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage/3.0',
+            CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage',
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
         ]);
         $body = curl_exec($ch);
         curl_close($ch);
     }
     if (!is_string($body) && filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
-        $ctx = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => true]]);
+        $ctx = stream_context_create([
+            'http' => ['timeout' => 5, 'ignore_errors' => true],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
         $body = @file_get_contents($url, false, $ctx);
     }
     if (!is_string($body) || $body === '') return null;
     $j = json_decode($body, true);
-    if (!is_array($j) || ($j['status'] ?? '') !== 'success') return null;
-    $parts = array_filter([(string)($j['country'] ?? ''), (string)($j['regionName'] ?? ''), (string)($j['city'] ?? '')]);
+    if (!is_array($j) || ($j['success'] ?? false) !== true) return null;
+    $parts = array_filter([(string)($j['country'] ?? ''), (string)($j['region'] ?? ''), (string)($j['city'] ?? '')]);
     if (!$parts) return null;
     $label = implode(' ', array_unique($parts));
     return geo_normalize($label);

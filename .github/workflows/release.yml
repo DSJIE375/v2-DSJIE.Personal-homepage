@@ -32,6 +32,11 @@ jobs:
       - name: 打包
         run: bash tools/release.sh "$GITHUB_REF_NAME"
 
+      - name: 提取本版更新说明
+        run: |
+          awk '/^## V/{c++} c==1' CHANGELOG.md > dist/RELEASE_NOTES.md
+          test -s dist/RELEASE_NOTES.md || cp CHANGELOG.md dist/RELEASE_NOTES.md
+
       - name: 发布到 Release
         uses: softprops/action-gh-release@v2
         with:
@@ -39,5 +44,5 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS.txt
             dist/latest.json
-          body_path: CHANGELOG.md
+          body_path: dist/RELEASE_NOTES.md
           fail_on_unmatched_files: true

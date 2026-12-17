@@ -1,0 +1,788 @@
+/* =====================================================================
+   后台交互层：7 组导航单页切换 / 全局搜索与收藏 / 未保存提醒与自动草稿
+   / 图片拖拽粘贴上传 / 媒体库选图 / 分类标签点选 / 危险操作确认
+   ===================================================================== */
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+
+  /* ---------- 小提示条 ---------- */
+  function toast(msg, ok) {
+    var old = $('.admin-toast'); if (old) old.remove();
+    var d = document.createElement('div');
+    d.className = 'admin-toast' + (ok === false ? ' err' : '');
+    d.setAttribute('role', 'status');
+    d.textContent = msg;
+    document.body.appendChild(d);
+    setTimeout(function () { d.classList.add('show'); }, 10);
+    setTimeout(function () { d.classList.remove('show'); setTimeout(function () { d.remove(); }, 300); }, 3600);
+  }
+  window.adminToast = toast;
+
+  /* ---------- 未保存提醒 ---------- */
+  var dirtyForms = new Set();
+  document.addEventListener('input', function (e) {
+    var f = e.target && e.target.closest ? e.target.closest('form') : null;
+    if (f && f.hasAttribute('data-autosave')) dirtyForms.add(f);
+  });
+  document.addEventListener('submit', function (e) {
+    if (e.target && e.target.tagName === 'FORM') dirtyForms.delete(e.target);
+  }, true);
+  window.addEventListener('beforeunload', function (e) {
+    if (dirtyForms.size) { e.preventDefault(); e.returnValue = '有未保存的修改，确定离开吗？'; }
+  });
+  function confirmLeaveIfDirty() {
+    if (!dirtyForms.size) return true;
+    return window.confirm('有未保存的修改（已自动存草稿到本机，回来可恢复）。确定切换吗？');
+  }
+
+  /* ---------- 单页切换（按 data-p，不再依赖顺序） ---------- */
+  var sects = $$('.asect');
+  var scrollBox = $('.scroll');
+  function currentKey() {
+    var on = $('.asect.on');
+    return on ? on.getAttribute('data-p') : '';
+  }
+  /* 手机底部胶囊栏：当前项高亮 + 计数 + 横向滚动到可见处，与 go() 同步 */
+  var progItems = $$('.prog .pd');
+  function syncProg(p, smooth) {
+    if (!progItems.length) return;
+    var idx = -1;
+    progItems.forEach(function (b, i) {
+      var on = b.getAttribute('data-p') === p;
+      b.classList.toggle('on', on);
+      if (on) { idx = i; b.setAttribute('aria-current', 'page'); }
+      else b.removeAttribute('aria-current');
+    });
+    var num = $('.prog .pnum');
+    if (num) num.textContent = (idx < 0 ? '–' : String(idx + 1)) + '/' + progItems.length;
+    var cur = idx >= 0 ? progItems[idx] : null;
+    if (cur && cur.scrollIntoView && window.innerWidth <= 767) {
+      cur.scrollIntoView({ inline: 'center', block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    }
+  }
+  function highlightAnchor(anchor) {
+    if (!anchor) return;
+    var el = document.getElementById(anchor);
+    if (!el) return;
+    var d = el.closest('details');
+    while (d) { d.open = true; d = d.parentElement ? d.parentElement.closest('details') : null; }
+    setTimeout(function () {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('target-flash');
+      setTimeout(function () { el.classList.remove('target-flash'); }, 2400);
+      var input = el.querySelector('input,textarea,select');
+      if (input && window.innerWidth > 767) input.focus({ preventScroll: true });
+    }, 60);
+  }
+  function go(p, anchor) {
+    /* 数据中心页签锚点：当前页签不是目标时整页切过去 */
+    if (p === 'data' && anchor && anchor.indexOf('tab-') === 0) {
+      var want = anchor.slice(4);
+      var onTab = $('.datatab.on');
+      if (!onTab || onTab.id !== anchor) {
+        window.location.href = 'index.php?p=data&tab=' + encodeURIComponent(want);
+        return true;
+      }
+      anchor = '';
+    }
+    var target = sects.filter(function (s) { return s.getAttribute('data-p') === p; })[0];
+    if (!target) {
+      window.location.href = 'index.php?p=' + encodeURIComponent(p) + (anchor ? '#' + anchor : '');
+      return true;
+    }
+    if (p !== currentKey() && !confirmLeaveIfDirty()) return false;
+    var changed = p !== currentKey();
+    function swap() {
+      sects.forEach(function (s) { s.classList.toggle('on', s === target); });
+      $$('.navbtn,.mitem').forEach(function (b) {
+        b.classList.toggle('on', b.getAttribute('data-p') === p && (b.getAttribute('data-anchor') || '') === (anchor || ''));
+      });
+      syncProg(p, true);
+      var label = $('.side .online-count strong');
+      var btn = $('.navbtn[data-p="' + p + '"][data-anchor=""]') || $('.navbtn[data-p="' + p + '"]');
+      if (label && btn) label.textContent = btn.querySelector('span') ? btn.querySelector('span').textContent : label.textContent;
+      if (scrollBox && !anchor) scrollBox.scrollTop = 0;
+      try { history.replaceState(null, '', 'index.php?p=' + p + (anchor ? '#' + anchor : '')); } catch (e) {}
+      var mp = $('.mmenu-panel'); if (mp) mp.classList.remove('open');
+    }
+    /* 过渡动画与前台一致：旧内容淡出、新内容淡入上移（.35s 同款缓动）。
+       支持 View Transition 的浏览器做真正的交叉淡化（只动内容区，导航/侧栏不闪）；
+       不支持时靠 .asect 入场动画 + 子元素错峰淡入。动画不阻塞操作：
+       切换中再点导航会直接跳到新目标；减少动态效果时瞬间切换。 */
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (changed && !reduceMotion && document.startViewTransition && scrollBox) {
+      scrollBox.classList.add('vt-on');
+      document.documentElement.classList.add('vt-swap');
+      var vt = document.startViewTransition(swap);
+      var vtDone = function () {
+        scrollBox.classList.remove('vt-on');
+        document.documentElement.classList.remove('vt-swap');
+      };
+      if (vt && vt.finished && vt.finished.then) vt.finished.then(vtDone, vtDone);
+      else vtDone();
+    } else {
+      swap();
+    }
+    highlightAnchor(anchor);
+    keepNavVisible();
+    return true;
+  }
+  window.adminGo = go;
+  function keepNavVisible() {
+    var box = $('.navitems'), item = $('.navbtn.on');
+    if (!box || !item || !box.getClientRects().length) return;
+    var br = box.getBoundingClientRect(), ir = item.getBoundingClientRect(), delta = 0;
+    if (ir.top < br.top + 8) delta = ir.top - br.top - 8;
+    else if (ir.bottom > br.bottom - 8) delta = ir.bottom - br.bottom + 8;
+    if (delta && box.scrollBy) box.scrollBy({ top: delta, behavior: 'smooth' });
+  }
+  $$('.navbtn,.mitem').forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      if (!sects.length) return;
+      e.preventDefault();
+      go(b.getAttribute('data-p'), b.getAttribute('data-anchor') || '');
+    });
+  });
+  /* 底部胶囊点击切换；编辑/预览页整页跳转，离开前确认未保存修改 */
+  progItems.forEach(function (b) {
+    b.addEventListener('click', function (e) {
+      if (sects.length) {
+        e.preventDefault();
+        go(b.getAttribute('data-p'), '');
+      } else if (!confirmLeaveIfDirty()) {
+        e.preventDefault();
+      }
+    });
+  });
+  /* 带锚点进来（搜索/收藏/旧链接）：切到对应模块并高亮 */
+  if (location.hash && sects.length) {
+    var el = document.getElementById(location.hash.slice(1));
+    if (el) {
+      var sect = el.closest('.asect');
+      if (sect) go(sect.getAttribute('data-p'), location.hash.slice(1));
+    }
+  }
+  keepNavVisible();
+  syncProg(currentKey() || (($('.prog .pd.on') || {}).getAttribute ? $('.prog .pd.on').getAttribute('data-p') : ''), false);
+
+  /* ---------- 导航手势：内容区滚到边切换 / 手机左右滑（内容区） ----------
+     与前台手感对齐：切换冷却 500ms、滑动阈值 64px、到头不循环。
+     鼠标在导航列上滚动只是滚导航列查看（原生滚动，不接管）；
+     鼠标在内容区未到底/顶时正常滚内容，到边后继续滚才切换模块；
+     手机只在内容区判定左右滑，表单/编辑器/横向滚动区内不触发。 */
+  /* 手势步进只走模块本身：跳过带 anchor 的条目（社交账号/背景等），同模块去重 */
+  var navBtns = [];
+  var seenNavKey = {};
+  $$('.navcol .navbtn').forEach(function (b) {
+    var key = b.getAttribute('data-p');
+    if ((b.getAttribute('data-anchor') || '') || seenNavKey[key]) return;
+    seenNavKey[key] = true;
+    navBtns.push(b);
+  });
+  var gestureCoolingUntil = 0;
+  function gestureOverlayOpen() {
+    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden])')
+      || (searchPop && !searchPop.hidden)
+      || (searchInput && document.activeElement === searchInput);
+  }
+  function navIndex() {
+    var cur = -1;
+    navBtns.forEach(function (b, i) { if (b.classList.contains('on')) cur = i; });
+    if (cur < 0) {
+      var key = currentKey();
+      navBtns.forEach(function (b, i) {
+        if (cur < 0 && b.getAttribute('data-p') === key) cur = i;
+      });
+    }
+    return cur;
+  }
+  function canNavStep(dir) {
+    var cur = navIndex();
+    return cur >= 0 && cur + dir >= 0 && cur + dir < navBtns.length;
+  }
+  function navStep(dir) {
+    if (!navBtns.length) return false;
+    var now = Date.now();
+    if (now < gestureCoolingUntil) return false;
+    var cur = navIndex();
+    if (cur < 0) return false;
+    var t = cur + dir;
+    if (t < 0 || t >= navBtns.length) return false; /* 到头不循环，与前台一致 */
+    gestureCoolingUntil = now + 500;
+    var btn = navBtns[t];
+    if (sects.length) {
+      return go(btn.getAttribute('data-p'), '') !== false;
+    } else {
+      /* 编辑/预览页没有单页区块：整页跳转，离开前同样确认未保存修改 */
+      if (!confirmLeaveIfDirty()) return false;
+      window.location.href = btn.href;
+    }
+    return true;
+  }
+
+  /* 手机滑动切换，与前台 assets/js/home.js 同手感：
+     1) 纵向到边拉动（前台同款）：内容滚到底继续上滑 → 下一个模块，
+        滚到顶继续下滑 → 上一个；拉动有位移+淡出反馈，满 64px 松手切换，
+        不满回弹。未到边时完全交给原生滚动。
+     2) 左右滑：左滑下一个、右滑上一个（48px、水平≥1.5倍垂直、800ms 内）。
+     起点在表单/编辑器/横向滚动区内不判定；内部纵向可滚元素未到边时不接管。
+     注意：.scroll 手机端须 overflow-x:hidden + touch-action:pan-y（见 style.css），
+     否则横滑会被原生横向滚动吃掉、只收到 touchcancel。 */
+  var swipe = null;
+  function swipeBlockedTarget(node) {
+    if (!node || !node.closest) return true;
+    if (node.closest('input, textarea, select, [contenteditable], .md-src, .media-picker, .sh, .prog')) return true;
+    var el = node;
+    while (el && el !== scrollBox && el !== document.body) {
+      if (el.nodeType === 1 && el.scrollWidth > el.clientWidth + 1) {
+        var ox = window.getComputedStyle(el).overflowX;
+        if (/(auto|scroll|overlay)/.test(ox)) return true;
+      }
+      el = el.parentElement;
+    }
+    return false;
+  }
+  function innerYScrollable(node) {
+    var el = node;
+    while (el && el !== scrollBox && el !== document.body) {
+      if (el.nodeType === 1 && el.scrollHeight > el.clientHeight + 1
+          && /(auto|scroll|overlay)/.test(window.getComputedStyle(el).overflowY)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function pullReset(animate) {
+    if (!scrollBox) return;
+    scrollBox.style.transition = animate ? 'transform .3s cubic-bezier(.28,.11,.32,1), opacity .3s' : '';
+    scrollBox.style.transform = '';
+    scrollBox.style.opacity = '';
+    if (animate) setTimeout(function () { scrollBox.style.transition = ''; }, 320);
+  }
+  if (scrollBox) {
+    scrollBox.addEventListener('touchstart', function (e) {
+      swipe = null;
+      if (!sects.length) return; /* 编辑/预览页禁用横滑与拉动切模块，避免误触丢稿 */
+      if (window.matchMedia && window.matchMedia('(min-width:768px)').matches) return;
+      if (e.touches.length !== 1 || gestureOverlayOpen()) return;
+      if (swipeBlockedTarget(e.target)) return;
+      swipe = {
+        x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(),
+        sTop: scrollBox.scrollTop, mode: 'none', dir: 1, os: 0,
+        innerY: innerYScrollable(e.target)
+      };
+    }, { passive: true });
+    scrollBox.addEventListener('touchmove', function (e) {
+      if (!swipe || e.touches.length !== 1) return;
+      var dx = e.touches[0].clientX - swipe.x;
+      var dy = e.touches[0].clientY - swipe.y;
+      if (swipe.mode === 'none') {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > 1.2 * Math.abs(dy)) { swipe.mode = 'h'; return; }
+        if (Math.abs(dy) <= 6) return;
+        if (Math.abs(dx) > 1.4 * Math.abs(dy)) { swipe.mode = 'native'; return; }
+        /* 内部纵向可滚元素还没滚到边：交给它自己滚 */
+        if (swipe.innerY) {
+          var iy = swipe.innerY;
+          var iyAtEdge = dy < 0
+            ? iy.scrollTop + iy.clientHeight >= iy.scrollHeight - 2
+            : iy.scrollTop <= 2;
+          if (!iyAtEdge) { swipe.mode = 'native'; return; }
+        }
+        var atTop = swipe.sTop <= 0;
+        var atBot = swipe.sTop >= scrollBox.scrollHeight - scrollBox.clientHeight - 4;
+        var short = scrollBox.scrollHeight <= scrollBox.clientHeight + 4;
+        var pullUp = (short || atBot) && dy < 0;
+        var pullDown = (short || atTop) && dy > 0;
+        if (pullUp || pullDown) {
+          var pullDir = dy < 0 ? 1 : -1;
+          /* 首/末模块没有可切目标：不接管、不淡出，直接原生回弹 */
+          if (!canNavStep(pullDir)) { swipe.mode = 'native'; return; }
+          swipe.mode = 'pull';
+          swipe.dir = pullDir;
+        } else { swipe.mode = 'native'; return; }
+      }
+      if (swipe.mode !== 'pull') return;
+      e.preventDefault(); /* 已到边：接管拉动，给位移反馈 */
+      swipe.os = swipe.dir === 1 ? -dy : dy;
+      if (swipe.os < 0) swipe.os = 0;
+      var ty = swipe.dir === 1 ? -Math.min(swipe.os, 80) : Math.min(swipe.os, 80);
+      scrollBox.style.transform = 'translateY(' + ty + 'px)';
+      scrollBox.style.opacity = Math.max(0, 1 - swipe.os / 160);
+    }, { passive: false });
+    scrollBox.addEventListener('touchend', function (e) {
+      if (!swipe) return;
+      var start = swipe;
+      swipe = null;
+      if (start.mode === 'pull') {
+        if (start.os >= 64) {
+          scrollBox.style.transition = 'transform .35s cubic-bezier(.28,.11,.32,1), opacity .35s';
+          scrollBox.style.transform = 'translateY(' + (start.dir === 1 ? -80 : 80) + 'px)';
+          scrollBox.style.opacity = '0';
+          setTimeout(function () { var moved = navStep(start.dir); pullReset(!moved); }, 300);
+        } else {
+          pullReset(true);
+        }
+        return;
+      }
+      if (start.mode !== 'h') return; /* 只有判定为横滑才处理，纵向滚动松手不误切 */
+      if (!e.changedTouches.length) return;
+      var dx = e.changedTouches[0].clientX - start.x;
+      var dy = e.changedTouches[0].clientY - start.y;
+      if (Date.now() - start.t > 800) return;
+      if (Math.abs(dx) < 48 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      navStep(dx < 0 ? 1 : -1); /* 左滑下一个，右滑上一个 */
+    }, { passive: true });
+    scrollBox.addEventListener('touchcancel', function () {
+      if (swipe && swipe.mode === 'pull') pullReset(true);
+      swipe = null;
+    }, { passive: true });
+  }
+
+  /* 桌面：内容区滚到底继续向下滚 → 下一个模块；滚到顶继续向上滚 → 上一个。
+     到边后累积滚轮位移满 100px 才触发（一次鼠标刻度约 100，触控板需有意多滑一段），
+     方向反转清零、停顿超 300ms 清零，切换后 navStep 自带 500ms 冷却防连跳。
+     编辑/预览页（无单页区块）、浮层打开、Ctrl/⌘+滚轮（缩放）、横向滚轮为主、
+     指针在内部可滚动元素（文本域/限高列表等）内时都不触发。 */
+  var edgeAcc = 0, edgeDir = 0, edgeAt = 0;
+  function edgeReset() { edgeAcc = 0; edgeDir = 0; }
+  if (scrollBox && sects.length) {
+    scrollBox.addEventListener('wheel', function (e) {
+      if (window.matchMedia && window.matchMedia('(max-width:767px)').matches) return;
+      if (e.ctrlKey || e.metaKey || gestureOverlayOpen()) { edgeReset(); return; }
+      var dy = e.deltaY;
+      if (!dy || Math.abs(e.deltaX) > Math.abs(dy)) { edgeReset(); return; }
+      if (e.deltaMode === 1) dy *= 16;
+      else if (e.deltaMode === 2) dy *= (scrollBox.clientHeight || 600);
+      /* 指针落在内容区内部的纵向可滚动元素上：交给它自己滚，不切换 */
+      var el = e.target;
+      while (el && el !== scrollBox && el !== document.body) {
+        if (el.nodeType === 1 && el.scrollHeight > el.clientHeight + 1
+            && /(auto|scroll|overlay)/.test(window.getComputedStyle(el).overflowY)) {
+          edgeReset(); return;
+        }
+        el = el.parentElement;
+      }
+      var dir = dy > 0 ? 1 : -1;
+      var atEdge = dir > 0
+        ? scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 2
+        : scrollBox.scrollTop <= 2;
+      if (!atEdge) { edgeReset(); return; } /* 未到边：正常滚内容 */
+      e.preventDefault(); /* 已到边：吞掉滚动，累积位移判定切换 */
+      var now = Date.now();
+      if (dir !== edgeDir || now - edgeAt > 300) { edgeAcc = 0; edgeDir = dir; }
+      edgeAt = now;
+      edgeAcc += Math.abs(dy);
+      if (edgeAcc >= 100) {
+        edgeReset();
+        navStep(dir); /* 走 go()，含未保存确认；首/末模块到边不循环 */
+      }
+    }, { passive: false });
+  }
+
+  /* 手机菜单 */
+  var mbtn = $('#mMenuBtn'), mpop = $('.mmenu-panel');
+  if (mbtn && mpop) {
+    mbtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      mbtn.classList.toggle('on', mpop.classList.toggle('open'));
+    });
+    document.addEventListener('click', function (e) {
+      if (!mpop.contains(e.target)) { mpop.classList.remove('open'); mbtn.classList.remove('on'); }
+    });
+  }
+
+  /* 主题切换 */
+  var themeBtn = $('#aTheme');
+  if (themeBtn) themeBtn.addEventListener('click', function () {
+    var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('dsjie_theme', next); } catch (e) {}
+    themeBtn.classList.toggle('turn');
+  });
+
+  /* 字号/粗细（沿用旧版偏好键） */
+  (function fontPop() {
+    var btn = $('#fontBtnDesk'); if (!btn) return;
+    function get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+    function apply() {
+      var fs = get('dsjie_fs', '100'), fw = get('dsjie_fw', '400');
+      document.documentElement.style.setProperty('--fz', String(parseInt(fs, 10) / 100));
+      document.documentElement.style.setProperty('--fw', fw);
+    }
+    apply();
+    var pop = document.createElement('div');
+    pop.className = 'font-pop';
+    pop.innerHTML = '<label>字号 <input type="range" min="50" max="200" step="5" id="fsRange"><b id="fsVal"></b></label>'
+      + '<label>粗细 <input type="range" min="200" max="1000" step="100" id="fwRange"><b id="fwVal"></b></label>'
+      + '<button type="button" class="freset">恢复默认</button>';
+    document.body.appendChild(pop);
+    var fsr = $('#fsRange', pop), fwr = $('#fwRange', pop);
+    function sync() {
+      fsr.value = get('dsjie_fs', '100'); fwr.value = get('dsjie_fw', '400');
+      $('#fsVal', pop).textContent = fsr.value + '%';
+      $('#fwVal', pop).textContent = fwr.value;
+    }
+    sync();
+    fsr.addEventListener('input', function () {
+      try { localStorage.setItem('dsjie_fs', fsr.value); } catch (e) {}
+      sync(); apply();
+    });
+    fwr.addEventListener('input', function () {
+      try { localStorage.setItem('dsjie_fw', fwr.value); } catch (e) {}
+      sync(); apply();
+    });
+    $('.freset', pop).addEventListener('click', function () {
+      try { localStorage.removeItem('dsjie_fs'); localStorage.removeItem('dsjie_fw'); } catch (e) {}
+      sync(); apply();
+    });
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var show = pop.classList.toggle('show');
+      if (show) {
+        var r = btn.getBoundingClientRect();
+        pop.style.top = (r.bottom + 8) + 'px';
+        pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (!pop.contains(e.target)) pop.classList.remove('show');
+    });
+  })();
+
+  /* ---------- 全局搜索 + 常用收藏 ---------- */
+  var INDEX = window.ADMIN_SEARCH || [];
+  var FAV_KEY = 'dsjie_admin_favs';
+  function favs() {
+    try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveFavs(list) { try { localStorage.setItem(FAV_KEY, JSON.stringify(list.slice(0, 12))); } catch (e) {} }
+  function favId(r) { return r.p + '#' + (r.a || ''); }
+  function isFav(r) { return favs().some(function (f) { return favId(f) === favId(r); }); }
+  function toggleFav(r) {
+    var list = favs();
+    if (isFav(r)) list = list.filter(function (f) { return favId(f) !== favId(r); });
+    else list.unshift({ t: r.t, p: r.p, a: r.a || '' });
+    saveFavs(list);
+    renderFavBox();
+  }
+  function renderFavBox() {
+    var box = $('#favBox'), listEl = $('#favList');
+    if (!box || !listEl) return;
+    var list = favs();
+    box.hidden = !list.length;
+    listEl.innerHTML = '';
+    list.forEach(function (f) {
+      var a = document.createElement('a');
+      a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
+      a.textContent = '★ ' + f.t;
+      a.addEventListener('click', function (e) {
+        if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
+      });
+      listEl.appendChild(a);
+    });
+  }
+  renderFavBox();
+
+  var searchInput = $('#adminSearch'), searchPop = $('#adminSearchPop');
+  if (searchInput && searchPop) {
+    var results = [];
+    function renderResults() {
+      var q = searchInput.value.trim().toLowerCase();
+      searchPop.innerHTML = '';
+      if (!q) {
+        var list = favs();
+        if (!list.length) { searchPop.hidden = true; return; }
+        var head = document.createElement('div');
+        head.className = 'search-head';
+        head.textContent = '常用设置（搜索结果旁点 ☆ 可收藏）';
+        searchPop.appendChild(head);
+        results = list.map(function (f) { return { t: f.t, p: f.p, a: f.a, d: '', w: '' }; });
+      } else {
+        results = INDEX.filter(function (r) {
+          return (r.t + ' ' + r.k + ' ' + r.d).toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 12);
+        if (!results.length) {
+          searchPop.innerHTML = '<div class="search-empty">没找到「' + q.replace(/</g, '&lt;') + '」，换个说法试试：邮箱 / 备案 / 背景 / 密码</div>';
+          searchPop.hidden = false;
+          return;
+        }
+      }
+      results.forEach(function (r, i) {
+        var row = document.createElement('div');
+        row.className = 'search-row' + (i === 0 ? ' first' : '');
+        var main = document.createElement('button');
+        main.type = 'button';
+        main.className = 'search-main';
+        main.innerHTML = '<b></b><span></span>';
+        main.querySelector('b').textContent = r.t;
+        main.querySelector('span').textContent = [r.d, r.w ? '前台：' + r.w : ''].filter(Boolean).join(' · ');
+        main.addEventListener('click', function () {
+          searchPop.hidden = true;
+          searchInput.blur();
+          go(r.p, r.a || '');
+        });
+        var star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'search-star' + (isFav(r) ? ' on' : '');
+        star.textContent = isFav(r) ? '★' : '☆';
+        star.title = isFav(r) ? '取消收藏' : '收藏到常用设置';
+        star.addEventListener('click', function () { toggleFav(r); renderResults(); });
+        row.appendChild(main);
+        row.appendChild(star);
+        searchPop.appendChild(row);
+      });
+      searchPop.hidden = false;
+    }
+    searchInput.addEventListener('input', renderResults);
+    searchInput.addEventListener('focus', renderResults);
+    searchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && results.length) {
+        e.preventDefault();
+        searchPop.hidden = true;
+        go(results[0].p, results[0].a || '');
+      }
+      if (e.key === 'Escape') searchPop.hidden = true;
+    });
+    document.addEventListener('click', function (e) {
+      if (!searchPop.contains(e.target) && e.target !== searchInput) searchPop.hidden = true;
+    });
+  }
+
+  /* ---------- 统一「+ 新增」菜单 ---------- */
+  $$('.newmenu').forEach(function (menu) {
+    var btn = $('.newmenu-btn', menu), pop = $('.newmenu-pop', menu);
+    if (!btn || !pop) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = menu.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      $$('.newmenu.open').forEach(function (m) { if (m !== menu) m.classList.remove('open'); });
+    });
+  });
+  document.addEventListener('click', function () {
+    $$('.newmenu.open').forEach(function (m) { m.classList.remove('open'); });
+  });
+
+  /* ---------- 危险操作二次确认 ---------- */
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var msg = form.getAttribute('data-confirm');
+    var submitter = e.submitter;
+    if (!msg && submitter) msg = submitter.getAttribute('data-confirm');
+    if (msg && !window.confirm(msg)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+
+  /* 保存反馈关闭 */
+  $$('.flash-close').forEach(function (b) {
+    b.addEventListener('click', function () { b.closest('.flash').remove(); });
+  });
+
+  /* 复制路径 */
+  $$('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var text = b.getAttribute('data-copy');
+      function done() { toast('已复制图片路径：' + text); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { toast('复制失败，路径是：' + text, false); });
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，路径是：' + text, false); }
+        ta.remove();
+      }
+    });
+  });
+
+  /* ---------- 分类/标签常用项点选 ---------- */
+  $$('.chips').forEach(function (box) {
+    var name = box.getAttribute('data-chip-for');
+    var mode = box.getAttribute('data-chip-mode');
+    var input = box.closest('form') ? box.closest('form').querySelector('input[name="' + name + '"]') : null;
+    if (!input) return;
+    function sync() {
+      var vals = input.value.split(/[,，]/).map(function (v) { return v.trim(); }).filter(Boolean);
+      $$('.chip', box).forEach(function (c) {
+        c.classList.toggle('on', vals.indexOf(c.getAttribute('data-chip')) !== -1);
+      });
+    }
+    $$('.chip', box).forEach(function (c) {
+      c.addEventListener('click', function () {
+        var v = c.getAttribute('data-chip');
+        if (mode === 'single') {
+          input.value = input.value.trim() === v ? '' : v;
+        } else {
+          var vals = input.value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+          var i = vals.indexOf(v);
+          if (i >= 0) vals.splice(i, 1); else vals.push(v);
+          input.value = vals.join(',');
+        }
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        sync();
+      });
+    });
+    input.addEventListener('input', sync);
+    sync();
+  });
+
+  /* ---------- 图片上传（拖拽/粘贴，复用后台 upload_image 接口） ---------- */
+  function uploadImage(file, form) {
+    var fd = new FormData();
+    fd.append('do', 'upload_image');
+    fd.append('up', file);
+    var csrf = form ? form.querySelector('input[name="csrf"]') : $('input[name="csrf"]');
+    if (csrf) fd.append('csrf', csrf.value);
+    toast('图片上传中…');
+    return fetch('index.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.msg || '上传失败');
+        toast('图片已上传');
+        return j.path;
+      })
+      .catch(function (err) { toast(err.message || '上传失败，请重试', false); throw err; });
+  }
+  function insertAtCursor(ta, text) {
+    var start = ta.selectionStart || ta.value.length;
+    ta.value = ta.value.slice(0, start) + text + ta.value.slice(ta.selectionEnd || start);
+    ta.selectionStart = ta.selectionEnd = start + text.length;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+  }
+  function handleImageFiles(files, target) {
+    var imgs = [].slice.call(files || []).filter(function (f) { return /^image\//.test(f.type); });
+    if (!imgs.length) return false;
+    var form = target.closest('form');
+    imgs.forEach(function (file) {
+      uploadImage(file, form).then(function (path) {
+        if (target.tagName === 'TEXTAREA') insertAtCursor(target, '\n![](' + path + ')\n');
+        else {
+          target.value = target.name === 'resource_url' ? '/' + path : path;
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }).catch(function () {});
+    });
+    return true;
+  }
+  $$('textarea.md-src, input[data-img-field], input[name="resource_url"]').forEach(function (el) {
+    el.addEventListener('paste', function (e) {
+      var files = e.clipboardData ? e.clipboardData.files : null;
+      if (files && files.length && handleImageFiles(files, el)) e.preventDefault();
+    });
+    el.addEventListener('dragover', function (e) { e.preventDefault(); el.classList.add('drop-on'); });
+    el.addEventListener('dragleave', function () { el.classList.remove('drop-on'); });
+    el.addEventListener('drop', function (e) {
+      el.classList.remove('drop-on');
+      var files = e.dataTransfer ? e.dataTransfer.files : null;
+      if (files && files.length && handleImageFiles(files, el)) e.preventDefault();
+    });
+  });
+
+  /* ---------- 媒体库选图 ---------- */
+  var pickTarget = null;
+  $$('.media-pick-btn').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      var form = btn.closest('form');
+      pickTarget = form ? form.querySelector('input[name="' + btn.getAttribute('data-target') + '"]') : null;
+      var panel = btn.closest('.panel');
+      var picker = panel ? $('.media-picker', panel) : $('.media-picker');
+      if (picker) {
+        picker.hidden = false;
+        picker.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  });
+  $$('.media-picker').forEach(function (picker) {
+    var close = $('.media-picker-close', picker);
+    if (close) close.addEventListener('click', function () { picker.hidden = true; });
+    $$('.media-pick-item', picker).forEach(function (item) {
+      item.addEventListener('click', function () {
+        var path = item.getAttribute('data-path');
+        if (pickTarget) {
+          pickTarget.value = pickTarget.name === 'resource_url' ? '/' + path : path;
+          pickTarget.dispatchEvent(new Event('input', { bubbles: true }));
+          toast('已选图片：' + path);
+        }
+        picker.hidden = true;
+      });
+    });
+  });
+
+  /* ---------- 编辑自动存草稿（localStorage，不含密码/文件） ---------- */
+  $$('form[data-autosave]').forEach(function (form) {
+    var key = 'dsjie_admin_draft_' + form.getAttribute('data-autosave');
+    var bar = $('.autosave-bar', form);
+    function fields() {
+      return $$('input,textarea,select', form).filter(function (el) {
+        if (!el.name) return false;
+        if (el.type === 'password' || el.type === 'file' || el.type === 'hidden') return false;
+        if (el.hasAttribute('data-no-autosave')) return false;
+        if (['csrf', 'do', 'p', 'type', 'id', 'save_mode'].indexOf(el.name) !== -1) return false;
+        return true;
+      });
+    }
+    function snapshot() {
+      var out = {};
+      fields().forEach(function (el) {
+        if (el.type === 'checkbox' || el.type === 'radio') out[el.name + '|' + el.value] = el.checked ? '1' : '';
+        else out[el.name] = el.value;
+      });
+      return out;
+    }
+    function apply(values) {
+      fields().forEach(function (el) {
+        if (el.type === 'checkbox' || el.type === 'radio') {
+          var k = el.name + '|' + el.value;
+          if (k in values) el.checked = values[k] === '1';
+        } else if (el.name in values) {
+          el.value = values[el.name];
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    var initial = JSON.stringify(snapshot());
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+    if (saved && saved.values && JSON.stringify(saved.values) !== initial && bar) {
+      bar.hidden = false;
+      bar.innerHTML = '<span>发现上次没保存完的草稿（' + new Date(saved.t).toLocaleString() + ' 自动保存）。</span>'
+        + '<button type="button" class="mini draft-restore">恢复草稿</button>'
+        + '<button type="button" class="mini draft-discard">丢弃</button>';
+      $('.draft-restore', bar).addEventListener('click', function () {
+        apply(saved.values);
+        dirtyForms.add(form);
+        bar.innerHTML = '<span>已恢复草稿，改完记得点保存/发布。</span>';
+      });
+      $('.draft-discard', bar).addEventListener('click', function () {
+        try { localStorage.removeItem(key); } catch (e) {}
+        bar.hidden = true;
+      });
+    }
+    var timer = null;
+    form.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var values = snapshot();
+        if (JSON.stringify(values) === initial) return;
+        try {
+          localStorage.setItem(key, JSON.stringify({ t: Date.now(), values: values }));
+          if (bar && !$('.draft-restore', bar)) {
+            bar.hidden = false;
+            bar.innerHTML = '<span>已自动存草稿到本机 ' + new Date().toLocaleTimeString() + '，关掉页面也不会丢。</span>';
+          }
+        } catch (e) {}
+      }, 600);
+    });
+    form.addEventListener('submit', function () {
+      try { localStorage.removeItem(key); } catch (e) {}
+    });
+  });
+
+  /* 表格字段名手机端短显（沿用旧版处理） */
+  $$('.tbl td[data-label]').forEach(function (td) {
+    var l = (td.getAttribute('data-label') || '').split('（')[0];
+    if (l) td.setAttribute('data-label', l);
+  });
+})();

@@ -13,6 +13,7 @@ require_once __DIR__ . '/inc/security.php';
 require_once __DIR__ . '/inc/schedule.php';
 require_once __DIR__ . '/inc/likes.php';
 require_once __DIR__ . '/inc/markdown.php';
+require_once __DIR__ . '/inc/features.php';
 require_once __DIR__ . '/inc/seo.php';
 require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/theme.php';
@@ -57,7 +58,7 @@ $canonical = $base !== '' ? seo_item_url($item, $type, $base) : '';
 // 正文
 $bodyHtml = '';
 if ($type === 'essays') {
-    $bodyHtml = md_render((string)($item['content'] ?? ''));
+    $bodyHtml = feat_essay_body_html($data, $item);
 } elseif ($type === 'works') {
     $desc = trim((string)($item['desc'] ?? ''));
     $bodyHtml = $desc !== '' ? '<p class="md-p">' . nl2br(e($desc)) . '</p>' : '';
@@ -69,10 +70,14 @@ if ($type === 'essays') {
     $note = trim((string)($item['note'] ?? ''));
     $file = trim((string)($item['file'] ?? ''));
     $bodyHtml = $note !== '' ? '<p class="md-p">' . nl2br(e($note)) . '</p>' : '';
-    if ($file !== '') $bodyHtml .= '<p class="md-p"><a class="solo-dl" href="' . e($file) . '" download>下载文件</a></p>';
+    if ($file !== '' && (valid_resource_url($file) || preg_match('#^(uploads|files)/[A-Za-z0-9_./\-]+$#', $file))) {
+        $bodyHtml .= '<p class="md-p"><a class="solo-dl" href="' . e($file) . '" download>下载文件</a></p>';
+    }
 } elseif ($type === 'gallery') {
     $img = trim((string)($item['img'] ?? ''));
-    if ($img !== '') $bodyHtml .= '<img class="solo-cover" src="' . e($img) . '" alt="' . e($title) . '">';
+    if ($img !== '' && (valid_resource_url($img) || preg_match('#^(uploads|files|assets)/[A-Za-z0-9_./\-]+$#', $img))) {
+        $bodyHtml .= '<img class="solo-cover" src="' . e($img) . '" alt="' . e($title) . '">';
+    }
 } else {
     $txt = trim((string)($item['text'] ?? ''));
     $bodyHtml = $txt !== '' ? '<p class="md-p">' . nl2br(e($txt)) . '</p>' : '';
@@ -115,8 +120,8 @@ if ($canonical !== '') $jsonLd['url'] = $canonical;
 <meta property="og:title" content="<?= e($meta['title']) ?>">
 <meta property="og:description" content="<?= e($meta['desc']) ?>">
 <meta name="referrer" content="never">
-<link rel="stylesheet" href="assets/misans/MiSans.min.css">
-<link rel="stylesheet" href="assets/v3.css?v=285">
+<link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
 <script>
 (function(){
@@ -159,6 +164,7 @@ html[data-theme="dark"] .solo-nav a{color:var(--t2,#bbb)}
     </div>
     <h1 class="solo-title"><?= e($title) ?></h1>
     <div class="solo-body md-body"><?= $bodyHtml ?></div>
+    <?php if ($type === 'essays' || $type === 'updates'): ?><?= feat_subscribe_box_html() ?><?php endif; ?>
     <?php if ($tags): ?>
     <div class="solo-tags"><?php foreach ($tags as $tg): ?><span class="solo-tag"><?= e($tg) ?></span><?php endforeach; ?></div>
     <?php endif; ?>
@@ -170,6 +176,6 @@ html[data-theme="dark"] .solo-nav a{color:var(--t2,#bbb)}
   </footer>
 </div>
 <script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script src="assets/v3.js?v=285"></script>
+<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

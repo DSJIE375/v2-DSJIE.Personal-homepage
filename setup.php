@@ -11,10 +11,15 @@ require_once __DIR__ . '/inc/likes.php';
 require_once __DIR__ . '/inc/seo.php';
 require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/inc/markdown.php';
+require_once __DIR__ . '/inc/features.php';
 require_once __DIR__ . '/theme.php';
 $data = load_data();
+// 自动备份到期检查（没到期几乎无开销；失败不影响打开页面）
+feat_autobackup_maybe();
 // 定时发布：还没到点的内容前台一律不出现（后台照常可见）
 $data = sched_filter_data($data);
+// 草稿兜底：status=draft / 未来 publish_at 的条目首页不渲染（helpers.php，覆盖全部内容类型）
+$data = home_filter_unpublished($data);
 $s = $data['site'];
 
 /* ---------- 可视化装修：先解析设置，再装配板块（板块显隐要用到） ---------- */
@@ -77,26 +82,11 @@ $raw = ltrim($tc, '#');
 // 2.8.2：没设主色也要输出一整套色板（中性深灰蓝），否则独立页上的按钮会白底白字
 $theme_css = site_theme_css($s);
 
-/* ---------- 装修中心产出的样式：圆角 / 密度 / 侧栏显示项 ---------- */
+/* ---------- 装修中心产出：只生成变量 ---------- */
 $ui_radius = in_array($ui['radius'], ['0', '8', '14', '20', '26'], true) ? (int)$ui['radius'] : 20;
-$ui_css = '<style id="siteUiCss">'
-    . ':root{--ui-radius:' . $ui_radius . 'px;}'
-    . '.window{border-radius:calc(var(--ui-radius) * 1.15);}'
-    . '.wcard,.ecard,.drow,.gcell,.msgbox,.contact-card,.copybox,.fr-card,.app-card{border-radius:calc(var(--ui-radius) * .72);}'
-    . 'html[data-density="compact"] .scroll{padding:20px 22px 30px;}'
-    . 'html[data-density="compact"] .shead{margin-bottom:16px;}'
-    . 'html[data-density="compact"] .wcard,.html[data-density="compact"] .ecard{margin-bottom:12px;}'
-    . 'html[data-density="compact"] .ggrid{gap:10px;}'
-    . 'html[data-density="compact"] .drow{padding:11px 12px;}'
-    . 'html[data-density="compact"] .side{padding:24px 20px 18px;}'
-    . 'html[data-density="compact"] .content .scroll{line-height:1.6;}'
-    . '</style>';
-if (!in_array('online', $ui['sidebar'], true)) {
-    $ui_css .= '<style id="siteUiHideOnline">.online-count,[data-online-count]{display:none!important;}</style>';
-}
-if (!in_array('socials', $ui['sidebar'], true)) {
-    $ui_css .= '<style id="siteUiHideSocial">.socials{display:none!important;}</style>';
-}
+// 装修中心只生成变量：圆角/密度等规则在 assets/css/layout.css、components.css 链尾消费变量；
+// 侧栏显隐（online/socials/icp）由 templates/home/sidebar.php 按 $ui_sidebar 条件输出，不再注入隐藏样式。
+$ui_css = '<style id="siteUiCss">:root{--ui-radius:' . $ui_radius . 'px;}</style>';
 $ui_js = '<script>window.__UI=' . json_encode($ui, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 
 // 后台 head 输出变量：登录页（_a2 view_login）与管理页（_a3b）在 admin_palette() 后输出它；
@@ -104,9 +94,9 @@ $ui_js = '<script>window.__UI=' . json_encode($ui, JSON_UNESCAPED_UNICODE | JSON
 $site_bg_js = '';
 
 // 全站背景图（后台 bg_image 字段：图片链接或 uploads/xx.jpg 路径；留空 = 不显示背景图）
-// 关键：palette 自带 <style> 标签且 index_part1 是裸输出，背景块必须自带完整 <style> 否则不执行
+// 关键：palette 自带 <style> 标签且 layout 是裸输出，背景块必须自带完整 <style> 否则不执行
 // 背景图模式专属适配（只在设置了背景图时输出，未设置时对原样式零影响）：
-//   .mob 透明化 —— 移动端容器原是实底 var(--bg)，会把背景图整块盖死
+//   手机端 .window 透明化 —— 原是实底 var(--bg)，会把背景图整块盖死
 //   .window 毛玻璃 —— 桌面主窗原是实底卡片色，改半透明+模糊让图透进来，文字仍可读
 //   内容小卡保持实底（--tint），文字不直接压图
 // 安全：拒绝引号/反斜杠/控制字符后单引号包裹注入 url()；明暗两主题分别配遮罩保证正文可读
@@ -118,7 +108,7 @@ if ($bg !== '' && !preg_match('/[\x00-\x1f\'"\\\\]/', $bg)) {
     }
     $theme_css .= '<style id="siteBgCss">/*DSJIE-BG*/body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
                 . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) 58%,transparent);}'
-                . '.mob{background:transparent;}'
+                . '@media(max-width:767px){.window{background:transparent;}}'
                 . '.window{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
                 . '.lbox,.awin,.aside,.panel,.ahead,.anav{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
                 . '.msgbox{background:color-mix(in srgb,var(--tint) 70%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'

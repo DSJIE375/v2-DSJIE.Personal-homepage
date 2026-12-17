@@ -9,6 +9,11 @@
  *   - 超过 7 天自动清理；单个回收站最多保留 300 条（超了丢最旧的）
  *   - 恢复时若原 id 已存在 → 生成新 id 追加，绝不覆盖现有内容
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 
 function trash_ttl_days(): int {
@@ -23,8 +28,12 @@ function trash_load(): array {
     $file = trash_file();
     $rows = [];
     if (is_file($file)) {
-        $raw = (string)@file_get_contents($file);
-        $rows = json_decode($raw, true);
+        try {
+            $rows = DsjieStorage::readJson($file, []);
+        } catch (DsjieStorageException $e) {
+            error_log('[dsjie] trash.json corrupt, treating as empty until restored.');
+            $rows = [];
+        }
         if (!is_array($rows)) $rows = [];
     }
     // 过期清理
@@ -43,15 +52,13 @@ function trash_load(): array {
 }
 
 function trash_save(array $rows): bool {
-    $json = json_encode(array_values($rows), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    return is_string($json) && write_auto(trash_file(), $json);
+    return DsjieStorage::writeJson(trash_file(), array_values($rows));
 }
 
-/** 放进回收站，返回 tid */
+/** 放进回收站，返回 tid（锁内读-改-写） */
 function trash_add(string $type, array $item, string $label = ''): string {
-    $rows = trash_load();
-    $tid = 't' . date('YmdHis') . bin2hex(random_bytes(3));
-    array_unshift($rows, [
+    $tid = 't' . bin2hex(random_bytes(9));
+    $row = [
         'tid' => $tid,
         'type' => $type,
         'label' => $label,
@@ -59,8 +66,16 @@ function trash_add(string $type, array $item, string $label = ''): string {
         'deleted_at' => date('Y-m-d H:i:s'),
         'expire_at' => time() + trash_ttl_days() * 86400,
         'by' => 'admin',
-    ]);
-    trash_save($rows);
+    ];
+    try {
+        DsjieStorage::updateJson(trash_file(), static function ($rows) use ($row) {
+            if (!is_array($rows)) $rows = [];
+            array_unshift($rows, $row);
+            return array_slice($rows, 0, 300);
+        }, []);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] trash_add failed: ' . $e->getMessage());
+    }
     return $tid;
 }
 
@@ -72,16 +87,75 @@ function trash_find(string $tid): ?array {
 }
 
 function trash_drop(string $tid): bool {
-    $rows = trash_load();
-    $kept = array_values(array_filter($rows, static function ($r) use ($tid) {
-        return (string)($r['tid'] ?? '') !== $tid;
-    }));
-    if (count($kept) === count($rows)) return false;
-    return trash_save($kept);
+    $found = false;
+    try {
+        DsjieStorage::updateJson(trash_file(), static function ($rows) use ($tid, &$found) {
+            if (!is_array($rows)) return null;
+            $kept = array_values(array_filter($rows, static function ($r) use ($tid) {
+                return (string)($r['tid'] ?? '') !== $tid;
+            }));
+            $found = count($kept) !== count($rows);
+            return $found ? $kept : null;
+        }, []);
+    } catch (DsjieStorageException $e) {
+        return false;
+    }
+    return $found;
 }
 
 function trash_empty(): bool {
     return trash_save([]);
+}
+
+/**
+ * 恢复一条回收站记录（正确顺序：先把内容保存成功，再删回收站记录）。
+ * - ID 与现有内容冲突时重新分配新 ID（留言含回复 ID 一并处理），绝不覆盖；
+ * - 保存失败时 $data 保持原样、回收站记录保留，可重试，不丢条目。
+ * 后台接线：$res = trash_restore_item($tid, $data); if ($res['ok']) ...
+ * @return array{ok:bool,msg:string,type:string,id:string}
+ */
+function trash_restore_item(string $tid, array &$data): array {
+    $row = trash_find($tid);
+    if (!$row) return ['ok' => false, 'msg' => '这条记录已经不在回收站里了', 'type' => '', 'id' => ''];
+    $type = (string)($row['type'] ?? '');
+    $item = (array)($row['item'] ?? []);
+    $allowed = ['works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'messages'];
+    if (!in_array($type, $allowed, true) || !isset($data[$type]) || !is_array($data[$type])) {
+        return ['ok' => false, 'msg' => '这条内容无法恢复（类型未知）', 'type' => $type, 'id' => ''];
+    }
+    $existingIds = [];
+    foreach ($data[$type] as $it) {
+        if (is_array($it) && isset($it['id'])) $existingIds[(string)$it['id']] = true;
+        if ($type === 'messages' && is_array($it)) {
+            foreach ((array)($it['replies'] ?? []) as $r) {
+                if (is_array($r) && isset($r['id'])) $existingIds[(string)$r['id']] = true;
+            }
+        }
+    }
+    if (empty($item['id']) || isset($existingIds[(string)$item['id']])) {
+        $item['id'] = nid();
+    }
+    if ($type === 'messages' && isset($item['replies']) && is_array($item['replies'])) {
+        foreach ($item['replies'] as $i => $r) {
+            if (!is_array($r)) continue;
+            if (empty($r['id']) || isset($existingIds[(string)$r['id']])) {
+                $item['replies'][$i]['id'] = nid();
+            }
+            $existingIds[(string)$item['replies'][$i]['id']] = true;
+        }
+    }
+    $next = $data;
+    if ($type === 'messages') {
+        $next['messages'] = array_merge([$item], (array)$next['messages']);
+    } else {
+        $next[$type][] = $item;
+    }
+    if (!save_data($next)) {
+        return ['ok' => false, 'msg' => '恢复保存失败，回收站记录已保留，请检查 data/ 权限后重试', 'type' => $type, 'id' => ''];
+    }
+    $data = $next;
+    trash_drop($tid);
+    return ['ok' => true, 'msg' => '已恢复，回到对应的内容列表里了', 'type' => $type, 'id' => (string)$item['id']];
 }
 
 /** 剩余可恢复天数（向上取整，最少 0） */

@@ -6,6 +6,11 @@
  * sitemap.xml 与 robots.txt 生成在站点根目录（静态文件，任何空间都能被搜索引擎抓到，
  * 不依赖伪静态规则）。站点换域名后，后台点一次「重新生成」即可。
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/adminshell.php';
 
 function seo_page_keys(): array {
@@ -29,8 +34,10 @@ function seo_base_url(): string {
     if ($cfg !== '' && preg_match('#^https?://#i', $cfg)) return rtrim($cfg, '/');
 
     if (PHP_SAPI === 'cli') return '';
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    // 转发协议头只在可信代理后采信（inc/security.php 已加载时精确校验网段）
+    $https = function_exists('sec_is_https')
+        ? sec_is_https()
+        : (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
     $host = (string)($_SERVER['HTTP_HOST'] ?? '');
     if ($host === '' || !preg_match('/^[A-Za-z0-9.:\-\[\]]+$/', $host)) return '';
     $dir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
@@ -124,6 +131,12 @@ function seo_generate(array $data, string $base = ''): array {
         }
     }
 
+    if (function_exists('feat_pages')) {
+        foreach (feat_pages(true) as $cp) {
+            $urls[] = ['loc' => $base . '/page.php?slug=' . rawurlencode((string)$cp['slug']),
+                       'lastmod' => $today, 'priority' => '0.6', 'changefreq' => 'weekly'];
+        }
+    }
     $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
         . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
     foreach ($urls as $u) {
@@ -136,11 +149,10 @@ function seo_generate(array $data, string $base = ''): array {
     $result['sitemap'] = write_auto($root . '/sitemap.xml', $xml);
     $result['urls'] = count($urls);
 
-    $adminDir = function_exists('admin_dir_name') ? admin_dir_name() : 'admin';
+    // robots 里绝不写后台目录名（改名隐藏会被抵消）；后台靠登录页 noindex 防收录
     $robots = "# robots.txt · 由后台「SEO 管理」自动生成\n"
         . "User-agent: *\n"
         . "Allow: /\n"
-        . "Disallow: /" . $adminDir . "/\n"
         . "Disallow: /data/\n"
         . "Disallow: /install.php\n"
         . "Disallow: /setup.php\n"

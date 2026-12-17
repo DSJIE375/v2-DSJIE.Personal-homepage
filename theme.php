@@ -158,3 +158,12 @@ function site_theme_hex(array $site): string {
 function site_theme_css(array $site): string {
     return theme_palette_css(site_theme_hex($site));
 }
+
+/**
+ * 字体模式（site.font_mode）：'system' = 系统字体（不加载 MiSans）；其余/未设置 = 'misans'（现状默认）。
+ * 后台开关只需写 site.font_mode 字段；前台 layout.php 据此决定是否加载 MiSans 并输出 data-font。
+ * MiSans 字体与许可文件（assets/misans/）保留不删。
+ */
+function site_font_mode(array $site): string {
+    return strtolower(trim((string)($site['font_mode'] ?? ''))) === 'system' ? 'system' : 'misans';
+}

@@ -10,7 +10,6 @@ require_once __DIR__ . '/boot.php';
  */
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/security.php';
-require_once __DIR__ . '/inc/release.php';
 require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/theme.php';
 
@@ -19,6 +18,7 @@ sec_headers();
 $data = load_data();
 $site = (array)($data['site'] ?? []);
 $siteName = trim((string)($site['name'] ?? '')) ?: 'DSJIE';
+$siteLogo = trim((string)($site['logo'] ?? '')) ?: 'assets/brand/dsjie-logo.svg';
 // 2.8.2：统一走 site_theme_css()，没设主色也给一整套色板（否则按钮白底白字）
 $privacyThemeCss = site_theme_css($site);
 $contactUrl = trim((string)($site['contact_url'] ?? ''));
@@ -26,7 +26,12 @@ $contactText = trim((string)($site['contact_text'] ?? '联系站长'));
 $cfg = privacy_config();
 $retainVisits = max(1, (int)($cfg['retention_days'] ?? 180));
 $retainEvents = max(1, (int)($cfg['analytics_retention_days'] ?? 90));
-$version = release_current_version();
+// 隐私页不对外展示精确版本号（减少针对已知版本的扫描）
+$thirdParty = [];
+if (trim((string)($site['stat_baidu'] ?? '')) !== '') $thirdParty[] = '百度统计';
+if (trim((string)($site['stat_google'] ?? '')) !== '') $thirdParty[] = 'Google Analytics';
+if (trim((string)($site['stat_cf_analytics'] ?? '')) !== '') $thirdParty[] = 'Cloudflare Web Analytics';
+$geoRemote = defined('GEOIP_REMOTE_ENABLED') && GEOIP_REMOTE_ENABLED === true;
 
 $optedOut = isset($_GET['optout']);
 $optoutDone = false;
@@ -34,7 +39,10 @@ if ($optedOut) {
     $v = strtolower((string)($_GET['v'] ?? ''));
     $v = (string)preg_replace('/[^a-f0-9]/', '', $v);
     if ($v !== '') privacy_forget_visitor($v);
-    @setcookie('dsjie_optout', '1', time() + 86400 * 365, '/');
+    @setcookie('dsjie_optout', '1', [
+        'expires' => time() + 86400 * 365, 'path' => '/',
+        'secure' => sec_is_https(), 'httponly' => false, 'samesite' => 'Lax',
+    ]);
     $optoutDone = true;
 }
 
@@ -59,9 +67,8 @@ $storageRows = [
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
-<link rel="stylesheet" href="assets/ui.css?v=1">
-<link rel="stylesheet" href="assets/v3.css?v=285">
-<link rel="stylesheet" href="assets/misans/MiSans.min.css">
+<link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
 <style>
 :root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
 html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
@@ -70,11 +77,12 @@ body{margin:0;background:var(--bg);color:var(--t2);line-height:1.75;
   font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
   -webkit-font-smoothing:antialiased;transition:background .25s,color .25s;}
 .wrap{width:min(760px,92vw);margin:0 auto;padding:34px 0 70px;}
-.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;}
-.brand{display:flex;align-items:center;gap:9px;}
-.brand i{width:32px;height:32px;border-radius:9px;background:var(--btnbg);color:var(--btntx);
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap;}
+.brand i{position:relative;overflow:hidden;width:32px;height:32px;border-radius:9px;background:var(--btnbg);color:var(--btntx);
   display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:15px;}
-.brand b{font-size:14px;color:var(--t1);letter-spacing:1px;}
+.brand i{flex:none;}.brand i img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--btnbg);}.brand-initial[hidden]{display:none;}
+.brand b{font-size:14px;color:var(--t1);letter-spacing:1px;overflow-wrap:anywhere;min-width:0;}.topacts{flex-wrap:wrap;justify-content:flex-end;}
 .back{font-size:13px;color:var(--t2);text-decoration:none;border:1px solid var(--border);
   border-radius:999px;padding:7px 16px;transition:.18s;}
 .back:hover{color:var(--t1);border-color:var(--t1);}
@@ -125,13 +133,13 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 <body>
 <div class="wrap">
   <div class="top">
-    <div class="brand"><i><?= e(mb_substr($siteName, 0, 1, 'UTF-8')) ?></i><b><?= e($siteName) ?></b></div>
+    <div class="brand"><i><span class="brand-initial" hidden><?= e(mb_substr($siteName, 0, 1, 'UTF-8')) ?></span><img src="<?= e($siteLogo) ?>" alt="" onerror="var s=this.previousElementSibling;this.remove();if(s)s.hidden=false;"></i><b><?= e($siteName) ?></b></div>
     <span class="topacts"><span data-lang-mount></span><a class="back" href="./">回首页</a></span>
   </div>
 
   <main class="card">
     <h1>隐私说明</h1>
-    <p class="lead">这份说明讲清楚：本站会记录什么、为什么记录、保存多久，以及你怎么退出。<?= $version !== '' ? '<br><span style="font-size:12px;color:var(--t3)">当前站点版本 ' . e($version) . '</span>' : '' ?></p>
+    <p class="lead">这份说明讲清楚：本站会记录什么、为什么记录、保存多久，以及你怎么退出。</p>
 
     <?php if ($optoutDone): ?>
     <div class="done" role="status">
@@ -172,7 +180,15 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     </table>
 
     <h2>四、第三方请求</h2>
-    <p>留言区如果填了 QQ 号，浏览器会向腾讯的公开头像接口（<code>q1.qlogo.cn</code>）请求一张头像图片。这个请求由你的浏览器直接发起，本站不参与其中。除此之外页面不加载任何第三方统计、广告或字体服务。</p>
+    <p>留言区如果填了 QQ 号，浏览器会向腾讯的公开头像接口（<code>q1.qlogo.cn</code>）请求一张头像图片。这个请求由你的浏览器直接发起，本站不参与其中。</p>
+    <?php if ($thirdParty): ?>
+    <p>站长还启用了以下第三方统计服务，访问时你的浏览器会向其发送页面访问信息：<?= e(implode('、', $thirdParty)) ?>。</p>
+    <?php else: ?>
+    <p>除此之外页面不加载任何第三方统计、广告或字体服务。</p>
+    <?php endif; ?>
+    <?php if ($geoRemote): ?>
+    <p>站长开启了在线地区解析：为统计访客地区，本站会把访问 IP 以加密连接（HTTPS）发送给第三方地区查询接口，结果只以地区名形式保存。</p>
+    <?php endif; ?>
 
     <h2>五、你的选择</h2>
     <ul>
@@ -186,7 +202,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     <p>本站不面向未成年人收集任何信息。请未成年人在监护人指导下浏览。</p>
 
     <h2>七、说明更新</h2>
-    <p>记录范围或保存时长调整时，会同步更新本页，并可通过页面右上角的版本号判断是否为最新。</p>
+    <p>记录范围或保存时长调整时，会同步更新本页。</p>
 
     <div class="acts">
       <a class="btn primary" href="./">回首页</a>
@@ -199,7 +215,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     </div>
   </main>
 
-  <p class="foot"><?= e($siteName) ?> · 隐私说明<?= $version !== '' ? ' · ' . e($version) : '' ?></p>
+  <p class="foot"><?= e($siteName) ?> · 隐私说明</p>
   <p class="foot">作者：<a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">DSJIE</a> · <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">官方 GitHub</a></p>
 </div>
 <script>
@@ -214,6 +230,6 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 })();
 </script>
 <script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script src="assets/v3.js?v=285"></script>
+<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

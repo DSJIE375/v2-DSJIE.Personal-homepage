@@ -5,6 +5,11 @@
  * 支持 JSON（完整字段，换站直接导入）、CSV（Excel 打开不亂码）、Markdown（笔记/作品打包成文）
  * 不导出任何账号、密钥、SMTP 等敏感数据。
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 
 function export_types(): array {
     return [
@@ -22,18 +27,43 @@ function export_formats(): array {
     return ['json' => 'JSON（完整字段）', 'csv' => 'CSV（Excel 可直接打开）', 'md' => 'Markdown（文章打包）'];
 }
 
+/** 递归打码任意层级的 email 字段并去掉角色签名（回复里的邮箱同样处理） */
+function export_mask_emails($value) {
+    if (!is_array($value)) return $value;
+    $out = [];
+    foreach ($value as $k => $v) {
+        if ($k === 'role_sig') continue;
+        if ($k === 'email' && is_string($v)) {
+            $out[$k] = function_exists('mask_mail') ? mask_mail($v) : '***';
+        } elseif (is_array($v)) {
+            $out[$k] = export_mask_emails($v);
+        } else {
+            $out[$k] = $v;
+        }
+    }
+    return $out;
+}
+
 /** 导出时去掉留言里的敏感字段 */
 function export_sanitize(string $type, array $rows): array {
     $out = [];
     foreach ($rows as $row) {
         if (!is_array($row)) continue;
-        if ($type === 'messages') {
-            $row['email'] = isset($row['email']) ? mask_mail((string)$row['email']) : '';
-            if (isset($row['role_sig'])) unset($row['role_sig']);
-        }
+        if ($type === 'messages') $row = export_mask_emails($row);
         $out[] = $row;
     }
     return $out;
+}
+
+/**
+ * CSV 公式注入防护：以 = + - @ 或制表/回车开头的单元格，
+ * Excel/WPS 打开时可能当公式执行，前置单引号使其按文本处理。
+ */
+function export_csv_cell(string $v): string {
+    if ($v !== '' && preg_match('/^[\s]*[=+\-@\t\r]/', $v)) {
+        return "'" . $v;
+    }
+    return $v;
 }
 
 function export_csv(array $rows): string {
@@ -45,13 +75,13 @@ function export_csv(array $rows): string {
     $cols = array_keys($keys);
     $fh = fopen('php://temp', 'r+');
     fwrite($fh, "\xEF\xBB\xBF");
-    fputcsv($fh, $cols);
+    fputcsv($fh, array_map('export_csv_cell', $cols));
     foreach ($rows as $row) {
         $line = [];
         foreach ($cols as $c) {
             $v = $row[$c] ?? '';
             if (is_array($v)) $v = json_encode($v, JSON_UNESCAPED_UNICODE);
-            $line[] = (string)$v;
+            $line[] = export_csv_cell((string)$v);
         }
         fputcsv($fh, $line);
     }

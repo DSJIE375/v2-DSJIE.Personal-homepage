@@ -10,7 +10,7 @@
 2. 解压到电脑。
 3. 把解压出来的文件上传到网站根目录（`index.php` 所在的那一层）。
 4. 不用手动建 `data/`、`uploads/`、`files/`，第一次访问会自动创建；也不用手动准备 `config.php`，程序会用 `config.example.php` 生成一份。
-5. 示例内容来自 `install-data/content.example.json`，安装向导会据此生成 `data/content.json`。
+5. 示例内容来自 `install-data/content.example.php`，安装向导会据此生成 `data/content.json`。
 
 不要把运行中的网站数据包或备份包上传到公开仓库。
 
@@ -72,3 +72,11 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }
 3. 后台「SEO 管理」填站点网址 → 点「重新生成 sitemap / robots」
 4. 后台「站点设置」填 SMTP，然后「邮件通知」发一封测试邮件
 5. Nginx 环境手动加一条 `location ^~ /data/ { deny all; }`
+
+
+## 装完必做（安全）
+
+1. 删除 `install.php`；
+2. Nginx 部署按 `docs/SECURITY.md` 加 `data/` 拒绝访问与上传目录禁执行规则；
+3. 在 `config.php` 设置 `RECOVERY_KEY` 并离线保存；
+4. 登录后台后访问 `/check.php` 做部署体检，逐项处理 CHECK 项。

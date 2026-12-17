@@ -54,7 +54,7 @@ if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_mat
 })();
 </script>
 <link rel="icon" href="../assets/brand/dsjie-icon-192.png">
-<link rel="stylesheet" href="../assets/misans/MiSans.min.css">
+<link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css', '../') ?>">
 <style>
 html.intro-root{
   color-scheme:light;

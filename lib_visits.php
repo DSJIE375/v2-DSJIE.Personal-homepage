@@ -1,6 +1,11 @@
 <?php
 /** 访问日志库：UA 解析 / 记录前台访问 / 读取日志（由前台 part1 与后台 _a4 加载） */
-require_once __DIR__ . '/config.php';
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+require_once __DIR__ . '/boot.php';
 
 /** UA 解析 → [设备, 浏览器, 系统, 是否爬虫] */
 function ua_info(string $ua): array {
@@ -40,9 +45,10 @@ function ua_info(string $ua): array {
 function visit_log(): void {
     try {
         $ua  = (string)($_SERVER['HTTP_USER_AGENT'] ?? '');
-        $ip  = (string)($_SERVER['REMOTE_ADDR'] ?? '-');
-        $xff = trim((string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
-        if ($xff !== '') $ip = trim(explode(',', $xff)[0]);
+        // 只用可信代理模型解析 IP（默认 REMOTE_ADDR，不采信可伪造的 XFF）
+        $ip = function_exists('sec_client_ip')
+            ? sec_client_ip()
+            : (string)($_SERVER['REMOTE_ADDR'] ?? '-');
         list($dev, $br, $os, $isbot) = ua_info($ua);
         $row = [
             't'   => date('Y-m-d H:i:s'),

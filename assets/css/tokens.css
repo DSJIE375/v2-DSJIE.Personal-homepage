@@ -1,0 +1,31 @@
+/* DSJIE 设计变量（tokens）：全站唯一变量定义处。
+   覆盖链：tokens → base → layout → components → 装修中心变量(theme.php/setup.php 内联)
+   → custom/custom.css（最后加载，优先级最高）。改颜色/圆角优先改这里的变量名对应值，
+   或在 custom/custom.css 里覆盖同名变量（升级不覆盖 custom/）。 */
+:root{
+  --bg:#ffffff; --tint:#f3f4f6; --card:#ffffff;
+  --t1:#111827; --t2:#6b7280; --t3:#9ca3af; --border:#e5e7eb;
+  --btnbg:#111827; --btntx:#ffffff;
+  --shadow:0 20px 50px rgba(0,0,0,.10); --winbord:1px solid #ececec;
+  --navon:#111827; --navtx:#ffffff;
+}
+html[data-theme="dark"]{
+  --bg:#0a0a0a; --tint:#171717; --card:#171717;
+  --t1:#f5f5f5; --t2:#a3a3a3; --t3:#737373; --border:#2a2a2a;
+  --btnbg:#f5f5f5; --btntx:#111827;
+  --shadow:0 20px 50px rgba(0,0,0,.5); --winbord:1px solid #262626;
+  --navon:#f5f5f5; --navtx:#111827;
+}
+:root{--sh8:0 6px 18px rgba(0,0,0,.08);--sh14:0 18px 40px rgba(0,0,0,.14);--sh18:0 1px 3px rgba(0,0,0,.18);--rdfill:rgba(127,127,127,.18);}
+html[data-theme="dark"]{--sh8:0 6px 18px rgba(0,0,0,.22);--sh14:0 18px 40px rgba(0,0,0,.45);--sh18:0 1px 3px rgba(0,0,0,.45);--rdfill:rgba(255,255,255,.14);}
+:root{--radius-shell:24px;--radius-card:24px;--radius-inset:10px;}
+:root{--accent:var(--t1, #111827);--accent-tx:var(--btntx, #ffffff);}
+:root{--hme:#e6e6e6;--hml1:#c2c2c2;--hml2:#8f8f8f;--hml3:#4b4b4b;--hml4:#111827;}
+html[data-theme="dark"]{--hme:#1e1e1e;--hml1:#404040;--hml2:#737373;--hml3:#a8a8a8;--hml4:#f5f5f5;}
+:root{
+  --font-family:"MiSans Global","MiSans","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --touch-target:44px; /* 触控目标最小尺寸（无障碍） */
+  --ui-radius:20px;   /* 装修中心可覆盖（setup.php 只生成变量） */
+}
+/* 字体模式：site.font_mode=system 时不加载 MiSans，改用系统字体（默认 misans 保持现状） */
+html[data-font="system"]{--font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}

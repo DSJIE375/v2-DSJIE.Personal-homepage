@@ -15,7 +15,7 @@ require_once __DIR__ . '/inc/seo.php';
 require_once __DIR__ . '/theme.php';
 
 sec_headers(true);
-session_start();
+sec_session_start();
 
 $data = load_data();
 $site = (array)($data['site'] ?? []);
@@ -41,12 +41,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (!sec_csrf_valid()) {
         $msg = '页面已过期，请刷新后重新提交。';
         $msgType = 'err';
-    } elseif (trim((string)($_POST['site_hp'] ?? '')) !== '') {
-        // 蜜罐：真人看不到这个框，填了就是机器人
-        $msg = '提交失败，请刷新页面后重试。';
-        $msgType = 'err';
-    } elseif ($ts > 0 && time() - $ts < 2) {
-        $msg = '提交太快了，确认一下内容再点提交。';
+    } elseif (($hpErr = spam_honeypot_reject(['hp' => $_POST['site_hp'] ?? '', 'ts' => $ts])) !== '') {
+        // 蜜罐 + 提交耗时（缺失/未来时间戳同样拒绝）
+        $msg = $hpErr === '提交太快了，请稍后再试' ? '提交太快了，确认一下内容再点提交。' : '提交失败，请刷新页面后重试。';
         $msgType = 'err';
     } else {
         $limit = sec_rate_hit('fa_apply', $ip, 5, 3600);
@@ -107,8 +104,8 @@ $friends = array_slice((array)($data['friends'] ?? []), 0, 30);
 <?php if ($meta['keywords'] !== ''): ?><meta name="keywords" content="<?= e($meta['keywords']) ?>"><?php endif; ?>
 <?php if ($base !== ''): ?><link rel="canonical" href="<?= e($base) ?>/friend-apply.php"><?php endif; ?>
 <meta name="referrer" content="never">
-<link rel="stylesheet" href="assets/misans/MiSans.min.css">
-<link rel="stylesheet" href="assets/v3.css?v=285">
+<link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
+<link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
 <script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
 <script>
@@ -120,7 +117,8 @@ $friends = array_slice((array)($data['friends'] ?? []), 0, 30);
 </script>
 <style>
 body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
-.top{max-width:640px;margin:0 auto;padding:22px 20px 0;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.top{max-width:640px;margin:0 auto;padding:22px 20px 0;display:flex;justify-content:space-between;gap:10px;font-size:14px;flex-wrap:wrap}
+.top a{overflow-wrap:anywhere;min-width:0}
 .top a{color:var(--t2,#555);text-decoration:none}
 .top a:hover{color:var(--t1,#111)}
 </style>
@@ -178,6 +176,6 @@ body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiS
   </div>
   <?php endif; ?>
 </div>
-<script src="assets/v3.js?v=285"></script>
+<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

@@ -1,0 +1,68 @@
+/* gbar: 前后台通用滚动进度条（框架共享文件）。
+   规则：前后台共用本文件，禁止在 app.js / 后台内联里再写一份。
+   机制：为可见的滚动容器(.scroll)在父级自愈创建 .gbar，
+   用容器 offsetLeft/offsetTop/offsetWidth 定位（内容区顶边贴合），
+   父级无定位时自动补 position:relative；随滚动实时推进、无滚动量则隐藏。 */
+function gScrollEls(){
+  /* 后台（body.apage）任何宽度都只滚 .scroll，手机端 side/nav 是顶部结构、
+     .winbody 本身不滚，不能套前台手机端的 .winbody 判定 */
+  if (document.body && document.body.classList.contains("apage")) {
+    return document.querySelectorAll(".scroll");
+  }
+  /* 前台手机端滚动容器是 .winbody（hero+内容一起滚）；桌面仍是 .scroll */
+  var wb = document.querySelector(".winbody > .side") ? document.querySelector(".winbody") : null;
+  if (wb && window.matchMedia && window.matchMedia("(max-width:767px)").matches) return [wb];
+  return document.querySelectorAll(".scroll");
+}
+function gup(){
+  var gs = gScrollEls();
+  /* 跨断点残留的旧进度条清掉，避免两条叠着 */
+  var stale = (gs[0] && gs[0].classList.contains("winbody"))
+    ? document.querySelectorAll(".content > .gbar")
+    : document.querySelectorAll(".window > .gbar");
+  for (var q = 0; q < stale.length; q++) stale[q].parentNode.removeChild(stale[q]);
+  for (var i = 0; i < gs.length; i++) {
+    var el = gs[i];
+    if (el.clientWidth < 1) { continue; }          // 隐藏容器不建条不更新
+    var box = el.parentNode;
+    if (box == null) { continue; }
+    var gb = null;
+    var cs = box.children;
+    for (var j = 0; j < cs.length; j++) {
+      if (cs[j].classList && cs[j].classList.contains("gbar")) { gb = cs[j]; break; }
+    }
+    if (gb == null) {                               // 自愈创建（后台若已内置同名条则复用）
+      gb = document.createElement("div");
+      gb.className = "gbar";
+      gb.innerHTML = "<i></i>";
+      box.insertBefore(gb, el);
+    }
+    var st = window.getComputedStyle(box);
+    if (st && st.position === "static") { box.style.position = "relative"; }
+    gb.style.left = el.offsetLeft + "px";
+    gb.style.top = el.offsetTop + "px";
+    gb.style.width = el.offsetWidth + "px";
+    var m = el.scrollHeight - el.clientHeight;
+    var w = (m > 0) ? Math.min(100, Math.max(0, el.scrollTop / m * 100)) : 0;
+    var bi = gb.querySelector("i");
+    if (bi) { bi.style.width = w + "%"; }
+    gb.classList.toggle("on", w > 0);
+  }
+}
+(function(){
+  /* .winbody 与 .scroll 都绑上（各自只绑一次）：跨断点（旋转/缩放窗口）后
+     滚动容器会换人，若只绑初始那个，换过去的容器滚动时进度条就不动了；
+     gup() 内部按当前断点决定画哪条并清掉另一条的残留。 */
+  function bind(el){
+    if (!el || el.__gbarBound) return;
+    el.__gbarBound = true;
+    el.addEventListener("scroll", gup, {passive:true});
+  }
+  bind(document.querySelector(".winbody"));
+  var all = document.querySelectorAll(".scroll");
+  for (var k = 0; k < all.length; k++) bind(all[k]);
+  window.addEventListener("resize", gup);
+  window.addEventListener("orientationchange", gup);
+  gup();
+  window.setTimeout(gup, 400);                      // 字体/布局稳定后重算
+})();

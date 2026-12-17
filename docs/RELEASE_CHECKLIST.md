@@ -8,24 +8,24 @@
 - [ ] 更新 `CHANGELOG.md`，写清楚新增、修复、兼容性变化和升级注意事项。
 - [ ] 更新 `README.md` 与 `docs/` 中的版本号和安装/升级说明。
 - [ ] 检查 `.gitignore`，确认 `data/` 运行数据、账号、身份密钥、SMTP 配置、日志、备份、缩略图、上传文件、下载文件和 `.user.ini` 不会进入公开包。
-- [ ] 确认 `install-data/content.example.json` 不包含真实个人资料、邮箱、联系方式或私密内容。
+- [ ] 确认 `install-data/content.example.php` 不包含真实个人资料、邮箱、联系方式或私密内容。
 - [ ] 确认 `config.php` 没有默认弱密码、真实令牌或服务器信息。
 - [ ] 检查 Nginx/Apache 安全规则、上传目录 PHP 执行限制和目录权限说明。
 - [ ] 在 PHP 8.0 至 8.4 环境运行 CI；宝塔实际 PHP 8.0 环境另做一次验收。
 - [ ] 检查前台、后台、留言、搜索、装修、备份恢复、隐私、更新中心和移动端。
 
-## 发布步骤（v2.9.1 起）
+## 发布步骤（v2.8.7 起）
 
 1. 将已验收源码合并到正式分支。
 2. 本地打包（默认只出主包，够用了）：
 
    ```bash
-   bash tools/release.sh 2.9.1          # 出 dsjie-universal-2.9.1.zip
-   bash tools/release.sh 2.9.1 2.9.0    # 想要小增量包时再加第二个参数
+   bash tools/release.sh 2.8.7          # 出 dsjie-universal-2.8.7.zip
+   bash tools/release.sh 2.8.7 2.8.6    # 想要小增量包时再加第二个参数
    ```
 
-3. 在 GitHub 创建标签 `v2.9.0`，指向本次通过检查的提交。
-4. 创建正式 Release，标题写 `V2.9.0 - DSJIE 个人主页`。
+3. 在 GitHub 创建标签 `v2.8.6`，指向本次通过检查的提交。
+4. 创建正式 Release，标题写 `V2.8.6 - DSJIE 个人主页`。
 5. 粘贴 `CHANGELOG.md` 对应版本的更新内容。
 6. 上传 `dist/` 里的全部附件：`dsjie-update-*.zip`、`dsjie-update-from-*-to-*.zip`、
    `dsjie-universal-*.zip`、`latest.json`、`SHA256SUMS.txt`。

@@ -109,3 +109,29 @@ function ui_loading_block(string $label = '正在加载', string $kind = 'card')
         . ui_skeleton($kind, 3)
         . '</div>';
 }
+
+/** 内容状态徽标：draft 草稿 / scheduled 定时 / live 已发布（后台列表与概览共用） */
+function ui_status_badge(string $state, string $extra = ''): string {
+    $map = [
+        'draft'     => ['草稿', 'st-draft'],
+        'scheduled' => ['定时', 'st-sched'],
+        'live'      => ['已发布', 'st-live'],
+    ];
+    [$label, $cls] = $map[$state] ?? $map['live'];
+    $txt = $extra !== '' ? $label . ' · ' . $extra : $label;
+    return '<span class="status-badge ' . $cls . '">' . e($txt) . '</span>';
+}
+
+/** 体检红绿灯一行：$level = ok|warn|bad|info */
+function ui_health_row(string $level, string $title, string $desc, string $actionHtml = ''): string {
+    $icons = ['ok' => '●', 'warn' => '●', 'bad' => '●', 'info' => '●'];
+    $words = ['ok' => '正常', 'warn' => '注意', 'bad' => '需处理', 'info' => '提示'];
+    $icon = $icons[$level] ?? '●';
+    $word = $words[$level] ?? '';
+    return '<div class="health-row health-' . e($level) . '">'
+        . '<span class="health-dot" aria-hidden="true">' . $icon . '</span>'
+        . '<div class="health-main"><b>' . e($title) . '</b> <span class="health-word">' . e($word) . '</span>'
+        . '<p>' . e($desc) . '</p></div>'
+        . ($actionHtml !== '' ? '<div class="health-act">' . $actionHtml . '</div>' : '')
+        . '</div>';
+}

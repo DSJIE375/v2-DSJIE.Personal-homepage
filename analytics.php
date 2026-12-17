@@ -5,6 +5,14 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/lib_analytics.php';
 require_once __DIR__ . '/inc/security.php';
 
+sec_headers(false);
+if (!sec_request_same_origin()) {
+    http_response_code(403);
+    echo json_encode(['ok' => 0], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+privacy_prune_maybe();
+
 function analytics_reply(array $response, int $status = 200): void {
     http_response_code($status);
     echo json_encode($response, JSON_UNESCAPED_UNICODE);

@@ -4,6 +4,11 @@
  *  缓存：data/heatmap_cache.json（10 分钟 TTL + visits.php mtime 双失效）
  *  格子携带 data-d/data-n 供 assets/patch.js 交互（PC 悬停浮层 / 手机点选数值）使用
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 
 function heatmap_daily_counts(): array
 {
@@ -11,7 +16,8 @@ function heatmap_daily_counts(): array
     $cache = __DIR__ . '/data/heatmap_cache.json';
     $vm    = is_file($f) ? filemtime($f) : 0;
     if (is_file($cache)) {
-        $c = json_decode((string)file_get_contents($cache), true);
+        $rawCache = preg_replace('/^<\?php exit;\/\//', '', (string)file_get_contents($cache));
+        $c = json_decode((string)$rawCache, true);
         if (is_array($c) && (($c['gen'] ?? 0) > time() - 600) && (($c['vm'] ?? -1) === $vm)) {
             return $c['days'] ?? [];
         }
@@ -30,7 +36,12 @@ function heatmap_daily_counts(): array
         }
         ksort($days);
     }
-    @file_put_contents($cache, json_encode(['gen' => time(), 'vm' => $vm, 'days' => $days], JSON_UNESCAPED_UNICODE));
+    $cacheJson = json_encode(['gen' => time(), 'vm' => $vm, 'days' => $days], JSON_UNESCAPED_UNICODE);
+    if (class_exists('DsjieStorage')) {
+        DsjieStorage::writeAtomic($cache, (string)$cacheJson);
+    } else {
+        @file_put_contents($cache, '<?php exit;//' . $cacheJson, LOCK_EX);
+    }
     return $days;
 }
 

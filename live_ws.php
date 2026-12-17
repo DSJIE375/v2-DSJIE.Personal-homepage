@@ -1,4 +1,10 @@
 <?php
+// CLI 守卫：守护进程只能从命令行启动，HTTP 请求直接 403，
+// 防止访客占用 PHP-FPM worker 并抢占监听端口。
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/boot.php';
 /**
  * DSJIE 实时更新 WebSocket 守护进程（零依赖：原生 socket + stream_select，单进程）
@@ -37,6 +43,13 @@ function ws_ping(): string { return chr(0x80 | 0x9) . chr(0); }
 
 /* ---------- 握手：只认 Sec-WebSocket-Key，不校验路径（兼容 nginx 反代前缀） ---------- */
 function ws_handshake(string $req) {
+    // 可选 Origin 白名单：DSJIE_WS_ORIGINS=example.com,www.example.com
+    $allowedOrigins = array_filter(array_map('trim', explode(',', (string)(getenv('DSJIE_WS_ORIGINS') ?: ''))));
+    if ($allowedOrigins) {
+        if (!preg_match('#^Origin:[ ]*(\S+)#im', $req, $om)) return false;
+        $originHost = strtolower((string)parse_url(trim($om[1]), PHP_URL_HOST));
+        if (!in_array($originHost, array_map('strtolower', $allowedOrigins), true)) return false;
+    }
     if (!preg_match('#Sec-WebSocket-Key:[ ]*([A-Za-z0-9+/=]+)#i', $req, $m)) return false;
     $accept = base64_encode(sha1($m[1] . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
     return "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -63,8 +76,11 @@ while ($running) {
     if (in_array($server, $read, true)) {
         $sock = @stream_socket_accept($server, 0);
         if ($sock) {
-            stream_set_blocking($sock, false);
-            $clients[(int)$sock] = ['sock' => $sock, 'buf' => '', 'hs' => false];
+            if (count($clients) >= 200) { @fclose($sock); }
+            else {
+                stream_set_blocking($sock, false);
+                $clients[(int)$sock] = ['sock' => $sock, 'buf' => '', 'hs' => false, 'at' => time()];
+            }
         }
     }
 
@@ -94,6 +110,7 @@ while ($running) {
             $len = $b1 & 0x7f; $off = 2;
             if ($len === 126) { if (strlen($c['buf']) < 4) break; $len = unpack('n', substr($c['buf'], 2, 2))[1]; $off = 4; }
             elseif ($len === 127) { if (strlen($c['buf']) < 10) break; $p = unpack('N2', substr($c['buf'], 2, 8)); $len = $p[1] * 4294967296 + $p[2]; $off = 10; }
+            if (!$masked) { @fclose($c['sock']); unset($clients[$id]); break; }          // 客户端帧必须带掩码（RFC6455）
             if ($len > 1048576) { @fclose($c['sock']); unset($clients[$id]); break; }   // 防异常客户端
             $total = $off + ($masked ? 4 : 0) + $len;
             if (strlen($c['buf']) < $total) break;
@@ -106,6 +123,14 @@ while ($running) {
     if (!isset($clients)) $clients = [];
 
     $now = time();
+
+    /* 握手超时：10 秒内没完成握手的连接直接断开 */
+    foreach ($clients as $id => $c) {
+        if (!$c['hs'] && $now - (int)($c['at'] ?? $now) > 10) {
+            @fclose($c['sock']);
+            unset($clients[$id]);
+        }
+    }
 
     /* mtime 监视：1 秒粒度 */
     if ($now >= $nextWatch) {

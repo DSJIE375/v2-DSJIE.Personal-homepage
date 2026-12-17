@@ -1,0 +1,10 @@
+# DSJIE 个人主页 — Apache 站点规则
+# 作用：让 403 / 404 / 500 显示站点自带的错误页（403.php / 404.php / 500.php），
+# 而不是服务器默认的英文报错页。状态码仍由错误页本身返回，不受影响。
+# 注意：本文件只对 Apache 有效。Nginx 不读 .htaccess，
+# 需在站点配置（宝塔：网站 → 设置 → 配置文件，server 段内）加 error_page，
+# 具体片段见 docs/部署说明.md「错误页」一节或后台「部署体检」。
+# 若你的站点已有自定义 .htaccess 规则，请把下面三行合并进去，不要整文件覆盖。
+ErrorDocument 403 /403.php
+ErrorDocument 404 /404.php
+ErrorDocument 500 /500.php

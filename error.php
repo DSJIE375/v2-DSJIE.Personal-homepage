@@ -16,9 +16,26 @@ function error_site_name(): string {
     if (!is_file($file)) return 'DSJIE';
     $raw = @file_get_contents($file);
     if (!is_string($raw) || $raw === '') return 'DSJIE';
-    $j = json_decode($raw, true);
+    $raw = preg_replace('/^<\?php exit;\/\//', '', $raw);
+    $j = json_decode((string)$raw, true);
     $name = is_array($j) ? trim((string)($j['site']['name'] ?? '')) : '';
     return $name !== '' ? $name : 'DSJIE';
+}
+
+/** 站点 Logo 地址：优先站点设置 site.logo，未填用自带品牌图；都没有返回空（回退首字母） */
+function error_site_logo(string $base): string {
+    $file = __DIR__ . '/data/content.json';
+    if (is_file($file)) {
+        $raw = @file_get_contents($file);
+        if (is_string($raw) && $raw !== '') {
+            $raw = preg_replace('/^<\?php exit;\/\//', '', $raw);
+            $j = json_decode((string)$raw, true);
+            $lg = trim((string)($j['site']['logo'] ?? ''));
+            if ($lg !== '' && preg_match('#^(https?:)?//|^/#i', $lg)) return $lg;
+            if ($lg !== '') return $base . '/' . ltrim($lg, '/');
+        }
+    }
+    return is_file(__DIR__ . '/assets/brand/dsjie-logo.svg') ? $base . '/assets/brand/dsjie-logo.svg' : '';
 }
 
 /** 错误插画（ASCII，按状态码切换） */
@@ -33,15 +50,50 @@ function error_art(int $code): string {
 }
 
 /**
+ * 错误页入口（403.php / 404.php / 500.php 专用，站内调用仍用 error_page()）。
+ * 宝塔等 Nginx 若开了 fastcgi_intercept_errors，PHP 返回 403/404/500 时正文会被
+ * Nginx 默认页替换（error_page 指 .php 绕一圈还是默认页），且程序常被 open_basedir
+ * 限制、改不了服务器配置。曾试 X-Accel-Redirect 内部跳静态页，实测在宝塔上没生效
+ * （可能被 fastcgi_ignore_headers 忽略或拦截优先）。现解法：Nginx 下直接 readfile
+ * 输出同名静态页（403.html 等）内容，状态码用 200——200 不触发错误拦截，正文能
+ * 真正显示；代价是经 .php 入口时状态码不准（软 404）。最推荐的配法仍是 Nginx
+ * error_page 直接指向 .html，那样状态码由 error_page 保留、完全正确（见部署说明）。
+ * 非 Nginx（Apache 等）或静态页缺失时走动态渲染，带真实状态码和站点名。
+ */
+function error_page_entry(int $code, string $title, string $desc = ''): void {
+    $software = strtolower((string)($_SERVER['SERVER_SOFTWARE'] ?? ''));
+    $static = __DIR__ . '/' . $code . '.html';
+    if (!headers_sent()
+        && strpos($software, 'nginx') !== false
+        && is_file($static)) {
+        http_response_code(200); // 避免 fastcgi_intercept_errors 拦截替换正文（取舍见上）
+        header('Content-Type: text/html; charset=UTF-8');
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        readfile($static);
+        return;
+    }
+    error_page($code, $title, $desc);
+}
+
+/**
  * @param array<int,array{href:string,label:string,primary?:bool}> $actions
  */
 function error_page(int $code, string $title, string $desc = '', array $actions = []): void {
-    if (!headers_sent()) http_response_code($code);
+    if (!headers_sent()) {
+        http_response_code($code);
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+    }
     $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/404.php'));
     $dir = rtrim(dirname($script), '/');
     if (preg_match('#/admin$#', $dir)) $dir = rtrim(dirname($dir), '/');   // 后台里调用时回站点根
     $base = ($dir === '.' || $dir === '/') ? '' : $dir;
     $site = error_site_name();
+    $logo = error_site_logo($base);
     $siteInitial = function_exists('mb_substr') ? mb_substr($site, 0, 1, 'UTF-8') : (preg_match('/^./us', $site, $im) ? $im[0] : 'D');
     if (!$actions) {
         $actions = [
@@ -71,14 +123,14 @@ function error_page(int $code, string $title, string $desc = '', array $actions 
 html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
 *{box-sizing:border-box;}
 body{
-  margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;
   background:var(--bg);color:var(--t1);
   font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
-  padding:24px;text-align:center;-webkit-font-smoothing:antialiased;
+  padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));text-align:center;-webkit-font-smoothing:antialiased;
   transition:background .25s ease,color .25s ease;
 }
 .card{
-  width:min(460px,94vw);padding:36px 30px 30px;
+  width:min(460px,100%);padding:36px 30px 30px;
   background:var(--card);border:1px solid var(--border);border-radius:26px;
   box-shadow:0 8px 26px rgba(0,0,0,.08);
   animation:ep-in .42s ease both;
@@ -86,9 +138,12 @@ body{
 @keyframes ep-in{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
 .brand{display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:20px;}
 .brand i{
+  position:relative;overflow:hidden;
   width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;
   background:var(--btnbg);color:var(--btntx);font-style:normal;font-weight:800;font-size:15px;
 }
+.brand i img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--btnbg);}
+.brand-initial[hidden]{display:none;}
 .brand span{font-size:12.5px;font-weight:700;letter-spacing:2px;color:var(--t2);}
 .kicker{font-size:10.5px;letter-spacing:4px;color:var(--t3);text-transform:uppercase;}
 h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:1;}
@@ -119,11 +174,11 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
 </style>
-<link rel="stylesheet" href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/assets/v3.css?v=285">
+<link rel="stylesheet" href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>/<?= asset_url('assets/css/components.css') ?>">
 </head>
 <body>
 <main class="card" role="main">
-  <div class="brand"><i><?= htmlspecialchars($siteInitial, ENT_QUOTES, 'UTF-8') ?></i><span><?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></span></div>
+  <div class="brand"><i><span class="brand-initial"<?= $logo !== '' ? ' hidden' : '' ?>><?= htmlspecialchars($siteInitial, ENT_QUOTES, 'UTF-8') ?></span><?php if ($logo !== ''): ?><img src="<?= htmlspecialchars($logo, ENT_QUOTES, 'UTF-8') ?>" alt="" onerror="var s=this.previousElementSibling;this.remove();if(s)s.hidden=false;"><?php endif; ?></i><span><?= htmlspecialchars($site, ENT_QUOTES, 'UTF-8') ?></span></div>
   <span class="kicker"><?= htmlspecialchars($kicker, ENT_QUOTES, 'UTF-8') ?></span>
   <h1><?= $code ?></h1>
   <div class="art" aria-hidden="true"><?= htmlspecialchars(error_art($code), ENT_QUOTES, 'UTF-8') ?></div>
@@ -135,7 +190,7 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
 if (is_file(__DIR__ . '/inc/i18n.php')) {
     require_once __DIR__ . '/inc/i18n.php';
     echo '<script>window.__I18N=' . json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>';
-    echo '<script src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/assets/v3.js?v=285"></script>';
+    echo '<script src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/' . asset_url('assets/js/i18n.js') . '"></script>';
 }
 ?>
 </body>

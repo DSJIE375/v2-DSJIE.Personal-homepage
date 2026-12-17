@@ -9,31 +9,142 @@
  *   4. 留言反垃圾判定（关键词、链接密度、重复率、灌水频率、内容指纹）
  * 所有函数在异常情况下都不得影响页面主流程：写入失败一律静默降级。
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 
-/** 统一安全响应头（页面类请求调用） */
+/** 统一安全响应头（页面与 API 都应调用；首页/后台由各自入口接入） */
 function sec_headers(bool $html = true): void {
     if (headers_sent()) return;
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: geolocation=(), microphone=(), camera=(), interest-cohort=()');
+    // 渐进式 CSP：先锁死点击劫持/插件/表单外发/基址劫持，不限制现有内联脚本样式
+    header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'");
+    if (sec_is_https()) {
+        header('Strict-Transport-Security: max-age=31536000');
+    }
     if ($html) {
         header('Cross-Origin-Opener-Policy: same-origin-allow-popups');
         header('X-Permitted-Cross-Domain-Policies: none');
     }
 }
 
-/** 客户端 IP：优先 REMOTE_ADDR，反向代理场景取 XFF 首个合法地址 */
-function sec_client_ip(): string {
-    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
-    $xff = trim((string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
-    if ($xff !== '') {
-        $first = trim(explode(',', $xff)[0]);
-        if (filter_var($first, FILTER_VALIDATE_IP)) $ip = $first;
+/** 配置的可信代理网段（config.php 的 TRUSTED_PROXIES，逗号分隔 CIDR；默认空） */
+function sec_trusted_proxies(): array {
+    if (!defined('TRUSTED_PROXIES')) return [];
+    $v = TRUSTED_PROXIES;
+    $list = is_array($v) ? $v : preg_split('/[\s,]+/', (string)$v);
+    return array_values(array_filter(array_map('trim', (array)$list), static function ($x) {
+        return $x !== '';
+    }));
+}
+
+/** IP 是否落在 CIDR 内（支持 IPv4/IPv6；无 / 时按主机地址） */
+function sec_ip_in_cidr(string $ip, string $cidr): bool {
+    $ipBin = @inet_pton($ip);
+    if ($ipBin === false) return false;
+    $parts = explode('/', trim($cidr), 2);
+    $netBin = @inet_pton(trim($parts[0]));
+    if ($netBin === false || strlen($netBin) !== strlen($ipBin)) return false;
+    $bits = isset($parts[1]) ? (int)$parts[1] : strlen($ipBin) * 8;
+    if ($bits < 0 || $bits > strlen($ipBin) * 8) return false;
+    $fullBytes = intdiv($bits, 8);
+    if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($netBin, 0, $fullBytes)) return false;
+    $remain = $bits % 8;
+    if ($remain === 0) return true;
+    $mask = (0xFF << (8 - $remain)) & 0xFF;
+    return (ord($ipBin[$fullBytes]) & $mask) === (ord($netBin[$fullBytes]) & $mask);
+}
+
+function sec_ip_is_trusted_proxy(string $ip, ?array $trusted = null): bool {
+    foreach (($trusted ?? sec_trusted_proxies()) as $cidr) {
+        if (sec_ip_in_cidr($ip, (string)$cidr)) return true;
     }
-    if (!filter_var($ip, FILTER_VALIDATE_IP)) $ip = '0.0.0.0';
-    return $ip;
+    return false;
+}
+
+/**
+ * 客户端 IP 解析（纯函数，便于测试）：
+ * - REMOTE_ADDR 不是可信代理 → 直接用它，完全忽略 X-Forwarded-For（防伪造）；
+ * - 是可信代理 → 沿 XFF 链从右往左找第一个非可信地址，那就是真实访客；
+ * - 链上全是可信代理 → 取最左端。
+ */
+function sec_client_ip_from(string $remote, string $xff, array $trusted): string {
+    $remote = trim($remote);
+    if (!filter_var($remote, FILTER_VALIDATE_IP)) return '0.0.0.0';
+    if (!$trusted || !sec_ip_is_trusted_proxy($remote, $trusted)) return $remote;
+    $chain = [];
+    foreach (explode(',', $xff) as $hop) {
+        $hop = trim($hop);
+        if ($hop === '') continue;
+        if (!filter_var($hop, FILTER_VALIDATE_IP)) break; // 链中出现非法值，后面的不可信
+        $chain[] = $hop;
+    }
+    if (!$chain) return $remote;
+    for ($i = count($chain) - 1; $i >= 0; $i--) {
+        if (!sec_ip_is_trusted_proxy($chain[$i], $trusted)) return $chain[$i];
+    }
+    return $chain[0];
+}
+
+/** 客户端 IP：默认只用 REMOTE_ADDR；配置可信代理后才采信 X-Forwarded-For */
+function sec_client_ip(): string {
+    return sec_client_ip_from(
+        (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+        (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''),
+        sec_trusted_proxies()
+    );
+}
+
+/** 当前请求是否 HTTPS（转发协议头同样只在可信代理后采信） */
+function sec_is_https(): bool {
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
+    if ((int)($_SERVER['SERVER_PORT'] ?? 0) === 443) return true;
+    $remote = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+    if ($remote !== '' && sec_ip_is_trusted_proxy($remote)
+        && strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * 安全会话启动（入口在任何输出前调用，替代裸 session_start()）：
+ * HttpOnly + SameSite=Lax + HTTPS 时 Secure + 严格模式；
+ * 可选空闲/绝对超时（后台建议 idle=7200, absolute=43200）。
+ * 登录成功后调用方还应 session_regenerate_id(true) 并 sec_csrf_rotate()。
+ */
+function sec_session_start(array $opts = []): void {
+    if (session_status() === PHP_SESSION_ACTIVE) return;
+    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path' => '/',
+            'secure' => sec_is_https(),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    @ini_set('session.use_strict_mode', '1');
+    session_start();
+    $now = time();
+    $idle = (int)($opts['idle'] ?? 0);
+    $absolute = (int)($opts['absolute'] ?? 0);
+    $created = (int)($_SESSION['_sec_created'] ?? 0);
+    $seen = (int)($_SESSION['_sec_seen'] ?? 0);
+    if (($absolute > 0 && $created > 0 && $now - $created > $absolute)
+        || ($idle > 0 && $seen > 0 && $now - $seen > $idle)) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        $created = 0;
+    }
+    if ($created <= 0) $_SESSION['_sec_created'] = $now;
+    $_SESSION['_sec_seen'] = $now;
 }
 
 /** 频率限制数据文件 */
@@ -41,26 +152,46 @@ function sec_limit_file(): string {
     return dirname(DATA_FILE) . '/ratelimit.json';
 }
 
-/** 读取全部限流桶 */
+/** 读取全部限流桶（兼容保护前缀与旧纯 JSON；损坏时按空处理，不拖挂页面） */
 function sec_limit_load(): array {
     $file = sec_limit_file();
     if (!is_file($file)) return [];
-    $raw = (string)@file_get_contents($file);
-    $raw = preg_replace('/^<\?php exit;\/\//', '', $raw);
-    $j = json_decode($raw, true);
+    try {
+        $j = DsjieStorage::readJson($file, []);
+    } catch (DsjieStorageException $e) {
+        return [];
+    }
     return is_array($j) ? $j : [];
 }
 
 function sec_limit_save(array $buckets): void {
-    if (count($buckets) > 400) {
-        $buckets = array_slice($buckets, -400, 400, true);
+    $buckets = sec_limit_trim($buckets);
+    DsjieStorage::writeJson(sec_limit_file(), $buckets,
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+}
+
+/** 桶数上限：先清过期，再按最近活动淘汰最旧，避免伪造身份挤掉正常桶 */
+function sec_limit_trim(array $buckets, int $now = 0): array {
+    $now = $now > 0 ? $now : time();
+    foreach ($buckets as $key => $hits) {
+        $keep = [];
+        foreach ((array)$hits as $t) {
+            if (is_numeric($t) && (int)$t > $now - 86400) $keep[] = (int)$t;
+        }
+        if ($keep) $buckets[$key] = $keep;
+        else unset($buckets[$key]);
     }
-    $json = json_encode($buckets, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    write_auto(sec_limit_file(), '<?php exit;//' . $json);
+    if (count($buckets) > 2000) {
+        uasort($buckets, static function ($a, $b) {
+            return (int)max((array)$a ?: [0]) <=> (int)max((array)$b ?: [0]);
+        });
+        $buckets = array_slice($buckets, -2000, 2000, true);
+    }
+    return $buckets;
 }
 
 /**
- * 记录一次请求并判定是否超限（滑动窗口）。
+ * 记录一次请求并判定是否超限（滑动窗口，锁内读-改-写，并发不超限）。
  * @return array{ok:bool,hits:int,limit:int,retry:int}
  */
 function sec_rate_hit(string $bucket, string $identity, int $max, int $window): array {
@@ -68,23 +199,31 @@ function sec_rate_hit(string $bucket, string $identity, int $max, int $window): 
     $window = max(1, $window);
     $now = time();
     $key = $bucket . '|' . $identity;
-    $all = sec_limit_load();
-    $hits = isset($all[$key]) && is_array($all[$key]) ? $all[$key] : [];
-    // 丢弃窗口外的旧记录
-    $hits = array_values(array_filter($hits, static function ($t) use ($now, $window) {
-        return is_numeric($t) && ((int)$t) > ($now - $window);
-    }));
-    $count = count($hits);
-    $ok = $count < $max;
-    if ($ok) $hits[] = $now;
-    $all[$key] = $hits;
-    sec_limit_save($all);
-    return [
-        'ok' => $ok,
-        'hits' => $ok ? $count + 1 : $count,
-        'limit' => $max,
-        'retry' => $ok ? 0 : max(1, $window - ($now - (int)($hits[0] ?? $now))),
-    ];
+    $result = ['ok' => true, 'hits' => 1, 'limit' => $max, 'retry' => 0];
+    try {
+        DsjieStorage::updateJson(sec_limit_file(), static function ($all) use ($key, $max, $window, $now, &$result) {
+            if (!is_array($all)) $all = [];
+            $hits = isset($all[$key]) && is_array($all[$key]) ? $all[$key] : [];
+            $hits = array_values(array_filter($hits, static function ($t) use ($now, $window) {
+                return is_numeric($t) && ((int)$t) > ($now - $window);
+            }));
+            $count = count($hits);
+            $ok = $count < $max;
+            if ($ok) $hits[] = $now;
+            $all[$key] = $hits;
+            $result = [
+                'ok' => $ok,
+                'hits' => $ok ? $count + 1 : $count,
+                'limit' => $max,
+                'retry' => $ok ? 0 : max(1, $window - ($now - (int)($hits[0] ?? $now))),
+            ];
+            return sec_limit_trim($all, $now);
+        }, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (DsjieStorageException $e) {
+        // 限流文件损坏：隔离副本已留存，本次放行但不写回（避免清空全部桶）
+        error_log('[dsjie] ratelimit storage error: ' . $e->getMessage());
+    }
+    return $result;
 }
 
 /** 只读查询当前窗口内计数（不新增） */
@@ -101,56 +240,91 @@ function sec_rate_peek(string $bucket, string $identity, int $window): int {
 /** 清空某一桶（登录成功后调用） */
 function sec_rate_reset(string $bucket, string $identity): void {
     $key = $bucket . '|' . $identity;
-    $all = sec_limit_load();
-    if (isset($all[$key])) {
-        unset($all[$key]);
-        sec_limit_save($all);
+    try {
+        DsjieStorage::updateJson(sec_limit_file(), static function ($all) use ($key) {
+            if (!is_array($all) || !isset($all[$key])) return null;
+            unset($all[$key]);
+            return $all;
+        }, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] ratelimit storage error: ' . $e->getMessage());
     }
 }
 
 /** 过期限流记录清理（由后台维护中心调用） */
 function sec_rate_prune(int $window = 3600): int {
-    $all = sec_limit_load();
     $now = time();
     $removed = 0;
-    foreach ($all as $key => $hits) {
-        $keep = [];
-        foreach ((array)$hits as $t) {
-            if (is_numeric($t) && ((int)$t) > ($now - $window)) $keep[] = (int)$t;
-            else $removed++;
-        }
-        if ($keep) $all[$key] = $keep;
-        else unset($all[$key]);
+    try {
+        DsjieStorage::updateJson(sec_limit_file(), static function ($all) use ($window, $now, &$removed) {
+            if (!is_array($all)) return null;
+            foreach ($all as $key => $hits) {
+                $keep = [];
+                foreach ((array)$hits as $t) {
+                    if (is_numeric($t) && ((int)$t) > ($now - $window)) $keep[] = (int)$t;
+                    else $removed++;
+                }
+                if ($keep) $all[$key] = $keep;
+                else unset($all[$key]);
+            }
+            return $all;
+        }, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] ratelimit storage error: ' . $e->getMessage());
     }
-    sec_limit_save($all);
     return $removed;
+}
+
+/* ------------------------------------------------------------------
+ * 登录 / 重配限流（供后台登录与安装重配接线）
+ * 用法：
+ *   $g = sec_login_guard($user);
+ *   if (!$g['ok']) { 拒绝并提示 $g['retry'] 秒后再试 }
+ *   if (admin_check(...)) { sec_login_record_success($user); ... }
+ *   else { sec_login_record_failure($user); }
+ * 规则：同一 IP+账号 15 分钟内失败 5 次锁定；同一 IP 15 分钟内失败 30 次锁定。
+ * IP 取 sec_client_ip()（默认不信 XFF，伪造转发头绕不过）。
+ * ------------------------------------------------------------------ */
+function sec_login_identity(string $user): string {
+    return sec_client_ip() . '|' . hash('sha256', strtolower(trim($user)));
+}
+
+/** @return array{ok:bool,retry:int,failures:int} */
+function sec_login_guard(string $user): array {
+    $window = 900;
+    $acct = sec_rate_peek('login_fail', sec_login_identity($user), $window);
+    $ip = sec_rate_peek('login_fail_ip', sec_client_ip(), $window);
+    if ($acct >= 5 || $ip >= 30) {
+        return ['ok' => false, 'retry' => $window, 'failures' => max($acct, $ip)];
+    }
+    return ['ok' => true, 'retry' => 0, 'failures' => $acct];
+}
+
+function sec_login_record_failure(string $user): void {
+    sec_rate_hit('login_fail', sec_login_identity($user), 1000, 900);
+    sec_rate_hit('login_fail_ip', sec_client_ip(), 1000, 900);
+}
+
+function sec_login_record_success(string $user): void {
+    sec_rate_reset('login_fail', sec_login_identity($user));
 }
 
 /* ------------------------------------------------------------------
  * CSRF
  * ------------------------------------------------------------------ */
 
-/** CSRF 令牌：存在会话里，同时下发一份同值 Cookie 作为兜底（双提交） */
+/** CSRF 令牌：只存会话（不再下发同值 Cookie，避免子域写 cookie 伪造双提交） */
 function sec_csrf_token(): string {
     if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
-    $token = (string)$_SESSION['csrf_token'];
-    $cookie = (string)($_COOKIE['csrf_token'] ?? '');
-    if ($cookie !== $token && !headers_sent()) {
-        $path = '/';
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            || (string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-        @setcookie('csrf_token', $token, [
-            'expires'  => time() + 86400 * 7,
-            'path'     => $path,
-            'secure'   => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-        $_COOKIE['csrf_token'] = $token;
-    }
-    return $token;
+    return (string)$_SESSION['csrf_token'];
+}
+
+/** 轮换 CSRF 令牌（登录成功/改密后调用） */
+function sec_csrf_rotate(): string {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    return $_SESSION['csrf_token'];
 }
 
 function sec_csrf_field(): string {
@@ -179,9 +353,9 @@ function sec_inject_csrf(string $html): string {
 }
 
 /**
- * 同源校验（Referer / Origin 任一匹配即可）。
- * 注意 HTTP_HOST 可能带端口，而 parse_url 的 host 不带端口，
- * 所以要比对主机名，端口存在时再单独比对，不能直接字符串相等。
+ * 同源校验：Origin 存在时必须同源（不匹配直接判负，不再退到 Referer）；
+ * 无 Origin 时看 Referer；两者都没有判负。
+ * 注意 HTTP_HOST 可能带端口，parse_url 的 host 不带端口，需分开比对。
  */
 function sec_same_origin(): bool {
     $host = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? '')));
@@ -193,11 +367,11 @@ function sec_same_origin(): bool {
         $v = trim((string)($_SERVER[$key] ?? ''));
         if ($v === '') continue;
         $p = parse_url($v);
-        if (!is_array($p) || empty($p['host'])) continue;
-        if (strtolower((string)$p['host']) !== $hostName) continue;
+        if (!is_array($p) || empty($p['host'])) return false;
+        if (strtolower((string)$p['host']) !== $hostName) return false;
         if ($hostPort) {
             $port = $p['port'] ?? ((($p['scheme'] ?? 'http') === 'https') ? 443 : 80);
-            if ((int)$port !== (int)$hostPort) continue;
+            if ((int)$port !== (int)$hostPort) return false;
         }
         return true;
     }
@@ -205,19 +379,27 @@ function sec_same_origin(): bool {
 }
 
 /**
- * 提交校验，按强度依次尝试：
- * 1) 会话令牌匹配；2) Cookie 双提交令牌匹配（会话丢失时兜底）；
- * 3) 同源请求（浏览器未发 Referer/Origin 时最后兜底，跨站提交拿不到同源头）。
+ * API 同源校验（留言等跨站可触发的接口用）：
+ * Sec-Fetch-Site=same-origin 或 Origin/Referer 同源才放行；
+ * 完全没有来源头的请求视为跨站/脚本直刷，拒绝。
+ */
+function sec_request_same_origin(): bool {
+    $fetchSite = strtolower(trim((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '')));
+    if ($fetchSite === 'same-origin') return true;
+    if ($fetchSite !== '' && $fetchSite !== 'none') return false;
+    return sec_same_origin();
+}
+
+/**
+ * CSRF 提交校验：只认会话令牌（POST 字段 csrf 或 X-CSRF-Token 头）。
+ * 已移除同源 Referer 兜底与未签名双提交 cookie 兜底。
+ * 登录、退出同样必须带令牌（表单用 sec_csrf_field() 注入）。
  */
 function sec_csrf_valid(): bool {
     $sent = trim((string)($_POST['csrf'] ?? ''));
-    if ($sent !== '') {
-        $token = (string)($_SESSION['csrf_token'] ?? '');
-        if ($token !== '' && hash_equals($token, $sent)) return true;
-        $cookie = (string)($_COOKIE['csrf_token'] ?? '');
-        if ($cookie !== '' && hash_equals($cookie, $sent)) return true;
-    }
-    return sec_same_origin();
+    if ($sent === '') $sent = trim((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+    $token = (string)($_SESSION['csrf_token'] ?? '');
+    return $sent !== '' && $token !== '' && hash_equals($token, $sent);
 }
 
 /* ------------------------------------------------------------------
@@ -381,13 +563,14 @@ function spam_check(string $text, array $data, array $ctx = []): array {
  * 机器人会填隐藏域或瞬间提交，正常用户不会。
  */
 function spam_honeypot_reject(array $in): string {
-    $hp = trim((string)($in['hp'] ?? ''));
+    $hp = trim((string)($in['hp'] ?? $in['site_hp'] ?? ''));
     if ($hp !== '') return '提交校验失败';
     $ts = (int)($in['ts'] ?? 0);
-    if ($ts > 0) {
-        $elapsed = time() - $ts;
-        if ($elapsed >= 0 && $elapsed < 2) return '提交太快了，请稍后再试';
-    }
+    if ($ts <= 0) return '提交校验失败，请刷新页面后重试';
+    $elapsed = time() - $ts;
+    if ($elapsed < -60) return '提交校验失败，请刷新页面后重试'; // 未来时间戳
+    if ($elapsed < 2) return '提交太快了，请稍后再试';
+    if ($elapsed > 86400) return '页面停留太久了，请刷新后重新提交'; // 放宽到 1 天：缓存页/久开页面不误拒
     return '';
 }
 
@@ -430,14 +613,17 @@ function privacy_config(): array {
     ];
     $file = dirname(DATA_FILE) . '/privacy.json';
     if (!is_file($file)) return $default;
-    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($file));
-    $j = json_decode((string)$raw, true);
+    try {
+        $j = DsjieStorage::readJson($file, []);
+    } catch (DsjieStorageException $e) {
+        return $default;
+    }
     return is_array($j) ? array_merge($default, $j) : $default;
 }
 
 function privacy_save(array $updates): bool {
     $cfg = array_merge(privacy_config(), $updates);
-    return write_auto(dirname(DATA_FILE) . '/privacy.json', '<?php exit;//' . json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    return DsjieStorage::writeJson(dirname(DATA_FILE) . '/privacy.json', $cfg);
 }
 
 /**
@@ -465,7 +651,9 @@ function privacy_prune(int $visitDays = 0, int $eventDays = 0): array {
             if ($t !== false && $t < $visitCut) { $removedVisits++; continue; }
             $keep[] = '<?php exit;//' . $raw;
         }
-        write_auto($file, implode("\n", $keep) . ($keep ? "\n" : ''));
+        if (count($keep) !== count($lines)) {
+            write_auto($file, implode("\n", $keep) . ($keep ? "\n" : ''));
+        }
     }
 
     $removedEvents = 0;
@@ -482,7 +670,9 @@ function privacy_prune(int $visitDays = 0, int $eventDays = 0): array {
                 if ($t > 0 && $t < $eventCut) { $removedEvents++; continue; }
                 $keep[] = '<?php exit;//' . $raw;
             }
-            write_auto($file, implode("\n", $keep) . ($keep ? "\n" : ''));
+            if (count($keep) !== count($lines)) {
+                write_auto($file, implode("\n", $keep) . ($keep ? "\n" : ''));
+            }
         }
     }
     return ['visits' => $removedVisits, 'events' => $removedEvents];
@@ -506,4 +696,25 @@ function privacy_forget_visitor(string $visitor): int {
         write_auto($file, implode("\n", $keep) . ($keep ? "\n" : ''));
     }
     return $removed;
+}
+
+/**
+ * 保留期自动清理：距上次清理超过 24 小时才真正执行（标记文件带锁，
+ * 并发请求只有一个会跑）。在 analytics/api 等高频入口调用即可，
+ * 不再依赖站长手动点「清理」才兑现隐私页的保留期承诺。
+ */
+function privacy_prune_maybe(): void {
+    $marker = dirname(DATA_FILE) . '/privacy_state.json';
+    try {
+        $due = false;
+        DsjieStorage::updateJson($marker, static function ($state) use (&$due) {
+            $last = is_array($state) ? (int)($state['last_prune'] ?? 0) : 0;
+            if (time() - $last < 86400) return null;
+            $due = true;
+            return ['last_prune' => time()];
+        }, []);
+        if ($due) privacy_prune();
+    } catch (Throwable $e) {
+        error_log('[dsjie] privacy auto-prune failed: ' . $e->getMessage());
+    }
 }

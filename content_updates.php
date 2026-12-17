@@ -5,6 +5,15 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
+require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/inc/security.php';
+sec_headers(false);
+$cuLimit = sec_rate_hit('content_updates', sec_client_ip(), 120, 60);
+if (!$cuLimit['ok']) {
+    http_response_code(429);
+    echo json_encode(['ok' => false], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 require_once __DIR__ . '/setup.php';
 
 $version = is_file(DATA_FILE) ? (string)hash_file('sha256', DATA_FILE) : '';

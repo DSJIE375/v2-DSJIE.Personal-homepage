@@ -2,8 +2,8 @@
 require_once __DIR__ . '/boot.php';
 /**
  * DSJIE 个人主页 - 入口
- * 依次输出：① 头部+桌面侧栏 ② 桌面导航+主内容 ③ 移动端+页脚+脚本
- * （拆分仅为便于维护，等价于单文件模板）
+ * 一套响应式 DOM：组装 templates/home/layout.php（侧栏/导航/板块模板在 templates/home/）。
+ * 结构覆盖：custom/overrides/layout.php 存在时优先（升级不覆盖 custom/）。
  */
 
 // 致命错误兜底：白屏换成统一的 500 页面（不暴露任何内部信息）
@@ -26,6 +26,5 @@ if (!is_file(__DIR__ . '/data/identity.php') || !is_file(__DIR__ . '/data/admin.
   header('Location: install.php');
   exit;
 }
-require __DIR__ . '/index_part1.php';
-require __DIR__ . '/index_part2.php';
-require __DIR__ . '/index_part3.php';
+$homeLayout = __DIR__ . '/custom/overrides/layout.php';
+require is_file($homeLayout) ? $homeLayout : __DIR__ . '/templates/home/layout.php';

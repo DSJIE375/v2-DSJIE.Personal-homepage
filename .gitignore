@@ -18,3 +18,7 @@ Thumbs.db
 
 # 站长自己的配置（模板 config.example.php 会进包）
 config.php
+dist/
+*.zip
+opcache-reset-*.php
+diag-*.php

@@ -7,6 +7,11 @@
  * - 恢复前自动做一次「恢复前快照」，误操作还能退回去
  * - 自带保留策略：只留最近 N 份，避免把空间塞满
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 
 /** 备份目录 */
@@ -16,7 +21,8 @@ function backup_dir(): string {
 
 function backup_ensure_dir(): bool {
     $d = backup_dir();
-    if (!is_dir($d) && !@mkdir($d, 0755, true) && !is_dir($d)) return false;
+    if (!is_dir($d) && !@mkdir($d, 0700, true) && !is_dir($d)) return false;
+    @chmod($d, 0700);
     // 目录保护：Apache 用 .htaccess，PHP 内置服务器用 index.php 兜底
     if (!is_file($d . '/.htaccess')) {
         @file_put_contents($d . '/.htaccess', "Require all denied\nDeny from all\n");
@@ -30,8 +36,9 @@ function backup_ensure_dir(): bool {
 /** 备份里要带上的文件（相对站点根） */
 function backup_manifest(bool $withUploads = false): array {
     $files = [];
+    $excludeJson = ['ratelimit.json', 'privacy_state.json', 'heatmap_cache.json', 'geo_cache.json'];
     foreach (glob(dirname(DATA_FILE) . '/*.json') as $f) {
-        if (is_file($f)) $files[] = 'data/' . basename($f);
+        if (is_file($f) && !in_array(basename($f), $excludeJson, true)) $files[] = 'data/' . basename($f);
     }
     foreach (glob(dirname(DATA_FILE) . '/*.php') as $f) {
         $b = basename($f);
@@ -113,15 +120,60 @@ function backup_zip_finish($fh, array $entries): void {
  * 创建备份
  * @return array{ok:bool,msg:string,file?:string,bytes?:int,count?:int}
  */
-function backup_create(bool $withUploads = false, string $note = ''): array {
+/**
+ * 备份加密（可选）：AES-256-GCM，口令经 PBKDF2-SHA256(20 万轮) 派生密钥。
+ * 文件格式：魔数行 + JSON 头行（salt/nonce/tag 的 base64）+ 密文。
+ * 忘记口令无法恢复，请站长离线保存；后台接线见接线说明。
+ */
+function backup_encrypt_bytes(string $plain, string $password): ?string {
+    if (!function_exists('openssl_encrypt')) return null;
+    $salt = random_bytes(16);
+    $nonce = random_bytes(12);
+    $key = hash_pbkdf2('sha256', $password, $salt, 200000, 32, true);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag);
+    if ($cipher === false) return null;
+    $header = json_encode([
+        'v' => 1, 'kdf' => 'pbkdf2-sha256', 'iter' => 200000,
+        'salt' => base64_encode($salt), 'nonce' => base64_encode($nonce),
+        'tag' => base64_encode($tag),
+    ]);
+    return "DSJIEBK1\n" . $header . "\n" . $cipher;
+}
+
+function backup_decrypt_bytes(string $blob, string $password): ?string {
+    if (!function_exists('openssl_decrypt')) return null;
+    $parts = explode("\n", $blob, 3);
+    if (count($parts) !== 3 || trim($parts[0]) !== 'DSJIEBK1') return null;
+    $h = json_decode(trim($parts[1]), true);
+    if (!is_array($h)) return null;
+    $salt = base64_decode((string)($h['salt'] ?? ''), true);
+    $nonce = base64_decode((string)($h['nonce'] ?? ''), true);
+    $tag = base64_decode((string)($h['tag'] ?? ''), true);
+    if ($salt === false || $nonce === false || $tag === false) return null;
+    $key = hash_pbkdf2('sha256', $password, $salt, max(10000, (int)($h['iter'] ?? 200000)), 32, true);
+    $plain = openssl_decrypt($parts[2], 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag);
+    return $plain === false ? null : $plain;
+}
+
+function backup_is_encrypted_name(string $name): bool {
+    return substr($name, -8) === '.zip.enc';
+}
+
+function backup_create(bool $withUploads = false, string $note = '', string $password = ''): array {
     if (!backup_ensure_dir()) return ['ok' => false, 'msg' => '无法创建备份目录，请检查 data/ 权限'];
     $files = backup_manifest($withUploads);
     if (!$files) return ['ok' => false, 'msg' => '没有可备份的数据文件'];
+    if ($password !== '' && strlen($password) < 10) {
+        return ['ok' => false, 'msg' => '备份加密口令至少 10 位'];
+    }
     $stamp = date('Ymd_His');
-    $rand = bin2hex(random_bytes(3));
-    $name = 'backup_' . $stamp . '_' . ($withUploads ? 'full' : 'data') . '_' . $rand . '.zip';
+    $rand = bin2hex(random_bytes(16)); // 32 位十六进制，文件名不可猜测
+    $encrypted = $password !== '';
+    $name = 'backup_' . $stamp . '_' . ($withUploads ? 'full' : 'data') . '_' . $rand . '.zip' . ($encrypted ? '.enc' : '');
     $path = backup_dir() . '/' . $name;
-    $fh = @fopen($path, 'wb');
+    $tmpPath = $path . '.tmp-' . bin2hex(random_bytes(4));
+    $fh = @fopen($tmpPath, 'wb');
     if (!$fh) return ['ok' => false, 'msg' => '无法写入备份文件，请检查目录权限'];
     $entries = [];
     $root = dirname(DATA_FILE) . '/..';
@@ -142,12 +194,25 @@ function backup_create(bool $withUploads = false, string $note = ''): array {
     }
     backup_zip_finish($fh, $entries);
     fclose($fh);
-    if (!is_file($path) || filesize($path) < 100) {
-        @unlink($path);
+    if (!is_file($tmpPath) || filesize($tmpPath) < 100) {
+        @unlink($tmpPath);
         return ['ok' => false, 'msg' => '备份写入失败'];
     }
+    if ($encrypted) {
+        $plain = (string)@file_get_contents($tmpPath);
+        $blob = backup_encrypt_bytes($plain, $password);
+        @unlink($tmpPath);
+        if ($blob === null || !DsjieStorage::writeAtomic($path, $blob, 0600)) {
+            return ['ok' => false, 'msg' => '备份加密失败（服务器可能未启用 OpenSSL）'];
+        }
+    } elseif (!@rename($tmpPath, $path)) {
+        @unlink($tmpPath);
+        return ['ok' => false, 'msg' => '备份写入失败'];
+    }
+    @chmod($path, 0600);
     backup_prune();
-    return ['ok' => true, 'msg' => '备份完成（' . count($entries) . ' 个文件）', 'file' => $name, 'bytes' => (int)filesize($path), 'count' => count($entries)];
+    return ['ok' => true, 'msg' => '备份完成（' . count($entries) . ' 个文件' . ($encrypted ? '，已加密' : '') . '）',
+            'file' => $name, 'bytes' => (int)filesize($path), 'count' => count($entries), 'encrypted' => $encrypted];
 }
 
 /** 列出备份（新 → 旧） */
@@ -155,15 +220,17 @@ function backup_list(): array {
     $dir = backup_dir();
     if (!is_dir($dir)) return [];
     $out = [];
-    foreach ((array)glob($dir . '/backup_*.zip') as $f) {
+    foreach ((array)glob($dir . '/backup_*.zip*') as $f) {
         if (!is_file($f)) continue;
         $name = basename($f);
+        if (!preg_match('/^backup_[0-9]{8}_[0-9]{6}_(data|full)_([a-f0-9]{6}|[a-f0-9]{32})\.zip(\.enc)?$/', $name)) continue;
         $type = strpos($name, '_full_') !== false ? '含上传文件' : '仅数据';
         $out[] = [
             'name' => $name,
             'bytes' => (int)@filesize($f),
             'time' => (int)@filemtime($f),
             'type' => $type,
+            'encrypted' => backup_is_encrypted_name($name),
         ];
     }
     usort($out, static function ($a, $b) { return $b['time'] <=> $a['time']; });
@@ -172,17 +239,18 @@ function backup_list(): array {
 
 /** 校验备份文件名合法且文件存在 */
 function backup_resolve(string $name): ?string {
-    if (!preg_match('/^backup_[0-9]{8}_[0-9]{6}_(data|full)_[a-f0-9]{6}\.zip$/', $name)) return null;
+    if (!preg_match('/^backup_[0-9]{8}_[0-9]{6}_(data|full)_([a-f0-9]{6}|[a-f0-9]{32})\.zip(\.enc)?$/', $name)) return null;
     $path = backup_dir() . '/' . $name;
     return is_file($path) ? $path : null;
 }
 
-/** 解包读取：返回 name => 内容（字符串），只读取备份里允许的文件 */
+/** 解包读取：返回 name => 内容；展开后大小/条目数都有上限，防 zip 炸弹 */
 function backup_read_zip(string $zipPath, int $maxBytes = 300 * 1024 * 1024): array {
     $out = [];
     $fh = @fopen($zipPath, 'rb');
     if (!$fh) return $out;
-    $total = 0;
+    $totalExpanded = 0;
+    $entries = 0;
     while (!feof($fh)) {
         $sig = fread($fh, 4);
         if ($sig === false || strlen($sig) < 4) break;
@@ -195,20 +263,32 @@ function backup_read_zip(string $zipPath, int $maxBytes = 300 * 1024 * 1024): ar
         $name = '';
         if ($p['nameLen'] > 0) $name = (string)fread($fh, $p['nameLen']);
         if ($p['extraLen'] > 0) fread($fh, $p['extraLen']);
-        $data = '';
+        if (++$entries > 5000) break;
+        $declared = (int)$p['size'];
         $size = (int)$p['csize'];
+        if ($declared > 100 * 1024 * 1024 || $totalExpanded + $declared > $maxBytes) {
+            fclose($fh);
+            return [];
+        }
+        $data = '';
         while ($size > 0) {
             $chunk = fread($fh, min(262144, $size));
             if ($chunk === false || $chunk === '') break;
             $data .= $chunk;
             $size -= strlen($chunk);
-            $total += strlen($chunk);
-            if ($total > $maxBytes) break 2;
+            if (strlen($data) > $maxBytes) { fclose($fh); return []; }
         }
         if ($p['method'] === 8) {
-            $inf = @gzinflate($data);
-            if ($inf !== false) $data = $inf;
+            $inf = @gzinflate($data, $declared > 0 ? $declared + 1 : $maxBytes);
+            if ($inf === false) continue;
+            $data = $inf;
+        } elseif ($p['method'] !== 0) {
+            continue; // 不支持的压缩方式直接跳过
         }
+        if (strlen($data) > 100 * 1024 * 1024) { fclose($fh); return []; }
+        $totalExpanded += strlen($data);
+        if ($totalExpanded > $maxBytes) { fclose($fh); return []; }
+        if ((int)$p['crc'] !== 0 && (int)hexdec(hash('crc32b', $data)) !== (int)$p['crc']) continue;
         $name = str_replace('\\', '/', $name);
         if (strpos($name, '..') !== false || strpos($name, '/') === 0) continue;
         $out[$name] = $data;
@@ -217,17 +297,38 @@ function backup_read_zip(string $zipPath, int $maxBytes = 300 * 1024 * 1024): ar
     return $out;
 }
 
-/** 备份允许恢复的文件白名单 */
+/** 从内存中的 zip 字节读取（加密备份解密后用） */
+function backup_read_zip_bytes(string $bytes): array {
+    $tmp = tempnam(sys_get_temp_dir(), 'bkz');
+    if ($tmp === false) return [];
+    @file_put_contents($tmp, $bytes);
+    $out = backup_read_zip($tmp);
+    @unlink($tmp);
+    return $out;
+}
+
+/** 备份允许恢复的文件白名单（已知数据文件 + 上传区安全扩展名） */
 function backup_restorable(string $name): bool {
     if ($name === 'README.txt') return false;
-    if (preg_match('#^data/[A-Za-z0-9_.\-]+\.(json|php|txt)$#', $name)) {
-        $base = basename($name);
-        if (in_array($base, ['visits.php', 'visits_1.php', 'counter.php', 'counter_seeded.php', 'online.php', 'spamlog.php'], true)) return false;
-        if (strpos($base, 'events_') === 0) return false;
-        if (strpos($base, 'ratelimit') === 0) return false;
-        return true;
+    $knownData = [
+        'content.json', 'admin.json', 'identity.php', 'music.json', 'trash.json',
+        'likes.json', 'like_votes.json', 'friend_apps.json', 'i18n.json',
+        'privacy.json', 'upgrade_state.json', 'update_meta.json', 'spamwords.txt',
+        'features.json', 'versions.json', 'autobackup_state.json',
+    ];
+    if (preg_match('#^data/([A-Za-z0-9_.\-]+)$#', $name, $m)) {
+        return in_array($m[1], $knownData, true);
     }
-    if (preg_match('#^(uploads|files)/[A-Za-z0-9_./\-]+$#', $name)) return true;
+    if (preg_match('#^(uploads|files)/([A-Za-z0-9_./\-]+)$#', $name, $m)) {
+        $base = basename($name);
+        if ($base === '' || $base[0] === '.' || in_array($base, ['index.php', '.htaccess'], true)) return false;
+        $ext = strtolower(pathinfo($base, PATHINFO_EXTENSION));
+        $allow = ['jpg','jpeg','png','gif','webp','pdf','txt','md','csv','json','mp4','mp3',
+                  'zip','rar','7z','apk','exe','msi','dmg','ipa','appx','aab',
+                  'doc','docx','xls','xlsx','ppt','pptx','odt','ods','odp','epub'];
+        // svg/html/php 等可脚本类型不从备份恢复，防止不可信备份植入同源脚本
+        return in_array($ext, $allow, true);
+    }
     return false;
 }
 
@@ -235,12 +336,38 @@ function backup_restorable(string $name): bool {
  * 从备份恢复
  * @return array{ok:bool,msg:string,restored:array<string,int>,snapshot:string}
  */
-function backup_restore(string $name): array {
+function backup_restore(string $name, string $password = ''): array {
     $path = backup_resolve($name);
     if ($path === null) return ['ok' => false, 'msg' => '备份文件不存在或名称不合法', 'restored' => [], 'snapshot' => ''];
-    $zip = backup_read_zip($path);
+    if (backup_is_encrypted_name($name)) {
+        if ($password === '') {
+            return ['ok' => false, 'msg' => '这是加密备份，请填写备份口令后再恢复', 'restored' => [], 'snapshot' => ''];
+        }
+        $plain = backup_decrypt_bytes((string)@file_get_contents($path), $password);
+        if ($plain === null) {
+            return ['ok' => false, 'msg' => '备份口令不正确或文件已损坏', 'restored' => [], 'snapshot' => ''];
+        }
+        $zip = backup_read_zip_bytes($plain);
+    } else {
+        $zip = backup_read_zip($path);
+    }
     if (!$zip || !isset($zip['data/content.json'])) {
         return ['ok' => false, 'msg' => '这个备份里没有找到内容数据，无法恢复', 'restored' => [], 'snapshot' => ''];
+    }
+    // 恢复前先校验关键文件可解析，避免把站点恢复成打不开的状态
+    $contentJson = trim(DsjieStorage::stripPrefix((string)$zip['data/content.json']));
+    if (!is_array(json_decode($contentJson, true))) {
+        return ['ok' => false, 'msg' => '备份中的 content.json 已损坏，已中止恢复', 'restored' => [], 'snapshot' => ''];
+    }
+    if (isset($zip['data/admin.json'])) {
+        $adminJson = trim(DsjieStorage::stripPrefix((string)$zip['data/admin.json']));
+        if (!is_array(json_decode($adminJson, true))) {
+            return ['ok' => false, 'msg' => '备份中的 admin.json 已损坏，已中止恢复', 'restored' => [], 'snapshot' => ''];
+        }
+    }
+    if (isset($zip['data/identity.php'])
+        && strpos(ltrim((string)$zip['data/identity.php']), '<?php') !== 0) {
+        return ['ok' => false, 'msg' => '备份中的 identity.php 格式异常，已中止恢复', 'restored' => [], 'snapshot' => ''];
     }
     // 恢复前快照
     $snap = backup_create(false, '恢复前自动快照');
@@ -249,14 +376,9 @@ function backup_restore(string $name): array {
     foreach ($zip as $rel => $content) {
         if (!backup_restorable($rel)) continue;
         $abs = $root . '/' . $rel;
-        $dir = dirname($abs);
-        if (!is_dir($dir)) @mkdir($dir, 0755, true);
-        if (!is_dir($dir)) continue;
-        if (@file_put_contents($abs, $content, LOCK_EX) === false) {
-            @chmod($dir, strpos($rel, 'data/') === 0 ? 0770 : 0775);
-            if (@file_put_contents($abs, $content, LOCK_EX) === false) continue;
-        }
-        @chmod($abs, strpos($rel, 'data/') === 0 ? 0640 : 0644);
+        $mode = strpos($rel, 'data/') === 0 ? 0640 : 0644;
+        if ($rel === 'data/identity.php') $mode = 0600;
+        if (!DsjieStorage::writeAtomic($abs, $content, $mode)) continue;
         $restored[$rel] = strlen($content);
     }
     return [

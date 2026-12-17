@@ -3,9 +3,9 @@
  * 安全升级脚本（命令行）
  * ------------------------------------------------------------------
  * 用法：
- *   php tools/apply-update.php ../dsjie-update-2.9.0.zip
- *   php tools/apply-update.php ../dsjie-full-2.9.0.zip --dry-run
- *   php tools/apply-update.php ../dsjie-update-2.9.0.zip --backup
+ *   php tools/apply-update.php ../dsjie-update-2.8.6.zip
+ *   php tools/apply-update.php ../dsjie-full-2.8.6.zip --dry-run
+ *   php tools/apply-update.php ../dsjie-update-2.8.6.zip --backup
  *
  * 它只做一件事：把压缩包里的「程序文件」复制到站点根目录。
  * 下面这些运行数据永远不会被写入、覆盖或删除：
@@ -50,8 +50,8 @@ $zipPath = realpath($zipPath);
 /** 受保护的路径：这些绝不写入、覆盖、删除 */
 function apply_protected(string $rel): bool {
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
-    if (preg_match('#^(data|uploads|files|img|dist|\.git)(/|$)#', $rel)) return true;
-    if (in_array($rel, ['config.php', '.user.ini', 'tools/apply-update.php', 'sitemap.xml', 'robots.txt'], true)) return true;
+    if (preg_match('#^(data|uploads|files|img|dist|custom|\.git)(/|$)#', $rel)) return true;
+    if (in_array($rel, ['config.php', '.user.ini', '.htaccess', 'tools/apply-update.php', 'sitemap.xml', 'robots.txt'], true)) return true;
     return false;
 }
 

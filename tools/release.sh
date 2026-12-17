@@ -52,7 +52,9 @@ mkdir -p "$STAGE"
 rsync -a \
   --exclude 'data/' --exclude 'uploads/' --exclude 'files/' --exclude 'img/' \
   --exclude 'dist/' --exclude '.git/' \
-  --exclude 'config.php' --exclude '.user.ini' \
+  --exclude 'config.php' --exclude 'config.php.bak' --exclude '*.bak' \
+  --exclude '.htaccess' --exclude 'opcache-reset-*.php' --exclude 'diag-*.php' \
+  --exclude '.user.ini' --exclude 'install-token.txt' \
   --exclude 'sitemap.xml' --exclude 'robots.txt' \
   --exclude '*.log' --exclude '.DS_Store' \
   ./ "$STAGE/"
@@ -61,6 +63,17 @@ rsync -a \
 mkdir -p "$STAGE/uploads" "$STAGE/files" "$STAGE/data"
 : > "$STAGE/uploads/.gitkeep"
 : > "$STAGE/files/.gitkeep"
+
+# 打包前自检：绝不带运行数据/配置/备份残留
+LEAK="$(cd "$STAGE" && find . \( -name 'config.php' -o -name '*.bak' -o -name 'install-token.txt' \) -print)"
+if [ -n "$LEAK" ]; then
+  echo "打包自检失败：包内混入敏感文件：$LEAK" >&2
+  exit 1
+fi
+if [ -n "$(find "$STAGE/data" -type f ! -name '.gitkeep' ! -name '.htaccess' ! -name 'index.php' -print 2>/dev/null)" ]; then
+  echo "打包自检失败：data/ 里混入运行数据" >&2
+  exit 1
+fi
 
 ( cd "$STAGE" && zip -qr "$DIST/${NAME}.zip" . -x "*/__MACOSX/*" "*.DS_Store" )
 

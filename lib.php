@@ -1,6 +1,30 @@
 <?php
-/** 公共函数库 */
-require_once __DIR__ . '/config.php';
+/** 公共函数库（内部文件，直接访问返回 403） */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
+require_once __DIR__ . '/boot.php';
+require_once __DIR__ . '/src/Storage.php';
+
+/** 程序版本（单一来源 version.txt，由 boot.php 读入） */
+function dsjie_version(): string {
+    return defined('DSJIE_VERSION') ? (string)DSJIE_VERSION : '';
+}
+
+/**
+ * 管理员密码策略（安装/重配/后台改密共用同一校验）。
+ * 返回空串 = 通过；非空 = 给用户看的拒绝原因。
+ */
+function password_policy_error(string $pass, string $user = ''): string {
+    $len = mb_strlen($pass, 'UTF-8');
+    if ($len < 6) return '密码至少 6 位。正式使用建议设长一点的密码。';
+    if ($len > 128) return '密码太长了，最多 128 位。';
+    if ($user !== '' && strcasecmp($pass, $user) === 0) return '密码不能和账号相同。';
+    if (preg_match('/^(.)\1+$/u', $pass)) return '密码不能是同一个字符重复。';
+    return '';
+}
 
 /* mbstring 兼容层：主机未启用 mbstring 时，使用 iconv / UTF-8 字符数组兜底。 */
 if (!function_exists('mb_substr')) {
@@ -39,35 +63,41 @@ if (!function_exists('mb_stripos')) {
     }
 }
 
-/** 读取站点数据 */
+/** 读取站点数据（损坏时抛错并保留原文件，绝不返回空数据供写回清空） */
 function load_data(): array {
-    $raw = @file_get_contents(DATA_FILE);
-    $d = $raw ? json_decode($raw, true) : null;
-    if (!is_array($d)) $d = [];
-    $defaults = ['site'=>[], 'about'=>[], 'works'=>[], 'essays'=>[],
-                 'gallery'=>[], 'downloads'=>[], 'messages'=>[],
-                 'updates'=>[], 'friends'=>[]];
-    foreach ($defaults as $k => $v) if (!isset($d[$k]) || !is_array($d[$k])) $d[$k] = $v;
-    if (!isset($d['_sort_modes']) || !is_array($d['_sort_modes'])) $d['_sort_modes'] = [];
-    $identity = identity_config();
-    $legacyCredentials = [];
-    foreach (['master_qq', 'master_pwd'] as $key) {
-        if (empty($identity[$key]) && !empty($d['site'][$key])) $legacyCredentials[$key] = (string)$d['site'][$key];
-    }
-    if ($legacyCredentials && save_identity_config($legacyCredentials)) $identity = identity_config();
-    $changed = false;
-    if (!empty($identity['role_key'])) {
+    return DsjieStorage::withLock(DATA_FILE, static function () {
+        $d = DsjieStorage::readJson(DATA_FILE, []);
+        if (!is_array($d)) $d = [];
+        $defaults = ['site'=>[], 'about'=>[], 'works'=>[], 'essays'=>[],
+                     'gallery'=>[], 'downloads'=>[], 'messages'=>[],
+                     'updates'=>[], 'friends'=>[]];
+        foreach ($defaults as $k => $v) if (!isset($d[$k]) || !is_array($d[$k])) $d[$k] = $v;
+        if (!isset($d['_sort_modes']) || !is_array($d['_sort_modes'])) $d['_sort_modes'] = [];
+        $identity = identity_config();
+        $legacyCredentials = [];
         foreach (['master_qq', 'master_pwd'] as $key) {
-            if (array_key_exists($key, $d['site'])) {
-                unset($d['site'][$key]);
-                $changed = true;
-            }
-            if (array_key_exists($key, $identity)) $d['site'][$key] = (string)$identity[$key];
+            if (empty($identity[$key]) && !empty($d['site'][$key])) $legacyCredentials[$key] = (string)$d['site'][$key];
         }
-        $changed = migrate_guestbook_role_signatures($d, $identity) || $changed;
-        if ($changed) save_data($d);
-    }
-    return $d;
+        if ($legacyCredentials && save_identity_config($legacyCredentials)) $identity = identity_config();
+        $changed = false;
+        if (!empty($identity['role_key'])) {
+            foreach (['master_qq', 'master_pwd'] as $key) {
+                if (array_key_exists($key, $d['site'])) {
+                    unset($d['site'][$key]);
+                    $changed = true;
+                }
+                if (array_key_exists($key, $identity)) $d['site'][$key] = (string)$identity[$key];
+            }
+            // 开发者留言身份已内置在代码里（见 dev_identity），这里同步运行时状态，
+            // 顺带清掉旧版本站长自设的 dev_* 数据，避免双轨。
+            $dev = dev_identity();
+            $d['site']['dev_enabled'] = $dev['enabled'] ? '1' : '0';
+            $d['site']['dev_qq'] = $dev['qq'];
+            $changed = migrate_guestbook_role_signatures($d, $identity) || $changed;
+            if ($changed) save_data($d);
+        }
+        return $d;
+    });
 }
 
 /** 写前做保守权限修复；不自动开放 777，属主应由站长在面板中设置为 PHP-FPM 用户。 */
@@ -76,27 +106,46 @@ function ensure_writable(string $file): void {
     $dir = dirname($file);
     if (is_dir($dir) && !is_writable($dir)) @chmod($dir, 0770);
 }
-/** 原子写入：先直写，失败则临时文件+改名；不把数据目录或文件改成全员可写。 */
-function write_auto(string $file, string $content): bool {
+
+/**
+ * 原子写入（临时文件 + fsync + rename，见 src/Storage.php）。
+ * data/*.json 自动加 `<?php exit;//` 保护前缀，读取端统一剥前缀兼容旧数据。
+ */
+function write_auto(string $file, string $content, ?int $mode = null): bool {
     ensure_writable($file);
-    if (@file_put_contents($file, $content, LOCK_EX) !== false) return true;
-    $dir = dirname($file);
-    if (!is_dir($dir) || !is_writable($dir)) return false;
-    $tmp = $file . '.tmp';
-    if (@file_put_contents($tmp, $content, LOCK_EX) === false) return false;
-    @chmod($tmp, 0640);
-    if (@rename($tmp, $file)) return true;
-    @unlink($tmp);
-    return false;
+    return DsjieStorage::withLock($file, static function () use ($file, $content, $mode) {
+        return DsjieStorage::writeAtomic($file, $content, $mode);
+    });
 }
 
-/** 保存站点数据（加锁写入，失败时自动临时文件+改名替换） */
+/** 保存站点数据（锁内原子写；身份凭据字段不落 content.json） */
 function save_data(array $d): bool {
     if (isset($d['site']) && is_array($d['site'])) {
-        unset($d['site']['master_qq'], $d['site']['master_pwd']);
+        unset($d['site']['master_qq'], $d['site']['master_pwd'],
+              $d['site']['dev_enabled'], $d['site']['dev_qq'],
+              $d['site']['dev_pwd'], $d['site']['dev_pwd_hash']);
     }
     $json = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    return write_auto(DATA_FILE, $json);
+    return is_string($json) && write_auto(DATA_FILE, $json);
+}
+
+/**
+ * 锁内读-改-写站点数据（并发留言/后台保存的正确入口）。
+ * $mutator 收到 load_data() 的结果，返回 [新数据, 业务返回值]；
+ * 新数据为 null 表示不写。返回业务返回值。
+ */
+function update_data(callable $mutator) {
+    return DsjieStorage::withLock(DATA_FILE, static function () use ($mutator) {
+        $data = load_data();
+        $pair = $mutator($data);
+        if (is_array($pair) && array_key_exists(0, $pair)) {
+            if (is_array($pair[0]) && !save_data($pair[0])) {
+                throw new DsjieStorageException('站点数据保存失败，请检查 data/ 目录权限。');
+            }
+            return $pair[1] ?? null;
+        }
+        return $pair;
+    });
 }
 
 function content_sort_types(): array {
@@ -128,9 +177,13 @@ function ordered_content_items(array $data, string $type, ?string $mode = null):
         $decorated[] = ['item' => $item, 'index' => $index];
     }
     usort($decorated, static function ($a, $b) use ($manual) {
+        // 排序优先级：置顶 > 精选 > 日期（手动模式下同级按手动顺序）
         $aPinned = !empty($a['item']['pinned']) ? 1 : 0;
         $bPinned = !empty($b['item']['pinned']) ? 1 : 0;
         if ($aPinned !== $bPinned) return $bPinned <=> $aPinned;
+        $aFeatured = !empty($a['item']['featured']) ? 1 : 0;
+        $bFeatured = !empty($b['item']['featured']) ? 1 : 0;
+        if ($aFeatured !== $bFeatured) return $bFeatured <=> $aFeatured;
         if (!$manual) {
             $aDate = content_item_timestamp($a['item']);
             $bDate = content_item_timestamp($b['item']);
@@ -147,9 +200,9 @@ function e($s): string {
     return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 }
 
-/** 生成唯一 ID */
+/** 生成唯一 ID（密码学随机，不可预测；旧 ID 格式不受影响） */
 function nid(): string {
-    return uniqid('', true) . mt_rand(100, 999);
+    return 'n' . bin2hex(random_bytes(10));
 }
 
 /** 当前时间字符串 */
@@ -173,8 +226,11 @@ function identity_config(): array {
 function save_identity_config(array $updates): bool {
     $identity = identity_config();
     foreach (['master_qq', 'master_pwd', 'mail_notify_to', 'mail_from', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_username', 'smtp_password'] as $key) {
-        if (array_key_exists($key, $updates)) $identity[$key] = (string)$updates[$key];
+        if (array_key_exists($key, $updates)) $identity[$key] = trim((string)$updates[$key]);
     }
+    // 开发者留言身份已内置在代码里（dev_identity），不再存 identity.php；
+    // 旧版本站长自设的 dev_* 一并清掉，防止和内置身份双轨、被站长改口令冒充。
+    unset($identity['dev_enabled'], $identity['dev_qq'], $identity['dev_pwd'], $identity['dev_pwd_hash']);
     foreach (['mail_notify_to', 'mail_from'] as $key) {
         if (!empty($identity[$key]) && !filter_var($identity[$key], FILTER_VALIDATE_EMAIL)) return false;
     }
@@ -184,7 +240,8 @@ function save_identity_config(array $updates): bool {
         if (!in_array($identity['smtp_secure'] ?? '', ['tls', 'ssl', 'none'], true)) return false;
     }
     if (empty($identity['role_key'])) return false;
-    $php = "<?php\nreturn " . var_export($identity, true) . ";\n";    return write_auto(IDENTITY_FILE, $php);
+    $php = "<?php\nreturn " . var_export($identity, true) . ";\n";
+    return write_auto(IDENTITY_FILE, $php, 0600);
 }
 
 function smtp_notification_status(): string {
@@ -218,7 +275,7 @@ function notification_email_html(string $title, string $intro, array $details): 
 }
 
 /** Send UTF-8 plain text and optional branded HTML through the configured SMTP server. */
-function send_notification_email(string $to, string $subject, string $body, string $htmlBody = ''): bool {
+function send_notification_email(string $to, string $subject, string $body, string $htmlBody = '', array $attachments = []): bool {
     $identity = identity_config();
     if (!filter_var($to, FILTER_VALIDATE_EMAIL) || smtp_notification_status() !== '') return false;
     require_once __DIR__ . '/smtp_mailer.php';
@@ -226,7 +283,7 @@ function send_notification_email(string $to, string $subject, string $body, stri
     $identity['site_name'] = $siteName;
     $subject = '[' . $siteName . '] ' . $subject;
     $body = '网站：' . $siteName . "\n\n" . $body;
-    return site_smtp_send($identity, $to, $subject, $body, $htmlBody);
+    return site_smtp_send($identity, $to, $subject, $body, $htmlBody, $attachments);
 }
 
 /** 角色签名覆盖身份与留言正文，改动 content.json 任一字段都会使签名失效 */
@@ -299,48 +356,90 @@ function mask_mail(string $m): string {
     return mb_substr($m, 0, 1, 'UTF-8') . '***' . substr($m, $i);
 }
 
-/** 后台账号（优先读取 data/admin.json） */
+/** 后台账号（优先读取 data/admin.json；自动兼容保护前缀与旧纯 JSON） */
 function admin_creds(): array {
     $user = ADMIN_USER_DEFAULT;
     $hash = null; $plain = ADMIN_PASS_DEFAULT;
     if (is_file(ADMIN_FILE)) {
-        $j = json_decode((string)@file_get_contents(ADMIN_FILE), true);
+        try {
+            $j = DsjieStorage::readJson(ADMIN_FILE, []);
+        } catch (DsjieStorageException $e) {
+            error_log('[dsjie] admin.json unreadable/corrupt, login disabled until restored.');
+            $j = [];
+            $plain = '';
+        }
         if (is_array($j)) {
-            if (!empty($j['user'])) $user = $j['user'];
-            if (!empty($j['pass_hash'])) $hash = $j['pass_hash'];
-            elseif (isset($j['pass'])) $plain = $j['pass'];
+            if (!empty($j['user'])) $user = (string)$j['user'];
+            if (!empty($j['pass_hash'])) $hash = (string)$j['pass_hash'];
+            elseif (isset($j['pass'])) $plain = (string)$j['pass'];
         }
     }
     return ['user' => $user, 'hash' => $hash, 'plain' => $plain];
 }
 
-/** 校验账号密码 */
+/** 保存后台账号（密码只存哈希；供安装向导与后台改密共用） */
+function admin_save_creds(string $user, string $pass): bool {
+    $err = password_policy_error($pass, $user);
+    if ($user === '' || $err !== '') return false;
+    // 保留 admin.json 里的其它键（两步验证密钥/恢复码），改密不清掉
+    $existing = [];
+    if (is_file(ADMIN_FILE)) {
+        try { $existing = DsjieStorage::readJson(ADMIN_FILE, []); } catch (Throwable $e) { $existing = []; }
+        if (!is_array($existing)) $existing = [];
+    }
+    $existing['user'] = $user;
+    $existing['pass_hash'] = password_hash($pass, PASSWORD_DEFAULT);
+    unset($existing['pass']);
+    return DsjieStorage::writeJson(ADMIN_FILE, $existing);
+}
+
+/** 校验账号密码（空口令永不通过；未知账号也走一次哈希校验减小枚举时序差） */
 function admin_check(string $user, string $pass): bool {
+    if ($pass === '') return false;
     $c = admin_creds();
-    if ($user !== $c['user']) return false;
+    if (!hash_equals((string)$c['user'], $user)) {
+        // 固定成本的假校验，避免响应时间暴露账号是否存在
+        password_verify($pass, '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG');
+        return false;
+    }
     if ($c['hash']) return password_verify($pass, $c['hash']);
-    return hash_equals($c['plain'], $pass);
+    return $c['plain'] !== '' && hash_equals((string)$c['plain'], $pass);
 }
 
-/** 解出内置开发者凭据（混淆存储，代码中无明文） */
-function dev_creds(): array {
-    $u = [24, 29, 30, 18, 18, 31, 19, 30, 28, 31];
-    $p = [31, 30, 19, 25, 29, 31];
-    $k = 40 + 2;
-    $qq = '';
-    foreach ($u as $v) $qq .= chr($v ^ $k);
-    $pw = '';
-    foreach ($p as $v) $pw .= chr($v ^ $k);
-    return ['qq' => $qq, 'pwd' => $pw];
+/*
+ * 开发者留言身份（内置，所有部署站点通用）：
+ * 开发者受邀去任何一个部署了本程序的站点留言，填下面的 QQ + 开发者口令，
+ * 就显示「开发者」标签，站长不用设置、也改不了。
+ * 代码里只放 QQ 号和口令的哈希（password_hash 生成），不放口令原文：
+ * 哈希公开也还原不出口令，别人填这个 QQ 没口令挂不上标签。
+ * 哈希留空 = 内置身份暂未启用（不授予标签，也不会无口令冒充）。
+ * 换口令时由开发者在代码侧用 password_hash 生成新哈希，
+ * 把哈希填到下面 DSJIE_DEV_PASS_HASH 重新发布即可；后台不提供相关设置。
+ */
+const DSJIE_DEV_QQ = '2748859465';
+const DSJIE_DEV_PASS_HASH = '$2y$12$d5wugKrnu9mqmfq8VdBDY.h7lpEt1dNQSWDB9PbkxKoF1bJZd1IDK'; // 开发者口令哈希（原文不入代码；换口令时在代码侧生成新哈希后替换）
+
+/**
+ * @return array{enabled:bool,qq:string,hash:string}
+ */
+function dev_identity(): array {
+    return [
+        'enabled' => DSJIE_DEV_PASS_HASH !== '',
+        'qq' => DSJIE_DEV_QQ,
+        'hash' => DSJIE_DEV_PASS_HASH,
+    ];
 }
 
-/** 是否特权 QQ（站长 / 开发者）：这些 QQ 发言必须口令校验通过，否则拒绝 */
+/** 是否特权 QQ（站长 / 内置开发者）：这些 QQ 发言必须口令校验通过，否则拒绝 */
 function is_priv_qq(array $data, string $qq): bool {
     if ($qq === '') return false;
-    $d = dev_creds();
-    if (hash_equals($d['qq'], $qq)) return true;
-    $mq = trim((string)(identity_config()['master_qq'] ?? ''));
-    return $mq !== '' && hash_equals($mq, $qq);
+    $dev = dev_identity();
+    if ($dev['enabled'] && $dev['qq'] !== '' && $dev['hash'] !== '' && hash_equals($dev['qq'], $qq)) return true;
+    $identity = identity_config();
+    $mq = trim((string)($identity['master_qq'] ?? ''));
+    $hasPwd = trim((string)($identity['master_pwd'] ?? '')) !== ''
+        || trim((string)($identity['master_pwd_hash'] ?? '')) !== '';
+    return $hasPwd && $mq !== '' && hash_equals($mq, $qq);
 }
 
 /**
@@ -349,13 +448,18 @@ function is_priv_qq(array $data, string $qq): bool {
  */
 function auth_role(array $data, string $qq, string $pass): string {
     if ($qq === '' || $pass === '') return '';
-    $d = dev_creds();
-    if (hash_equals($d['qq'], $qq) && hash_equals($d['pwd'], $pass)) return 'dev';
+    $dev = dev_identity();
+    if ($dev['enabled'] && $dev['qq'] !== '' && $dev['hash'] !== ''
+        && hash_equals($dev['qq'], $qq) && password_verify($pass, $dev['hash'])) {
+        return 'dev';
+    }
     $identity = identity_config();
     $mq = trim((string)($identity['master_qq'] ?? ''));
+    if ($mq === '' || !hash_equals($mq, $qq)) return '';
+    $mpHash = (string)($identity['master_pwd_hash'] ?? '');
+    if ($mpHash !== '') return password_verify($pass, $mpHash) ? 'master' : '';
     $mp = trim((string)($identity['master_pwd'] ?? ''));
-    if ($mq !== '' && $mp !== '' && hash_equals($mq, $qq) && hash_equals($mp, $pass)) return 'master';
-    return '';
+    return ($mp !== '' && hash_equals($mp, $pass)) ? 'master' : '';
 }
 
 /** 仅允许 http(s) 外链或站内路径，拒绝其他协议。 */
@@ -367,6 +471,135 @@ function valid_resource_url(string $url): bool {
     return $url[0] === '/';
 }
 
+/**
+ * 上传内容校验（扩展名之外再验文件头/MIME，防改名上传）。
+ * svg 单独消毒；html 一律拒绝（同源脚本执行风险），需要展示网页请用外链。
+ */
+function upload_content_ok(string $path, string $ext, ?string &$reason = null): bool {
+    $reason = '';
+    $head = (string)@file_get_contents($path, false, null, 0, 8192);
+    if ($head === '') { $reason = '文件是空的。'; return false; }
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $fi = @finfo_open(FILEINFO_MIME_TYPE);
+        if ($fi) { $mime = (string)@finfo_file($fi, $path); finfo_close($fi); }
+    }
+    $imageMimes = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+                   'gif' => 'image/gif', 'webp' => 'image/webp'];
+    if (isset($imageMimes[$ext])) {
+        $info = @getimagesize($path);
+        if (!is_array($info) || ($info['mime'] ?? '') !== $imageMimes[$ext]) {
+            $reason = '图片内容与扩展名不一致，已拒绝。';
+            return false;
+        }
+        if ((int)$info[0] < 1 || (int)$info[1] < 1 || (int)$info[0] * (int)$info[1] > 60000000) {
+            $reason = '图片尺寸异常（像素过大），已拒绝。';
+            return false;
+        }
+        return true;
+    }
+    switch ($ext) {
+        case 'svg':
+            if (stripos($head, '<svg') === false) { $reason = 'SVG 内容无效，已拒绝。'; return false; }
+            return true;
+        case 'pdf':
+            if (strncmp($head, '%PDF-', 5) !== 0) { $reason = 'PDF 文件头无效，已拒绝。'; return false; }
+            return true;
+        case 'zip': case 'apk': case 'ipa': case 'appx': case 'aab':
+        case 'docx': case 'xlsx': case 'pptx': case 'odt': case 'ods': case 'odp': case 'epub':
+            if (strncmp($head, "PK\x03\x04", 4) !== 0 && strncmp($head, "PK\x05\x06", 4) !== 0) {
+                $reason = '压缩包/文档文件头无效，已拒绝。';
+                return false;
+            }
+            return true;
+        case 'exe': case 'msi':
+            // PE / MSI(OLE) 文件头
+            if (strncmp($head, 'MZ', 2) !== 0 && strncmp($head, "\xD0\xCF\x11\xE0", 4) !== 0) {
+                $reason = '安装包文件头无效，已拒绝。';
+                return false;
+            }
+            return true;
+        case 'mp4':
+            if (substr($head, 4, 4) !== 'ftyp') { $reason = 'MP4 文件头无效，已拒绝。'; return false; }
+            return true;
+        case 'mp3':
+            if (strncmp($head, 'ID3', 3) !== 0 && !(ord($head[0]) === 0xFF && (ord($head[1] ?? "\0") & 0xE0) === 0xE0)) {
+                $reason = 'MP3 文件头无效，已拒绝。';
+                return false;
+            }
+            return true;
+        case 'txt': case 'md': case 'csv':
+            if (strpos($head, "\0") !== false
+                || preg_match('/<\?php|<script\b|<!doctype\s+html|<html\b/i', $head)) {
+                $reason = '文本文件里包含脚本/网页内容，已拒绝。';
+                return false;
+            }
+            if ($mime !== '' && strpos($mime, 'text/') !== 0 && $mime !== 'application/csv'
+                && $mime !== 'application/octet-stream') {
+                $reason = '文本文件类型校验未通过，已拒绝。';
+                return false;
+            }
+            return true;
+        case 'json':
+            $raw = (string)@file_get_contents($path);
+            json_decode($raw, true);
+            if (json_last_error() !== JSON_ERROR_NONE) { $reason = 'JSON 内容无效，已拒绝。'; return false; }
+            return true;
+        case 'doc': case 'xls': case 'ppt':
+            if (strncmp($head, "\xD0\xCF\x11\xE0", 4) !== 0) { $reason = 'Office 文档文件头无效，已拒绝。'; return false; }
+            return true;
+        case 'rar':
+            if (strncmp($head, "Rar!\x1A\x07", 7) !== 0) { $reason = 'RAR 文件头无效，已拒绝。'; return false; }
+            return true;
+        case '7z':
+            if (strncmp($head, "7z\xBC\xAF\x27\x1C", 6) !== 0) { $reason = '7z 文件头无效，已拒绝。'; return false; }
+            return true;
+        case 'dmg':
+            // DMG 无统一文件头，靠 MIME 兜底（octet-stream 也放行，下载区用途）
+            return true;
+    }
+    $reason = '不支持 .' . $ext . ' 文件。';
+    return false;
+}
+
+/** SVG 消毒：去掉脚本、事件属性、javascript: 链接与 foreignObject，原地重写 */
+function sanitize_svg_file(string $path): bool {
+    $svg = (string)@file_get_contents($path);
+    if ($svg === '' || stripos($svg, '<svg') === false) return false;
+    $svg = (string)preg_replace('#<script\b[^>]*>.*?</script\s*>#is', '', $svg);
+    $svg = (string)preg_replace('#<foreignObject\b[^>]*>.*?</foreignObject\s*>#is', '', $svg);
+    $svg = (string)preg_replace('#<iframe\b[^>]*>.*?</iframe\s*>#is', '', $svg);
+    $svg = (string)preg_replace('/\son\w+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $svg);
+    $svg = (string)preg_replace('/\b(?:href|xlink:href)\s*=\s*("|\')\s*(?:javascript|data:text\/html)[^"\']*\1/i', 'href="#"', $svg);
+    $svg = (string)preg_replace('/url\(\s*["\']?\s*(?:javascript|data:text\/html)[^)]*\)/i', 'none', $svg);
+    return @file_put_contents($path, $svg, LOCK_EX) !== false;
+}
+
+/**
+ * 剥离图片元数据（EXIF/GPS 等）：jpg/png 用 GD 重编码。
+ * GD 不可用时保留原图（后台应提示站长自行处理，见 docs/SECURITY.md）。
+ */
+function strip_image_metadata(string $path, string $ext): bool {
+    if (!in_array($ext, ['jpg', 'jpeg', 'png'], true)) return false;
+    if (!function_exists('imagecreatetruecolor')) return false;
+    $im = $ext === 'png' ? @imagecreatefrompng($path) : @imagecreatefromjpeg($path);
+    if (!$im) return false;
+    $tmp = $path . '.strip-' . bin2hex(random_bytes(4));
+    $ok = false;
+    if ($ext === 'png') {
+        @imagealphablending($im, false);
+        @imagesavealpha($im, true);
+        $ok = @imagepng($im, $tmp, 6);
+    } else {
+        $ok = @imagejpeg($im, $tmp, 90);
+    }
+    @imagedestroy($im);
+    if (!$ok || !is_file($tmp) || @filesize($tmp) < 1) { @unlink($tmp); return false; }
+    if (!@rename($tmp, $path)) { @unlink($tmp); return false; }
+    @chmod($path, 0644);
+    return true;
+}
+
 /** 处理上传文件，成功返回相对路径（相对站点根），失败通过 $reason 返回原因。 */
 function handle_upload(array $file, string $subdir, ?string &$reason = null): ?string {
     $reason = '';
@@ -374,16 +607,30 @@ function handle_upload(array $file, string $subdir, ?string &$reason = null): ?s
         $reason = '服务器未收到完整文件，请检查 PHP 上传大小限制和临时目录。';
         return null;
     }
-    if ((int)($file['size'] ?? 0) > MAX_UPLOAD_MB * 1024 * 1024) {
-        $reason = '文件超过 ' . MAX_UPLOAD_MB . ' MB 限制。';
+    $size = (int)($file['size'] ?? 0);
+    if ($size <= 0 || $size > MAX_UPLOAD_MB * 1024 * 1024) {
+        $reason = $size <= 0 ? '文件是空的。' : '文件超过 ' . MAX_UPLOAD_MB . ' MB 限制。';
         return null;
     }
     $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
-    $allow = ['jpg','jpeg','png','gif','webp','svg','pdf','zip','rar','7z','txt','md','apk','exe','msi','dmg','ipa','appx','aab','mp4','mp3','csv','json','html','doc','docx','xls','xlsx','ppt','pptx','odt','ods','odp','epub'];
+    // 按用途拆白名单：图库目录只收图片/媒体/文档，安装包只进下载区；html 全站拒绝
+    $allowUploads = ['jpg','jpeg','png','gif','webp','svg','pdf','txt','md','csv','json','mp4','mp3'];
+    $allowFiles = array_merge($allowUploads,
+        ['zip','rar','7z','apk','exe','msi','dmg','ipa','appx','aab',
+         'doc','docx','xls','xlsx','ppt','pptx','odt','ods','odp','epub']);
+    $allow = $subdir === 'files' ? $allowFiles : $allowUploads;
     if (!in_array($ext, $allow, true)) {
-        $reason = $ext !== '' ? '不支持 .' . $ext . ' 文件。' : '文件没有扩展名。';
+        $reason = $ext === 'html' || $ext === 'htm'
+            ? '出于安全原因不能上传 HTML 文件，请改用外链。'
+            : ($ext !== '' ? '不支持 .' . $ext . ' 文件' . ($subdir !== 'files' ? '（安装包请传到下载区）' : '') . '。' : '文件没有扩展名。');
         return null;
     }
+    $tmpName = (string)($file['tmp_name'] ?? '');
+    if ($tmpName === '' || !is_uploaded_file($tmpName)) {
+        $reason = '服务器未收到完整文件，请重试。';
+        return null;
+    }
+    if (!upload_content_ok($tmpName, $ext, $reason)) return null;
     $dir = $subdir === 'files' ? FILES_DIR : UPLOAD_DIR;
     if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
         $reason = '无法创建上传目录，请检查站点目录权限。';
@@ -393,15 +640,22 @@ function handle_upload(array $file, string $subdir, ?string &$reason = null): ?s
         $reason = '上传目录不可写：' . basename($dir) . '。请检查目录权限，或改用 URL。';
         return null;
     }
-    $name = date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-    if (!move_uploaded_file((string)($file['tmp_name'] ?? ''), $dir . '/' . $name)) {
+    $name = date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+    $abs = $dir . '/' . $name;
+    if (!move_uploaded_file($tmpName, $abs)) {
         $reason = '服务器无法保存文件，请检查 PHP 临时目录和上传目录权限，或改用 URL。';
         return null;
     }
-    // 图片：上传即压缩（限制长边 + 重编码），并预热一张缩略图
+    @chmod($abs, 0644);
+    if ($ext === 'svg' && !sanitize_svg_file($abs)) {
+        @unlink($abs);
+        $reason = 'SVG 消毒失败，已拒绝该文件。';
+        return null;
+    }
+    // 图片：先剥 EXIF 等元数据，再压缩并预热缩略图
     if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        strip_image_metadata($abs, $ext);
         require_once __DIR__ . '/inc/media.php';
-        $abs = $dir . '/' . $name;
         media_compress_upload($abs, 2000, 82);
         media_warm_thumb($abs, 720);
     }

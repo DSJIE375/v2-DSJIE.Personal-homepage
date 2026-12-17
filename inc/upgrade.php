@@ -8,13 +8,19 @@
  *   后台目录被改名过（ADMIN_DIR）时，包里的 admin/ 会自动映射到你的实际目录
  * 失败可回滚：覆盖前把被改的文件存到 data/backups/upgrade-<时间>/，回滚按钮一键还原
  */
+if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
+    && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 require_once __DIR__ . '/../lib.php';
 require_once __DIR__ . '/release.php';
 require_once __DIR__ . '/adminshell.php';
 
 function upgrade_work_dir(): string {
     $dir = dirname(DATA_FILE) . '/upgrades';
-    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    @chmod($dir, 0700);
     return $dir;
 }
 
@@ -34,13 +40,13 @@ function upgrade_progress_update(string $stage, string $title, int $percent, str
         'active' => $active,
         'updated_at' => time(),
     ];
-    write_auto(upgrade_progress_file(), json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    DsjieStorage::writeJson(upgrade_progress_file(), $state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
 
 function upgrade_progress_read(): array {
     $file = upgrade_progress_file();
     if (!is_file($file)) return ['id' => '', 'stage' => '', 'title' => '', 'percent' => 0, 'message' => '', 'active' => false];
-    $state = json_decode((string)@file_get_contents($file), true);
+    try { $state = DsjieStorage::readJson($file, []); } catch (DsjieStorageException $e) { $state = []; }
     if (!is_array($state) || !isset($state['updated_at']) || time() - (int)$state['updated_at'] > 3600) {
         return ['id' => '', 'stage' => '', 'title' => '', 'percent' => 0, 'message' => '', 'active' => false];
     }
@@ -54,20 +60,50 @@ function upgrade_state_file(): string {
 function upgrade_state(): array {
     $default = ['at' => '', 'from' => '', 'to' => '', 'result' => '', 'message' => '', 'written' => 0, 'skipped' => 0, 'failed' => 0, 'rollback_dir' => ''];
     if (!is_file(upgrade_state_file())) return $default;
-    $j = json_decode((string)@file_get_contents(upgrade_state_file()), true);
+    try { $j = DsjieStorage::readJson(upgrade_state_file(), []); } catch (DsjieStorageException $e) { $j = []; }
     return is_array($j) ? array_merge($default, $j) : $default;
 }
 
 function upgrade_state_save(array $state): void {
-    write_auto(upgrade_state_file(), json_encode($state, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    DsjieStorage::writeJson(upgrade_state_file(), $state);
 }
 
-/** 受保护路径：升级绝不触碰 */
+/** 受保护路径：升级绝不触碰（数据/上传/配置/备份残留/自定义覆盖） */
 function upgrade_protected(string $rel): bool {
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
-    if (preg_match('#^(data|uploads|files|img|dist|\.git|\.github)(/|$)#', $rel)) return true;
+    if (preg_match('#^(data|uploads|files|img|dist|custom|\.git|\.github)(/|$)#', $rel)) return true;
     if (in_array($rel, ['config.php', '.user.ini', 'tools/apply-update.php', 'sitemap.xml', 'robots.txt'], true)) return true;
+    if (preg_match('/\.bak$/i', $rel)) return true;              // config.php.bak 等备份残留
+    if (preg_match('#(^|/)install-token\.txt$#', $rel)) return true;
     return false;
+}
+
+/**
+ * 相对路径归一化（删除清单/回滚清单/包内路径共用）：
+ * 拒绝绝对路径、盘符、空字节与任何 .. 逃逸；返回干净的相对路径或 null。
+ */
+function upgrade_normalize_rel(string $rel): ?string {
+    $rel = trim(str_replace('\\', '/', $rel));
+    if ($rel === '' || strpos($rel, "\0") !== false) return null;
+    if ($rel[0] === '/' || preg_match('/^[A-Za-z]:\//', $rel)) return null;
+    $parts = [];
+    foreach (explode('/', $rel) as $part) {
+        if ($part === '' || $part === '.') continue;
+        if ($part === '..') return null;
+        $parts[] = $part;
+    }
+    return $parts ? implode('/', $parts) : null;
+}
+
+/** 下载地址主机白名单（只允许 GitHub 官方域名 + HTTPS） */
+function upgrade_download_url_ok(string $url): bool {
+    $p = parse_url($url);
+    if (!is_array($p) || strtolower((string)($p['scheme'] ?? '')) !== 'https') return false;
+    $host = strtolower((string)($p['host'] ?? ''));
+    return in_array($host, [
+        'github.com', 'api.github.com', 'codeload.github.com',
+        'objects.githubusercontent.com', 'release-assets.githubusercontent.com',
+    ], true);
 }
 
 /** 检查最新版：优先使用 Release 附件；缺少 ZIP 时回退到该 tag 的源码压缩包。 */
@@ -125,6 +161,7 @@ function upgrade_check(?string &$error = null): ?array {
                 'notes' => (string)($j['body'] ?? ''),
                 'published' => (string)($j['published_at'] ?? ''),
                 'source' => 'github',
+                'sha_required' => true,
             ];
         }
         $error = 'GitHub API 返回的数据无效，未找到正式 Release 版本信息。';
@@ -149,7 +186,11 @@ function upgrade_check(?string &$error = null): ?array {
 /** 下载升级包到本地，返回文件路径 */
 function upgrade_download(string $url, ?string &$error = null): ?string {
     $error = '';
-    if (!preg_match('#^https?://#i', $url)) { $error = '升级包地址无效。'; return null; }
+    if (!upgrade_download_url_ok($url)) {
+        $error = '升级包地址不在允许范围（仅限 GitHub 官方 HTTPS 地址），已拒绝下载。';
+        return null;
+    }
+    $maxBytes = 100 * 1024 * 1024;
     $name = 'pkg-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)) . '.zip';
     $target = upgrade_work_dir() . '/' . $name;
 
@@ -167,7 +208,8 @@ function upgrade_download(string $url, ?string &$error = null): ?string {
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 540,
                 CURLOPT_NOPROGRESS => false,
-                CURLOPT_PROGRESSFUNCTION => static function($resource, $downloadTotal, $downloaded, $uploadTotal, $uploaded) use (&$lastProgressAt, &$lastProgressPercent) {
+                CURLOPT_PROGRESSFUNCTION => static function($resource, $downloadTotal, $downloaded, $uploadTotal, $uploaded) use (&$lastProgressAt, &$lastProgressPercent, $maxBytes) {
+                    if ($downloaded > $maxBytes || $downloadTotal > $maxBytes) return 1; // 超限中止
                     if ($downloadTotal <= 0) return 0;
                     $percent = min(68, 15 + (int)floor(($downloaded / $downloadTotal) * 53));
                     if (time() !== $lastProgressAt && ($percent >= $lastProgressPercent + 2 || time() - $lastProgressAt >= 1)) {
@@ -193,6 +235,11 @@ function upgrade_download(string $url, ?string &$error = null): ?string {
             ]);
             $ok = curl_exec($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+            if ($ok !== false && $effective !== '' && !upgrade_download_url_ok($effective)) {
+                $error = '下载被重定向到非 GitHub 官方地址，已丢弃。';
+                $ok = false;
+            }
             if ($ok === false) {
                 $error = '下载传输中断（HTTP ' . $status . '）：' . curl_error($ch);
                 $ok = false;
@@ -207,10 +254,27 @@ function upgrade_download(string $url, ?string &$error = null): ?string {
         }
     }
     if (!$ok && $error === '' && filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
-        $ctx = stream_context_create(['http' => ['timeout' => 540, 'follow_location' => 1]]);
-        $body = @file_get_contents($url, false, $ctx);
-        if (is_string($body) && $body !== '') { file_put_contents($target, $body); $ok = true; }
-        else $error = '下载失败，服务器可能连不上外网。';
+        $ctx = stream_context_create([
+            'http' => ['timeout' => 540, 'follow_location' => 1, 'max_redirects' => 5],
+            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+        ]);
+        $src = @fopen($url, 'rb', false, $ctx);
+        if ($src) {
+            $dst = @fopen($target, 'wb');
+            $total = 0;
+            $ok = $dst !== false;
+            while ($ok && !feof($src)) {
+                $chunk = fread($src, 262144);
+                if ($chunk === false) { $ok = false; break; }
+                $total += strlen($chunk);
+                if ($total > $maxBytes) { $ok = false; $error = '升级包超过 100 MB 上限，已丢弃。'; break; }
+                if ($chunk !== '' && fwrite($dst, $chunk) === false) $ok = false;
+            }
+            fclose($src);
+            if ($dst) fclose($dst);
+            if ($total === 0) $ok = false;
+        }
+        if (!$ok && $error === '') $error = '下载失败，服务器可能连不上外网。';
     }
     if (!$ok) {
         @unlink($target);
@@ -218,9 +282,9 @@ function upgrade_download(string $url, ?string &$error = null): ?string {
         return null;
     }
     upgrade_progress_update('downloaded', '升级包下载完成', 69, '升级包已下载，正在校验文件。');
-    if (filesize($target) < 2048) {
+    if (filesize($target) < 2048 || filesize($target) > $maxBytes) {
         @unlink($target);
-        $error = '下载到的文件太小，不像升级包，已丢弃。';
+        $error = '下载到的文件体积异常，不像升级包，已丢弃。';
         return null;
     }
     return $target;
@@ -254,12 +318,15 @@ function upgrade_prepare_package(string $zipPath, string $expectSha = '', ?strin
         return null;
     }
     upgrade_progress_update('verify', '正在校验升级包', 70, '检查下载文件完整性和 SHA256。');
-    if ($expectSha !== '') {
-        $actual = hash_file('sha256', $zipPath);
-        if (!hash_equals(strtolower($expectSha), strtolower((string)$actual))) {
-            $error = '校验不通过：文件 SHA256 与发布清单不一致，已中止（不会改动任何文件）。';
-            return null;
-        }
+    // 在线升级强制校验：发布清单没有 SHA256 就拒绝，不再静默跳过
+    if (!preg_match('/^[a-f0-9]{64}$/i', trim($expectSha))) {
+        $error = '发布清单缺少有效的 SHA256 校验值，已拒绝在线升级。可改用手动上传升级包并填写 SHA256。';
+        return null;
+    }
+    $actual = hash_file('sha256', $zipPath);
+    if (!hash_equals(strtolower(trim($expectSha)), strtolower((string)$actual))) {
+        $error = '校验不通过：文件 SHA256 与发布清单不一致，已中止（不会改动任何文件）。';
+        return null;
     }
     upgrade_progress_update('extract', '正在检查升级包内容', 73, '确认 ZIP 完整可解压，并检查程序文件清单。');
     $dir = upgrade_extract($zipPath, $error);
@@ -272,9 +339,98 @@ function upgrade_prepare_package(string $zipPath, string $expectSha = '', ?strin
     return $dir;
 }
 
+/**
+ * 解压前校验包内条目（Zip Slip 防护）：拒绝绝对路径/.. 逃逸/符号链接，
+ * 并限制条目数与展开总大小。无法列出条目时返回 false（宁可拒绝）。
+ */
+function upgrade_zip_entries_safe(string $zipPath, ?string &$error = null): bool {
+    $error = '';
+    $names = [];
+    $totalSize = 0;
+    if (class_exists('ZipArchive')) {
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath, ZipArchive::CHECKCONS) !== true) {
+            $error = '升级包校验失败：ZIP 文件未完整下载或内容已损坏，未开始安装。';
+            return false;
+        }
+        if ($zip->numFiles > 10000) {
+            $zip->close();
+            $error = '升级包条目过多，已拒绝。';
+            return false;
+        }
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $stat = $zip->statIndex($i);
+            if (!is_array($stat)) continue;
+            $names[] = (string)$stat['name'];
+            $totalSize += (int)($stat['size'] ?? 0);
+            if ((int)($stat['size'] ?? 0) > 100 * 1024 * 1024) {
+                $zip->close();
+                $error = '升级包内单个文件过大，已拒绝。';
+                return false;
+            }
+            // Unix 符号链接条目（外部属性高 16 位为文件类型 0120000）
+            $opsys = 0;
+            $attr = 0;
+            if ($zip->getExternalAttributesIndex($i, $opsys, $attr) && $opsys === ZipArchive::OPSYS_UNIX) {
+                if ((($attr >> 16) & 0170000) === 0120000) {
+                    $zip->close();
+                    $error = '升级包包含符号链接条目，已拒绝。';
+                    return false;
+                }
+            }
+        }
+        $zip->close();
+    } elseif (class_exists('PharData')) {
+        try {
+            $phar = new PharData($zipPath);
+            foreach (new RecursiveIteratorIterator($phar) as $file) {
+                $names[] = str_replace('\\', '/', substr($file->getPathname(), strlen('phar://' . $zipPath) + 1));
+                $totalSize += (int)$file->getSize();
+                if (count($names) > 10000) { $error = '升级包条目过多，已拒绝。'; return false; }
+            }
+        } catch (Throwable $e) {
+            $error = '升级包校验失败：ZIP 文件未完整下载或内容已损坏，未开始安装。';
+            return false;
+        }
+    } else {
+        $error = '这台服务器没法校验升级包内容（zip 扩展 / PharData 都不可用），请手动覆盖升级。';
+        return false;
+    }
+    if ($totalSize > 300 * 1024 * 1024) {
+        $error = '升级包展开后体积过大，已拒绝。';
+        return false;
+    }
+    foreach ($names as $name) {
+        $name = str_replace('\\', '/', $name);
+        if ($name === '' || substr($name, -1) === '/') continue;
+        if (upgrade_normalize_rel($name) === null) {
+            $error = '升级包包含不安全路径（' . $name . '），已拒绝。';
+            return false;
+        }
+    }
+    return true;
+}
+
+/** 解压后校验：无符号链接、所有文件都落在解压目录内 */
+function upgrade_extracted_tree_safe(string $dir): bool {
+    $base = realpath($dir);
+    if ($base === false) return false;
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    foreach ($it as $file) {
+        if ($file->isLink()) return false;
+        $real = realpath($file->getPathname());
+        if ($real === false || strpos($real, $base) !== 0) return false;
+    }
+    return true;
+}
+
 /** 解压并检查 ZIP 完整性（ZipArchive → 系统 unzip → PharData） */
 function upgrade_extract(string $zipPath, ?string &$error = null): ?string {
     $error = '';
+    if (!upgrade_zip_entries_safe($zipPath, $error)) return null;
     $tmp = upgrade_work_dir() . '/x-' . bin2hex(random_bytes(4));
     if (!@mkdir($tmp, 0700, true) && !is_dir($tmp)) { $error = '无法创建解压目录。'; return null; }
 
@@ -287,7 +443,14 @@ function upgrade_extract(string $zipPath, ?string &$error = null): ?string {
         }
         $extracted = $zip->extractTo($tmp);
         $zip->close();
-        if ($extracted) return $tmp;
+        if ($extracted) {
+            if (!upgrade_extracted_tree_safe($tmp)) {
+                upgrade_rmtree($tmp);
+                $error = '升级包解压后包含不安全路径，已拒绝。';
+                return null;
+            }
+            return $tmp;
+        }
         upgrade_rmtree($tmp);
         $error = '升级包校验失败：ZIP 内容未能完整解压，未开始安装。';
         return null;
@@ -302,7 +465,14 @@ function upgrade_extract(string $zipPath, ?string &$error = null): ?string {
             @exec(escapeshellcmd($bin) . ' -tqq ' . escapeshellarg($zipPath) . ' >/dev/null 2>&1', $testOut, $testCode);
             if ($testCode !== 0) { $invalidArchive = true; continue; }
             @exec(escapeshellcmd($bin) . ' -q -o ' . escapeshellarg($zipPath) . ' -d ' . escapeshellarg($tmp) . ' 2>&1', $out, $code2);
-            if ($code2 === 0) return $tmp;
+            if ($code2 === 0) {
+                if (!upgrade_extracted_tree_safe($tmp)) {
+                    upgrade_rmtree($tmp);
+                    $error = '升级包解压后包含不安全路径，已拒绝。';
+                    return null;
+                }
+                return $tmp;
+            }
         }
     }
     if ($unzipAvailable) {
@@ -316,7 +486,14 @@ function upgrade_extract(string $zipPath, ?string &$error = null): ?string {
     if (class_exists('PharData')) {
         try {
             $phar = new PharData($zipPath);
-            if ($phar->extractTo($tmp, null, true)) return $tmp;
+            if ($phar->extractTo($tmp, null, true)) {
+                if (!upgrade_extracted_tree_safe($tmp)) {
+                    upgrade_rmtree($tmp);
+                    $error = '升级包解压后包含不安全路径，已拒绝。';
+                    return null;
+                }
+                return $tmp;
+            }
             $pharFailed = true;
         } catch (Throwable $e) { $pharFailed = true; }
     }
@@ -338,8 +515,9 @@ function upgrade_rmtree(string $dir): void {
 
 /** 备份受保护数据（升级前保险） */
 function upgrade_backup_data(): string {
-    $dest = dirname(DATA_FILE) . '/backups/upgrade-' . date('Ymd_His');
-    @mkdir($dest, 0755, true);
+    $dest = dirname(DATA_FILE) . '/backups/upgrade-' . date('Ymd_His') . '-' . bin2hex(random_bytes(6));
+    @mkdir($dest, 0700, true);
+    @chmod($dest, 0700);
     $root = dirname(DATA_FILE);
     foreach (['content.json', 'admin.json', 'identity.php', 'music.json', 'trash.json', 'likes.json', 'like_votes.json', 'friend_apps.json'] as $f) {
         if (is_file($root . '/' . $f)) @copy($root . '/' . $f, $dest . '/' . $f);
@@ -351,7 +529,7 @@ function upgrade_backup_data(): string {
  * 应用升级包
  * @return array{ok:bool,message:string,written:int,skipped:int,failed:int,rollback_dir:string}
  */
-function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = false, ?string &$error = null, string $preparedDir = ''): array {
+function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = false, ?string &$error = null, string $preparedDir = '', bool $requireSha = false): array {
     $error = '';
     $result = ['ok' => false, 'message' => '', 'written' => 0, 'skipped' => 0, 'failed' => 0, 'rollback_dir' => ''];
 
@@ -370,9 +548,16 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
 
     // 校验完整性
     upgrade_progress_update('verify', '正在校验升级包', $preparedDir !== '' ? 79 : 72, '检查升级包完整性。');
+    // 在线升级（preparedDir 路径）或调用方要求时，SHA256 强制校验；
+    // 手动上传包未填 SHA 时仍可安装，但后台应明确提示站长核对来源。
+    if (($requireSha || $preparedDir !== '') && !preg_match('/^[a-f0-9]{64}$/i', trim($expectSha))) {
+        if ($extractDir !== '') upgrade_rmtree($extractDir);
+        $error = '缺少有效的 SHA256 校验值，已拒绝安装。';
+        return $result;
+    }
     if ($expectSha !== '') {
         $actual = hash_file('sha256', $zipPath);
-        if (!hash_equals(strtolower($expectSha), strtolower((string)$actual))) {
+        if (!hash_equals(strtolower(trim($expectSha)), strtolower((string)$actual))) {
             if ($extractDir !== '') upgrade_rmtree($extractDir);
             $error = '校验不通过：文件 SHA256 与发布清单不一致，已中止（不会改动任何文件）。';
             return $result;
@@ -392,13 +577,15 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
 
     $root = defined('DSJIE_ROOT') ? DSJIE_ROOT : dirname(__DIR__);
     $adminDir = function_exists('admin_dir_name') ? admin_dir_name() : 'admin';
-    $rollback = dirname(DATA_FILE) . '/backups/upgrade-files-' . date('Ymd_His');
-    if (!$dryRun) @mkdir($rollback, 0755, true);
+    $rollback = dirname(DATA_FILE) . '/backups/upgrade-files-' . date('Ymd_His') . '-' . bin2hex(random_bytes(4));
+    if (!$dryRun) { @mkdir($rollback, 0700, true); @chmod($rollback, 0700); }
 
     $totalFiles = 0;
     $countIt = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::LEAVES_ONLY);
     foreach ($countIt as $countFile) if ($countFile->isFile()) $totalFiles++;
     $manifest = [];
+    $added = [];
+    $removed = [];
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::LEAVES_ONLY);
     $processedFiles = 0;
     $lastProgressAt = 0;
@@ -411,8 +598,10 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
             upgrade_progress_update('install', '正在备份并安装文件', min(96, $percent), '已处理 ' . $processedFiles . ' / ' . $totalFiles . ' 个文件。');
             $lastProgressAt = time();
         }
-        $rel = ltrim(str_replace('\\', '/', substr($file->getPathname(), strlen($tmp))), '/');
-        if ($rel === '' || strpos($rel, '__MACOSX/') === 0 || basename($rel) === '.DS_Store') continue;
+        $relRaw = ltrim(str_replace('\\', '/', substr($file->getPathname(), strlen($tmp))), '/');
+        $rel = upgrade_normalize_rel($relRaw);
+        if ($rel === null) { $result['skipped']++; continue; }
+        if (strpos($rel, '__MACOSX/') === 0 || basename($rel) === '.DS_Store') continue;
         if ($rel === 'REMOVED.txt') continue;
         if (upgrade_protected($rel)) { $result['skipped']++; continue; }
 
@@ -429,35 +618,50 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
         $dir = dirname($dest);
         if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) { $result['failed']++; continue; }
 
-        // 覆盖前存一份旧文件，供回滚
-        if (is_file($dest)) {
+        // 覆盖前存一份旧文件，供回滚；新文件单独记录，回滚时删除
+        $existed = is_file($dest);
+        if ($existed) {
             $bak = $rollback . '/files/' . $target;
-            @mkdir(dirname($bak), 0755, true);
+            @mkdir(dirname($bak), 0700, true);
             @copy($dest, $bak);
         }
         if (@copy($file->getPathname(), $dest)) {
             @chmod($dest, 0644);
             $result['written']++;
             $manifest[] = $target;
+            if (!$existed) $added[] = $target;
         } else {
             $result['failed']++;
         }
     }
 
-    // 删除清单
+    // 删除清单：路径归一化 + 保护范围白名单，删前备份到回滚点（可完整回滚）
     if (!$dryRun && is_file($tmp . '/REMOVED.txt')) {
         foreach (preg_split('/\r?\n/', (string)file_get_contents($tmp . '/REMOVED.txt')) as $line) {
-            $one = ltrim(trim($line), '/');
-            if ($one === '' || upgrade_protected($one)) continue;
-            if ($adminDir !== 'admin' && strpos($one, 'admin/') === 0) $one = $adminDir . substr($one, 5);
-            if (is_file($root . '/' . $one)) @unlink($root . '/' . $one);
+            $one = upgrade_normalize_rel(trim($line));
+            if ($one === null || upgrade_protected($one)) continue;
+            if ($adminDir !== 'admin' && strpos($one, 'admin/') === 0) {
+                $one = $adminDir . substr($one, 5);
+                if (upgrade_normalize_rel($one) === null || upgrade_protected($one)) continue;
+            }
+            $victim = $root . '/' . $one;
+            if (is_file($victim) && !is_link($victim)) {
+                $bak = $rollback . '/removed/' . $one;
+                @mkdir(dirname($bak), 0700, true);
+                if (@copy($victim, $bak) && @unlink($victim)) $removed[] = $one;
+            }
         }
     }
 
     if (!$dryRun) {
         upgrade_progress_update('finalize', '正在完成升级', 98, '正在保存升级记录并清理临时文件。');
-        @file_put_contents($rollback . '/manifest.json', json_encode(['at' => date('c'), 'files' => $manifest], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        DsjieStorage::writeJson($rollback . '/manifest.json',
+            ['at' => date('c'), 'files' => $manifest, 'added' => $added, 'removed' => $removed]);
         upgrade_rmtree($extractDir);
+        // 清 OPcache：部分主机（如宝塔默认）开了 OPcache 且不校验文件时间戳，
+        // 覆盖 PHP 文件后仍会运行旧缓存，导致升级“没生效”；成功时清一次。
+        // 失败走自动回滚时由 upgrade_rollback() 清理，这里不重复清。
+        if ($result['failed'] === 0 && function_exists('opcache_reset')) { @opcache_reset(); }
         // 升级后重建 SEO 静态文件
         if (is_file($root . '/inc/seo.php')) {
             require_once $root . '/inc/seo.php';
@@ -468,31 +672,74 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
         upgrade_rmtree($extractDir);
     }
 
+    // 部分文件写失败：自动回滚已覆盖/新增/删除的文件，避免半升级状态
+    $autoRolledBack = false;
+    if (!$dryRun && $result['failed'] > 0) {
+        $rbErr = '';
+        $autoRolledBack = upgrade_rollback($rollback, $rbErr);
+    }
     $result['ok'] = $result['failed'] === 0;
     $result['rollback_dir'] = $rollback;
     $result['message'] = $dryRun
         ? '预演完成：将更新 ' . $result['written'] . ' 个文件，跳过 ' . $result['skipped'] . ' 个数据文件。'
-        : '升级完成：更新 ' . $result['written'] . ' 个文件，跳过数据 ' . $result['skipped'] . ' 个' . ($result['failed'] ? '，失败 ' . $result['failed'] . ' 个' : '') . '。';
+        : ($result['failed']
+            ? '升级失败：' . $result['failed'] . ' 个文件写入失败' . ($autoRolledBack ? '，已自动回滚到升级前状态。' : '，自动回滚未完全成功，请在后台手动回滚。')
+            : '升级完成：更新 ' . $result['written'] . ' 个文件，跳过数据 ' . $result['skipped'] . ' 个。');
     return $result;
 }
 
-/** 回滚到某个备份点 */
+/** 回滚到某个备份点（恢复被覆盖文件、删除升级新增文件、恢复被删文件） */
 function upgrade_rollback(string $rollbackDir, ?string &$error = null): bool {
     $error = '';
-    $manifestFile = $rollbackDir . '/manifest.json';
+    $backupsBase = realpath(dirname(DATA_FILE) . '/backups');
+    $realDir = realpath($rollbackDir);
+    if ($backupsBase === false || $realDir === false
+        || strpos($realDir, $backupsBase . DIRECTORY_SEPARATOR) !== 0) {
+        $error = '回滚目录不在备份目录内，已拒绝。';
+        return false;
+    }
+    $manifestFile = $realDir . '/manifest.json';
     if (!is_file($manifestFile)) { $error = '找不到这个备份点的清单。'; return false; }
-    $m = json_decode((string)file_get_contents($manifestFile), true);
-    $files = (array)($m['files'] ?? []);
+    try {
+        $m = DsjieStorage::readJson($manifestFile, []);
+    } catch (DsjieStorageException $e) {
+        $error = '回滚清单已损坏。';
+        return false;
+    }
     $root = defined('DSJIE_ROOT') ? DSJIE_ROOT : dirname(__DIR__);
     $restored = 0;
-    foreach ($files as $rel) {
-        $bak = $rollbackDir . '/files/' . $rel;
-        if (!is_file($bak)) continue;
-        $dest = $root . '/' . $rel;
+    $addedSet = [];
+    foreach ((array)($m['added'] ?? []) as $rel) {
+        $norm = upgrade_normalize_rel((string)$rel);
+        if ($norm !== null) $addedSet[$norm] = true;
+    }
+    foreach ((array)($m['files'] ?? []) as $rel) {
+        $norm = upgrade_normalize_rel((string)$rel);
+        if ($norm === null || upgrade_protected($norm)) continue;
+        if (isset($addedSet[$norm])) continue; // 新增文件下面统一删除
+        $bak = $realDir . '/files/' . $norm;
+        if (!is_file($bak) || is_link($bak)) continue;
+        $dest = $root . '/' . $norm;
         @mkdir(dirname($dest), 0755, true);
-        if (@copy($bak, $dest)) $restored++;
+        if (@copy($bak, $dest)) { @chmod($dest, 0644); $restored++; }
+    }
+    foreach (array_keys($addedSet) as $norm) {
+        if (upgrade_protected($norm)) continue;
+        $dest = $root . '/' . $norm;
+        if (is_file($dest) && !is_link($dest) && @unlink($dest)) $restored++;
+    }
+    foreach ((array)($m['removed'] ?? []) as $rel) {
+        $norm = upgrade_normalize_rel((string)$rel);
+        if ($norm === null || upgrade_protected($norm)) continue;
+        $bak = $realDir . '/removed/' . $norm;
+        if (!is_file($bak) || is_link($bak)) continue;
+        $dest = $root . '/' . $norm;
+        @mkdir(dirname($dest), 0755, true);
+        if (@copy($bak, $dest)) { @chmod($dest, 0644); $restored++; }
     }
     if ($restored === 0) { $error = '备份里没有可还原的文件。'; return false; }
+    // 同 upgrade_apply：回滚覆盖了 PHP 文件后清 OPcache，避免继续运行升级后的旧缓存
+    if (function_exists('opcache_reset')) { @opcache_reset(); }
     return true;
 }
 

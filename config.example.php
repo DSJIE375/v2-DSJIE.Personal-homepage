@@ -37,3 +37,21 @@ define('ADMIN_DIR', 'admin');
 
 // 站点网址（可选）。填了之后 sitemap.xml 里就用这个域名；留空则按访问请求自动判断。
 define('SITE_URL', '');
+
+// 可信反向代理网段（逗号分隔 CIDR）。默认留空 = 不信任 X-Forwarded-For，
+// 限流/日志只用 REMOTE_ADDR。只有当站点确实在自己控制的反向代理后面、
+// 且代理会覆写 X-Forwarded-For 时才填代理地址，例如 '127.0.0.1/32,::1/128'。
+// 填错会让访客能伪造 IP 绕过留言/登录限流，拿不准就留空。
+define('TRUSTED_PROXIES', '');
+
+// 在线地区解析（默认关闭）。开启后，无本地 IP 库时会把访客 IP 以 HTTPS
+// 发给第三方接口换地区名；隐私说明页会据此披露。本地有 data/qqwry.dat 时不需要开。
+define('GEOIP_REMOTE_ENABLED', false);
+
+// 恢复密钥（可选，强烈建议设置一串足够长的随机字符并离线保存）。
+// 身份文件丢失需要重装/重置时，安装向导要求输入它或放置一次性令牌文件，
+// 防止别人抢先接管。不要把真实密钥提交到公开仓库。
+define('RECOVERY_KEY', '');
+
+// 调试开关：true 时向浏览器显示 PHP 错误详情（仅排障时临时开，平时保持 false）。
+define('DSJIE_DEBUG', false);
