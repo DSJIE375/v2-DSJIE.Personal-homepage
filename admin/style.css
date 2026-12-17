@@ -1057,3 +1057,5 @@ html.vt-swap .asect.on,html.vt-swap .asect.on>*{animation:none!important;}
 }
 
 .ltabs{display:flex;gap:6px;margin-bottom:12px}.ltab{flex:1;height:36px!important;background:var(--tint)!important;color:var(--t2)!important;border:1px solid var(--border);border-radius:10px;font-size:13px}.ltab.on{background:var(--btnbg)!important;color:var(--btntx)!important;border-color:transparent}
+
+.scroll{padding-bottom:120px}[id^="set-"]{scroll-margin-top:20px}.sticky-save{box-shadow:0 -8px 18px rgba(0,0,0,.06)}

@@ -348,7 +348,9 @@ function view_upgrade_block(): void {
         . '</div>'
         . '<div class="rel-btns">'
         . '<form method="post"><input type="hidden" name="do" value="upgrade_check"><input type="hidden" name="p" value="release"><button class="rel-btn" type="submit">检查更新</button></form>'
-        . '<form method="post" data-upgrade-form><input type="hidden" name="do" value="upgrade_run"><input type="hidden" name="p" value="release"><input type="hidden" name="upgrade_id" value="' . e(bin2hex(random_bytes(12))) . '"><button class="rel-btn primary" type="submit">一键升级到最新版</button></form>'
+        . ($pending
+            ? '<form method="post" data-upgrade-form><input type="hidden" name="do" value="upgrade_run"><input type="hidden" name="p" value="release"><input type="hidden" name="upgrade_id" value="' . e(bin2hex(random_bytes(12))) . '"><button class="rel-btn primary" type="submit">一键升级到最新版</button></form>'
+            : '<button class="rel-btn" type="button" disabled style="opacity:.55;cursor:default">' . ($remote === '' ? '先检查更新' : '已是最新版') . '</button>')
         . '<a class="rel-btn" href="' . e($releasesUrl) . '" target="_blank" rel="noopener noreferrer">手动下载 / 查看 Releases ↗</a>'
         . '</div>'
         . upgrade_progress_panel()
