@@ -173,7 +173,7 @@ function view_overview(array $data): void {
         . '<figure><img class="dev-qr" src="' . asset_url('assets/brand/dev-wechat-qr.png', '../') . '" alt="开发者微信收款码" title="点击放大" loading="lazy"><figcaption>微信</figcaption></figure>'
         . '<figure><img class="dev-qr" src="' . asset_url('assets/brand/dev-alipay-qr.jpg', '../') . '" alt="开发者支付宝收款码" title="点击放大" loading="lazy"><figcaption>支付宝</figcaption></figure>'
         . '</div>'
-        . '<script>(function(){document.querySelectorAll(".dev-qr").forEach(function(img){img.style.cursor="zoom-in";img.addEventListener("click",function(){var m=document.createElement("div");m.className="dev-qr-mask";m.innerHTML="<img src=\""+img.src+"\" alt=\""+img.alt+"\">";m.addEventListener("click",function(){m.remove()});document.body.appendChild(m);});});})();</script></div>';
+        . '<script>(function(){document.querySelectorAll(".dev-qr").forEach(function(img){img.style.cursor="zoom-in";img.addEventListener("click",function(){var m=document.createElement("div");m.className="dev-qr-mask";m.innerHTML="<button type=\"button\" class=\"dev-qr-x\" aria-label=\"关闭\">×</button><img src=\""+img.src+"\" alt=\""+img.alt+"\">";function close(){m.remove();document.removeEventListener("keydown",onKey);}function onKey(e){if(e.key==="Escape")close();}m.addEventListener("click",close);document.addEventListener("keydown",onKey);document.body.appendChild(m);m.querySelector(".dev-qr-x").focus();});});})();</script></div>';
 
     echo '</div>';
 }

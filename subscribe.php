@@ -33,19 +33,22 @@ if ($action === 'confirm') {
     } else {
         $ip = function_exists('sec_client_ip') ? sec_client_ip() : (string)($_SERVER['REMOTE_ADDR'] ?? '');
         $email = strtolower(trim((string)($_POST['email'] ?? '')));
+        $isUnsub = (string)($_POST['op'] ?? '') === 'unsubscribe';
+        $ipKey = $isUnsub ? 'unsubscribe_ip' : 'subscribe_ip';
+        $mailKey = $isUnsub ? 'unsubscribe_mail' : 'subscribe_mail';
         $limited = false;
         if (function_exists('sec_rate_peek')) {
-            $limited = sec_rate_peek('subscribe_ip', $ip, 3600) >= 5
-                || sec_rate_peek('subscribe_mail', $email, 3600) >= 3;
+            $limited = sec_rate_peek($ipKey, $ip, 3600) >= 5
+                || sec_rate_peek($mailKey, $email, 3600) >= 3;
         }
         if ($limited) {
-            $msg = '提交太频繁了，过一会儿再试。确认邮件可能已经发了，先看看收件箱和垃圾箱。';
+            $msg = '提交太频繁了，过一会儿再试。邮件可能已经发了，先看看收件箱和垃圾箱。';
         } else {
             if (function_exists('sec_rate_hit')) {
-                sec_rate_hit('subscribe_ip', $ip, 1000, 3600);
-                sec_rate_hit('subscribe_mail', $email, 1000, 3600);
+                sec_rate_hit($ipKey, $ip, 1000, 3600);
+                sec_rate_hit($mailKey, $email, 1000, 3600);
             }
-            $msg = feat_subscribe($email);
+            $msg = $isUnsub ? feat_subscribe_request_unsubscribe($email) : feat_subscribe($email);
             $ok = true;
         }
     }
@@ -85,6 +88,10 @@ body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiS
 .sb-form input[type=email]:focus{border-color:var(--t1,#111)}
 .sb-form button{height:46px;padding:0 24px;border:0;border-radius:12px;background:var(--btnbg,#111);color:var(--btntx,#fff);font-size:15px;font-weight:600;cursor:pointer}
 .sb-note{color:var(--t3,#888);font-size:12.5px;margin-top:16px}
+.sb-card + .sb-card{margin-top:18px}
+.sb-card{scroll-margin-top:18px}
+.sb-card:target{outline:2px solid var(--accent,var(--t1,#111));outline-offset:3px}
+.sb-card h2{font-size:18px;margin:0 0 10px}
 @media(max-width:640px){.sb-wrap{padding:22px 16px 70px}.sb-card{padding:24px 20px}}
 html[data-theme="dark"] body{background:var(--bg,#0b0b0b);color:var(--t1,#eee)}
 html[data-theme="dark"] .sb-card{background:var(--card,#161616);border-color:var(--border,#2a2a2a)}
@@ -102,8 +109,23 @@ html[data-theme="dark"] .sb-card{background:var(--card,#161616);border-color:var
       <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
       <button type="submit">订阅</button>
     </form>
-    <p class="sb-note">提交后会先发一封确认邮件，点了确认链接才算订阅成功——这样别人没法拿你的邮箱乱订。每封提醒邮件里都有退订链接，随时能退。</p>
+    <p class="sb-note">提交后会先发一封确认邮件，点了确认链接才算订阅成功——这样别人没法拿你的邮箱乱订。</p>
+  </div>
+  <div class="sb-card" id="unsubscribe">
+    <h2>退订更新</h2>
+    <p>不想再收到提醒了？填订阅时用的邮箱，我们发一封退订邮件给你，点邮件里的链接就退订成功。</p>
+    <form class="sb-form" method="post" action="subscribe.php#unsubscribe">
+      <input type="hidden" name="op" value="unsubscribe">
+      <input type="email" name="email" required maxlength="120" placeholder="you@example.com" aria-label="退订邮箱">
+      <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <button type="submit">发送退订邮件</button>
+    </form>
+    <p class="sb-note">每封提醒邮件里也都有退订链接，点那个一样能退。退订要先点邮件里的链接确认，别人没法拿你的邮箱乱退。</p>
   </div>
 </div>
+<script>
+/* 带 #unsubscribe 打开时定位到退订卡（字体加载后位置会变，load 后再对一次） */
+(function(){function go(){if(location.hash==='#unsubscribe'){var el=document.getElementById('unsubscribe');if(el)el.scrollIntoView({block:'start'});}}go();window.addEventListener('load',function(){setTimeout(go,60);});})();
+</script>
 </body>
 </html>

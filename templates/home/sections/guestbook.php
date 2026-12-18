@@ -63,7 +63,7 @@ function contact_card(): string {
 
 /** 留言板（表单 + 容器，消息由前端 gPaint 用 window.GBOOK 渲染） */
 function render_guestbook(array $d): string {
-    return "<section class='sect'>" . sect_head('留言板', 'GUESTBOOK') . contact_card() .
+    return "<section class='sect'>" . sect_head('留言板', 'GUESTBOOK') . contact_card() . feat_subscribe_box_html() .
         "<form class='gform' autocomplete='off'>" .
         "<input class='gif gqq' type='text' inputmode='numeric' maxlength='12' placeholder='QQ 号（5-12 位数字）'>" .
         "<input class='gif gemail' type='text' placeholder='邮箱（必填）'>" .
@@ -72,5 +72,5 @@ function render_guestbook(array $d): string {
         "<input class='ghp' type='text' name='hp' tabindex='-1' autocomplete='off' aria-hidden='true' style='position:absolute;left:-9999px;width:1px;height:1px;opacity:0'>" .
         "<input class='gts' type='hidden' name='ts' value='" . time() . "'>" .
         "<button class='gsubmit' type='submit'>发表留言</button>" .
-        "</form><div class='gmsgs'></div>" . feat_subscribe_box_html() . "</section>";
+        "</form><div class='gmsgs'></div></section>";
 }

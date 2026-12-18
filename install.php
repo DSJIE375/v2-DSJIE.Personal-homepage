@@ -71,6 +71,7 @@ if (is_file(DATA_FILE)) {
         $sj = DsjieStorage::readJson(DATA_FILE, []);
         if (is_array($sj) && isset($sj['site'])) {
             if (!empty($sj['site']['name'])) $form['site_name'] = (string)$sj['site']['name'];
+            if (!empty($sj['site']['nickname'])) $form['nick'] = (string)$sj['site']['nickname'];
             if (!empty($sj['site']['contact_url'])) $form['contact'] = (string)$sj['site']['contact_url'];
         }
     } catch (DsjieStorageException $e) {
@@ -251,7 +252,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
                     $j['site']['seo_desc'] = $form['site_name'] . ' · 作品、笔记、图库与留言板';
                 }
             }
-            if ($form['nick'] !== '') $j['site']['contact_text'] = '联系 ' . $form['nick'] . '.';
+            if ($form['nick'] !== '') { $j['site']['nickname'] = $form['nick']; $j['site']['contact_text'] = '联系 ' . $form['nick'] . '.'; }
             if ($form['contact'] !== '') $j['site']['contact_url'] = $form['contact'];
             unset($j['site']['master_qq'], $j['site']['master_pwd']);
             if (!DsjieStorage::writeJson(DATA_FILE, $j)) {
@@ -363,7 +364,7 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:5px}
 <label>站点名称 *</label>
 <input name="site_name" value="<?= h($form['site_name']) ?>" required placeholder="我的主页">
 <label>站长昵称（可选）</label>
-<input name="nick" value="<?= h($form['nick']) ?>" placeholder="用于「联系 XX」等站点文案">
+<input name="nick" value="<?= h($form['nick']) ?>" placeholder="显示在头像下方、生日祝福等称呼你的地方，留空用站点名">
 <label>联系方式链接（可选）</label>
 <input name="contact" value="<?= h($form['contact']) ?>" placeholder="mailto:hello@example.com 或 https://your-blog">
 <label>管理员账号<?= $rewrite ? '（改账号需同时填新密码）' : ' *' ?></label>

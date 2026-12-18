@@ -1,0 +1,523 @@
+/* =====================================================================
+   视觉特效：樱花/枫叶/气泡/雪花/萤火虫/爱心/星光/雨滴/气泡上升/生日纸屑/季节自动
+   - 外观面板里开关，偏好存 localStorage（仅本浏览器）
+   - 默认开樱花、枫叶、气泡、生日纸屑；系统开了「减少动态效果」时默认全关，手动开则尊重
+   - 季节自动开时，飘落类（樱花/雪花/气泡上升/枫叶飘落）按月份选，手动开关暂时让位；
+     关掉季节自动即恢复手动状态
+   - 一块 canvas，pointer-events:none，不挡点击；页面隐藏时暂停
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.__dsjieFxReady) return;
+  window.__dsjieFxReady = true;
+
+  var KEY = 'dsjie_fx';
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var KEYS = ['sakura', 'maple', 'bubble', 'snow', 'firefly', 'heart', 'sparkle', 'rain', 'rise', 'confetti', 'season'];
+  var DEFAULTS = { sakura: !reduced, maple: !reduced, bubble: !reduced, snow: false, firefly: false,
+    heart: false, sparkle: false, rain: false, rise: false, confetti: !reduced, season: false };
+  var state = load();
+
+  function load() {
+    var s = {};
+    KEYS.forEach(function (k) { s[k] = DEFAULTS[k]; });
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var o = JSON.parse(raw);
+        KEYS.forEach(function (k) {
+          if (typeof o[k] === 'boolean') s[k] = o[k];
+        });
+      }
+    } catch (e) {}
+    return s;
+  }
+  /* 季节自动：3-5 樱花 / 6-8 气泡上升 / 9-11 枫叶飘落 / 12-2 雪花 */
+  function seasonFx() {
+    var m = new Date().getMonth() + 1;
+    if (m >= 3 && m <= 5) return 'sakura';
+    if (m >= 6 && m <= 8) return 'rise';
+    if (m >= 9 && m <= 11) return 'mapleFall';
+    return 'snow';
+  }
+  var SEASONAL = { sakura: 1, snow: 1, rise: 1, mapleFall: 1 };
+  function eff(name) {
+    if (state.season && SEASONAL[name]) return seasonFx() === name;
+    return !!state[name];
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function anyOn() {
+    return eff('sakura') || eff('snow') || eff('rise') || eff('mapleFall') ||
+      state.maple || state.bubble || state.firefly || state.heart ||
+      state.sparkle || state.rain || confettiPieces.length > 0;
+  }
+  function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+  function isMobile() { return window.innerWidth <= 767; }
+
+  var canvas = null, ctx = null, raf = 0, W = 0, H = 0;
+  var petals = [], leaves = [], balls = [];
+  var flakes = [], flies = [], hearts = [], sparks = [], drops = [], rises = [], fallLeaves = [], confettiPieces = [];
+  var lastLeaf = { x: -99, y: -99 };
+  var pressTimer = 0, longPressed = false, charge = 0, pressing = false;
+
+  function ensureCanvas() {
+    if (canvas) return;
+    canvas = document.createElement('canvas');
+    canvas.className = 'fx-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+    ctx = canvas.getContext('2d');
+    resize();
+  }
+  function resize() {
+    if (!canvas) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    seedAmbient();
+  }
+
+  /* ---------- 樱花 ---------- */
+  function newPetal(anywhere) {
+    return {
+      x: Math.random() * W,
+      y: anywhere ? Math.random() * H : -20,
+      s: 6 + Math.random() * 8,
+      vy: 0.5 + Math.random() * 0.9,
+      sway: Math.random() * Math.PI * 2,
+      swaySpeed: 0.008 + Math.random() * 0.014,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.03,
+      flip: Math.random() * Math.PI * 2,
+      alpha: 0.55 + Math.random() * 0.4
+    };
+  }
+  function seedPetals() {
+    var target = eff('sakura') ? (isMobile() ? 18 : 36) : 0;
+    while (petals.length < target) petals.push(newPetal(true));
+    petals.length = target;
+  }
+  function drawPetal(p) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.scale(Math.max(0.25, Math.abs(Math.cos(p.flip))), 1);
+    ctx.globalAlpha = p.alpha;
+    var s = p.s;
+    ctx.beginPath();
+    ctx.moveTo(0, -s);
+    ctx.bezierCurveTo(s * 0.9, -s * 0.7, s * 0.8, s * 0.5, 0, s);
+    ctx.bezierCurveTo(-s * 0.8, s * 0.5, -s * 0.9, -s * 0.7, 0, -s);
+    ctx.fillStyle = '#f7c8d8';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.85);
+    ctx.quadraticCurveTo(s * 0.18, 0, 0, s * 0.8);
+    ctx.strokeStyle = 'rgba(219,112,147,.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+  function stepPetals() {
+    for (var i = 0; i < petals.length; i++) {
+      var p = petals[i];
+      p.sway += p.swaySpeed;
+      p.flip += 0.03;
+      p.rot += p.vr;
+      p.x += Math.sin(p.sway) * 0.9 + 0.25;
+      p.y += p.vy;
+      if (p.y > H + 24 || p.x > W + 24) petals[i] = newPetal(false);
+      drawPetal(petals[i]);
+    }
+  }
+
+  /* ---------- 枫叶跟随 ---------- */
+  var LEAF_COLORS = ['#d61c59', '#e7a83b', '#c2410c', '#b45309'];
+  function spawnLeaf(x, y) {
+    if (leaves.length > (isMobile() ? 40 : 80)) return;
+    leaves.push({
+      x: x, y: y,
+      vx: (Math.random() - 0.5) * 1.1,
+      vy: 0.7 + Math.random() * 0.7,
+      s: 7 + Math.random() * 6,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.08,
+      life: 34 + Math.random() * 22,
+      maxLife: 56,
+      color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)]
+    });
+  }
+  function drawLeaf(l) {
+    ctx.save();
+    ctx.translate(l.x, l.y);
+    ctx.rotate(l.rot);
+    ctx.globalAlpha = Math.max(0, Math.min(1, l.life / l.maxLife)) * 0.9;
+    ctx.fillStyle = l.color;
+    var s = l.s;
+    ctx.beginPath();
+    /* 简笔枫叶：五尖星形 + 叶柄 */
+    for (var i = 0; i < 10; i++) {
+      var ang = -Math.PI / 2 + i * Math.PI / 5;
+      var r = i % 2 === 0 ? s : s * 0.45;
+      var px = Math.cos(ang) * r, py = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, s * 0.4);
+    ctx.lineTo(0, s * 1.05);
+    ctx.strokeStyle = l.color;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+  function stepLeaves() {
+    for (var i = leaves.length - 1; i >= 0; i--) {
+      var l = leaves[i];
+      l.x += l.vx; l.y += l.vy; l.vy += 0.02; l.rot += l.vr; l.life--;
+      if (l.life <= 0 || l.y > H + 30) { leaves.splice(i, 1); continue; }
+      drawLeaf(l);
+    }
+  }
+  function onMove(e) {
+    var x = e.clientX, y = e.clientY;
+    if (state.maple && Math.hypot(x - lastLeaf.x, y - lastLeaf.y) > 14) {
+      spawnLeaf(x, y);
+      lastLeaf = { x: x, y: y };
+    }
+    if (state.sparkle && Math.hypot(x - lastSpark.x, y - lastSpark.y) > 9) {
+      spawnSpark(x, y);
+      lastSpark = { x: x, y: y };
+    }
+  }
+  function onTouchMove(e) {
+    if (!e.touches) return;
+    for (var i = 0; i < e.touches.length; i++) {
+      if (state.maple) spawnLeaf(e.touches[i].clientX, e.touches[i].clientY);
+      if (state.sparkle) spawnSpark(e.touches[i].clientX, e.touches[i].clientY);
+    }
+  }
+
+  /* ---------- 点击气泡 ---------- */
+  var BALL_COLORS = ['#F73859', '#14FFEC', '#00E0FF', '#FF99FE', '#FAF15D'];
+  function pushBalls(count, x, y, power) {
+    for (var i = 0; i < count; i++) {
+      if (balls.length > 220) return;
+      var ang = Math.PI * 2 * Math.random();
+      var speed = power + Math.random() * 2;
+      balls.push({
+        x: x, y: y,
+        vx: speed * Math.cos(ang),
+        vy: speed * Math.sin(ang),
+        r: 7 + Math.random() * 7,
+        color: BALL_COLORS[Math.floor(Math.random() * BALL_COLORS.length)]
+      });
+    }
+  }
+  function stepBalls() {
+    for (var i = balls.length - 1; i >= 0; i--) {
+      var b = balls[i];
+      b.x += b.vx; b.y += b.vy;
+      b.vx *= 0.9; b.vy *= 0.9;
+      b.r -= 0.3;
+      if (b.r <= 0 || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
+        balls.splice(i, 1); continue;
+      }
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function onDown(e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    if (state.heart) spawnHearts(e.clientX, e.clientY);
+    if (!state.bubble) return;
+    pressing = true; longPressed = false; charge = 0;
+    pushBalls(10 + Math.floor(Math.random() * 10), e.clientX, e.clientY, 5);
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(function () { longPressed = true; }, 500);
+  }
+  function onUp(e) {
+    if (!state.bubble || !pressing) return;
+    pressing = false;
+    clearTimeout(pressTimer);
+    if (longPressed) {
+      pushBalls(50 + Math.floor(charge), e.clientX, e.clientY, 11 + charge * 0.05);
+      longPressed = false; charge = 0;
+    }
+  }
+
+
+  /* ---------- 雪花 / 萤火虫 / 雨滴 / 气泡上升 / 枫叶飘落（常驻氛围类） ---------- */
+  function ambientTarget(on, mobile, desktop) { return on ? (isMobile() ? mobile : desktop) : 0; }
+  function seedAmbient() {
+    seedPetals();
+    var i, target;
+    target = ambientTarget(eff('snow'), 45, 90);
+    while (flakes.length < target) flakes.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, vy: 0.4 + Math.random() * 0.9, sway: Math.random() * 6.28, a: 0.5 + Math.random() * 0.5 });
+    flakes.length = target;
+    target = ambientTarget(state.firefly, 16, 32);
+    while (flies.length < target) flies.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.3, r: 1.4 + Math.random() * 1.8, ph: Math.random() * 6.28 });
+    flies.length = target;
+    target = ambientTarget(state.rain, 55, 110);
+    while (drops.length < target) drops.push({ x: Math.random() * (W + 60), y: Math.random() * H, v: 9 + Math.random() * 6, len: 10 + Math.random() * 10 });
+    drops.length = target;
+    target = ambientTarget(eff('rise'), 14, 28);
+    while (rises.length < target) rises.push(newRise(true));
+    rises.length = target;
+    target = ambientTarget(eff('mapleFall'), 14, 28);
+    while (fallLeaves.length < target) fallLeaves.push(newFallLeaf(true));
+    fallLeaves.length = target;
+  }
+  function newRise(anywhere) {
+    return { x: Math.random() * W, y: anywhere ? Math.random() * H : H + 16, r: 3 + Math.random() * 9,
+      vy: 0.35 + Math.random() * 0.7, sway: Math.random() * 6.28 };
+  }
+  function newFallLeaf(anywhere) {
+    return { x: Math.random() * W, y: anywhere ? Math.random() * H : -20, s: 7 + Math.random() * 7,
+      vy: 0.6 + Math.random() * 0.8, sway: Math.random() * 6.28, rot: Math.random() * 6.28,
+      vr: (Math.random() - 0.5) * 0.04, life: 9999, maxLife: 9999,
+      color: LEAF_COLORS[Math.floor(Math.random() * LEAF_COLORS.length)] };
+  }
+  function stepSnow() {
+    ctx.fillStyle = isDark() ? '#ffffff' : '#8fb0cc';
+    for (var i = 0; i < flakes.length; i++) {
+      var f = flakes[i];
+      f.sway += 0.012; f.x += Math.sin(f.sway) * 0.6; f.y += f.vy;
+      if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
+      ctx.globalAlpha = f.a * (isDark() ? 0.95 : 0.95);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function stepFlies() {
+    var dark = isDark(), now = Date.now() / 700;
+    for (var i = 0; i < flies.length; i++) {
+      var f = flies[i];
+      f.x += f.vx + Math.sin(now + f.ph) * 0.25;
+      f.y += f.vy + Math.cos(now * 0.8 + f.ph) * 0.2;
+      if (f.x < -10) f.x = W + 10; if (f.x > W + 10) f.x = -10;
+      if (f.y < -10) f.y = H + 10; if (f.y > H + 10) f.y = -10;
+      var glow = 0.35 + 0.65 * Math.abs(Math.sin(now + f.ph));
+      ctx.globalAlpha = glow * (dark ? 0.95 : 0.65);
+      ctx.fillStyle = dark ? '#ffe9a3' : '#c98a1b';
+      ctx.shadowColor = '#ffdf80'; ctx.shadowBlur = dark ? 12 : 7;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
+  function stepRain() {
+    ctx.strokeStyle = isDark() ? 'rgba(170,200,230,.5)' : 'rgba(90,130,170,.45)';
+    ctx.lineWidth = 1.1; ctx.beginPath();
+    for (var i = 0; i < drops.length; i++) {
+      var d = drops[i];
+      d.y += d.v; d.x -= d.v * 0.18;
+      if (d.y > H + 20) { d.y = -20; d.x = Math.random() * (W + 80); }
+      ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.len * 0.18, d.y + d.len);
+    }
+    ctx.stroke();
+  }
+  function stepRise() {
+    for (var i = 0; i < rises.length; i++) {
+      var b = rises[i];
+      b.sway += 0.02; b.x += Math.sin(b.sway) * 0.5; b.y -= b.vy;
+      if (b.y < -18) rises[i] = b = newRise(false);
+      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = isDark() ? 'rgba(160,220,255,.8)' : 'rgba(70,150,200,.65)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = 0.7; ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, Math.max(1, b.r * 0.22), 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function stepFallLeaves() {
+    for (var i = 0; i < fallLeaves.length; i++) {
+      var l = fallLeaves[i];
+      l.sway += 0.015; l.x += Math.sin(l.sway) * 1 + 0.3; l.y += l.vy; l.rot += l.vr;
+      if (l.y > H + 26 || l.x > W + 26) fallLeaves[i] = l = newFallLeaf(false);
+      drawLeaf(l);
+    }
+  }
+
+  /* ---------- 点击爱心 / 星光拖尾 ---------- */
+  var HEART_COLORS = ['#f43f5e', '#ec4899', '#fb7185', '#e11d48'];
+  function spawnHearts(x, y) {
+    for (var i = 0; i < 6; i++) {
+      if (hearts.length > 90) return;
+      hearts.push({ x: x + (Math.random() - 0.5) * 26, y: y - Math.random() * 8,
+        vy: 0.9 + Math.random() * 0.9, sway: Math.random() * 6.28, s: 5 + Math.random() * 6,
+        life: 55 + Math.random() * 30, maxLife: 85,
+        color: HEART_COLORS[Math.floor(Math.random() * HEART_COLORS.length)] });
+    }
+  }
+  function stepHearts() {
+    for (var i = hearts.length - 1; i >= 0; i--) {
+      var h = hearts[i];
+      h.sway += 0.06; h.x += Math.sin(h.sway) * 0.7; h.y -= h.vy; h.life--;
+      if (h.life <= 0) { hearts.splice(i, 1); continue; }
+      var s = h.s;
+      ctx.save(); ctx.translate(h.x, h.y);
+      ctx.globalAlpha = Math.min(1, h.life / 30) * 0.92;
+      ctx.fillStyle = h.color; ctx.beginPath();
+      ctx.moveTo(0, s * 0.85);
+      ctx.bezierCurveTo(-s * 1.25, -s * 0.1, -s * 0.62, -s * 1.05, 0, -s * 0.38);
+      ctx.bezierCurveTo(s * 0.62, -s * 1.05, s * 1.25, -s * 0.1, 0, s * 0.85);
+      ctx.fill(); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  var lastSpark = { x: -99, y: -99 };
+  function spawnSpark(x, y) {
+    if (sparks.length > (isMobile() ? 60 : 120)) return;
+    sparks.push({ x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10,
+      vy: 0.25 + Math.random() * 0.5, s: 2.5 + Math.random() * 4, rot: Math.random() * 6.28,
+      life: 34 + Math.random() * 22, maxLife: 56 });
+  }
+  function stepSparks() {
+    for (var i = sparks.length - 1; i >= 0; i--) {
+      var s = sparks[i];
+      s.y += s.vy; s.rot += 0.05; s.life--;
+      if (s.life <= 0) { sparks.splice(i, 1); continue; }
+      ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+      ctx.globalAlpha = Math.min(1, s.life / 26) * 0.95;
+      ctx.fillStyle = '#f6c453'; ctx.beginPath();
+      for (var j = 0; j < 8; j++) {
+        var ang = j * Math.PI / 4, r = j % 2 === 0 ? s.s : s.s * 0.34;
+        var px = Math.cos(ang) * r, py = Math.sin(ang) * r;
+        if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- 生日五彩纸屑 ---------- */
+  var CONFETTI_COLORS = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#facc15'];
+  function burstConfetti() {
+    if (!state.confetti) return;
+    ensureCanvas();
+    var count = isMobile() ? 90 : 160;
+    for (var i = 0; i < count; i++) {
+      var side = i % 2 === 0;
+      confettiPieces.push({
+        x: side ? W * 0.08 : W * 0.92, y: H * 0.92,
+        vx: (side ? 1 : -1) * (3 + Math.random() * 6), vy: -(8 + Math.random() * 7),
+        w: 5 + Math.random() * 6, h: 3 + Math.random() * 5,
+        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.35,
+        life: 150 + Math.random() * 80,
+        color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)]
+      });
+    }
+    kick();
+  }
+  function stepConfetti() {
+    for (var i = confettiPieces.length - 1; i >= 0; i--) {
+      var c = confettiPieces[i];
+      c.vy += 0.22; c.vx *= 0.985; c.vy *= 0.99;
+      c.x += c.vx + Math.sin(c.life * 0.15) * 0.8; c.y += c.vy; c.rot += c.vr; c.life--;
+      if (c.life <= 0 || c.y > H + 24) { confettiPieces.splice(i, 1); continue; }
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+      ctx.globalAlpha = Math.min(1, c.life / 40);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- 主循环 ---------- */
+  function frame() {
+    raf = 0;
+    if (!anyOn() || document.hidden) return;
+    ctx.clearRect(0, 0, W, H);
+    if (eff('sakura')) stepPetals();
+    if (eff('snow')) stepSnow();
+    if (eff('rise')) stepRise();
+    if (eff('mapleFall')) stepFallLeaves();
+    if (state.rain) stepRain();
+    if (state.firefly) stepFlies();
+    if (state.maple) stepLeaves();
+    if (state.sparkle) stepSparks();
+    if (state.heart) stepHearts();
+    if (state.bubble) {
+      if (longPressed) charge = Math.min(charge + 0.6, 60);
+      stepBalls();
+    }
+    if (confettiPieces.length) stepConfetti();
+    raf = requestAnimationFrame(frame);
+  }
+  function kick() {
+    if (!anyOn()) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      if (ctx) ctx.clearRect(0, 0, W, H);
+      petals = []; leaves = []; balls = []; flakes = []; flies = []; hearts = [];
+      sparks = []; drops = []; rises = []; fallLeaves = [];
+      return;
+    }
+    ensureCanvas();
+    seedAmbient();
+    if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', function () { if (canvas) resize(); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    } else kick();
+  });
+  document.addEventListener('mousemove', onMove, { passive: true });
+  document.addEventListener('touchmove', onTouchMove, { passive: true });
+  document.addEventListener('mousedown', onDown, { passive: true });
+  document.addEventListener('mouseup', onUp, { passive: true });
+
+  function boot() { kick(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  /* 外观面板调用 */
+  window.dsjieFx = {
+    get: function () {
+      var out = {};
+      KEYS.forEach(function (k) { out[k] = state[k]; });
+      return out;
+    },
+    set: function (name, on) {
+      if (!(name in state)) return;
+      state[name] = !!on;
+      save();
+      if (!on) {
+        if (name === 'maple') leaves = [];
+        if (name === 'bubble') balls = [];
+        if (name === 'heart') hearts = [];
+        if (name === 'sparkle') sparks = [];
+        if (name === 'confetti') confettiPieces = [];
+      }
+      /* 飘落类与季节自动切换后重新播种（seedAmbient 按 eff 增减） */
+      if (canvas) seedAmbient();
+      kick();
+    },
+    confetti: burstConfetti,
+    reset: function () {
+      state = {};
+      KEYS.forEach(function (k) { state[k] = DEFAULTS[k]; });
+      try { localStorage.removeItem(KEY); } catch (e) {}
+      petals = []; leaves = []; balls = []; flakes = []; flies = []; hearts = [];
+      sparks = []; drops = []; rises = []; fallLeaves = []; confettiPieces = [];
+      if (canvas) seedAmbient();
+      kick();
+    }
+  };
+})();

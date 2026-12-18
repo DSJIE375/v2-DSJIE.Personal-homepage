@@ -558,6 +558,41 @@ function feat_subscribe_confirm(string $email, string $token): bool {
     });
 }
 
+/**
+ * 申请退订：填邮箱后发一封带退订链接的邮件，点了才真退（防别人拿邮箱乱退）。
+ * 提示统一不暴露邮箱是否已订阅；邮件只发给已确认订阅的邮箱。
+ * 退订令牌轮换新的一枚，旧提醒邮件里的退订链接随之失效。
+ */
+function feat_subscribe_request_unsubscribe(string $email): string {
+    $email = strtolower(trim($email));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return '邮箱格式不太对，检查一下再提交。';
+    $generic = '如果这个邮箱订阅过，退订邮件已经在路上了，点邮件里的链接就退订成功。没收到就看看垃圾箱。';
+    $unsubToken = feat_sub_token();
+    $action = feat_update(static function (array $d) use ($email, $unsubToken) {
+        foreach ($d['subscribers'] as $i => $s) {
+            if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+            if (($s['status'] ?? '') !== 'confirmed') return [null, 'done'];
+            if (time() - (int)($s['last_unsub_sent'] ?? 0) < 600) return [null, 'wait'];
+            $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
+            $d['subscribers'][$i]['last_unsub_sent'] = time();
+            return [$d, 'send'];
+        }
+        return [null, 'done'];
+    });
+    if ($action !== 'send') return $generic;
+    $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
+    $link = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $unsubToken);
+    $body = "你（或有人用这个邮箱）在「" . $siteName . "」申请了退订更新提醒。\n\n"
+        . "点下面链接确认退订，之后不会再收到新笔记/新动态的提醒邮件：\n" . $link . "\n\n"
+        . "如果不是你本人操作，忽略这封邮件即可，订阅不会被取消。\n";
+    $html = function_exists('notification_email_html')
+        ? notification_email_html('确认退订', '点下面的链接确认退订，之后不会再收到更新提醒。不是你本人操作就忽略这封邮件。', [
+            '退订链接' => $link,
+        ]) : '';
+    send_notification_email($email, '确认退订更新提醒', $body, $html);
+    return $generic;
+}
+
 function feat_subscribe_unsubscribe(string $email, string $token): bool {
     $email = strtolower(trim($email));
     return (bool)feat_update(static function (array $d) use ($email, $token) {
@@ -653,7 +688,8 @@ function feat_subscribe_box_html(string $prefix = ''): string {
         . "<form class='subbox-f' method='post' action='" . e($prefix) . "subscribe.php'>"
         . "<input type='email' name='email' required maxlength='120' placeholder='you@example.com' aria-label='订阅邮箱'>"
         . "<input type='text' name='hp' tabindex='-1' autocomplete='off' aria-hidden='true' style='position:absolute;left:-9999px;width:1px;height:1px;opacity:0'>"
-        . "<button type='submit'>订阅</button></form></div>";
+        . "<button type='submit'>订阅</button></form>"
+        . "<p class='subbox-unsub'><a href='" . e($prefix) . "subscribe.php#unsubscribe'>已订阅，想退订？</a></p></div>";
 }
 
 /* ---------------- 6. 笔记阅读增强 ---------------- */

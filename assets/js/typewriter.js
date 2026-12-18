@@ -7,6 +7,17 @@
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduce) return;
   Array.prototype.forEach.call(els, function (el) {
+    /* 预留所有标语中最占高的一版，删字到空行时下方不上下跳 */
+    var host = el.closest ? (el.closest('.dslogan') || el) : el;
+    function reserve() {
+      var keep = el.textContent, max = 0;
+      lines.forEach(function (s) { el.textContent = s; max = Math.max(max, host.offsetHeight); });
+      el.textContent = keep;
+      if (max) host.style.minHeight = max + 'px';
+    }
+    reserve();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(reserve);
+    window.addEventListener('resize', reserve);
     el.textContent = '';
     if (lines.length === 1) {
       (function type1(){

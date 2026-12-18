@@ -105,21 +105,25 @@ function view_studio(): void {
 
     echo '<style>
 .stg-warn{background:var(--tint);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:12.5px;color:var(--t2);margin-bottom:14px;line-height:1.7;}
-.stg-wrap{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start;}
-.stg-preview{border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--tint);position:sticky;top:0;}
-.stg-bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--card);}
-.stg-bar .sp{flex:1;}
-.stg-dev{border:1px solid var(--border);background:transparent;color:var(--t2);font-size:12px;border-radius:8px;padding:4px 10px;cursor:pointer;}
+/* 预览优先：右侧面板收窄到 272px，预览列拿走其余全部宽度（minmax(0,1fr) 防溢出） */
+.stg-wrap{display:grid;grid-template-columns:minmax(0,1fr) 272px;gap:14px;align-items:start;}
+.stg-preview{border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--tint);position:sticky;top:0;min-width:0;}
+/* 工具栏可换行、按钮不收缩不裁切；「新窗口打开」靠右，窄了自动掉到下一行 */
+.stg-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--card);}
+.stg-bar .sp{flex:1;min-width:0;}
+.stg-dev{flex:none;white-space:nowrap;border:1px solid var(--border);background:transparent;color:var(--t2);font-size:12px;border-radius:8px;padding:4px 10px;cursor:pointer;}
 .stg-dev.on{background:var(--t1);color:var(--btntx);border-color:transparent;}
-.stg-open{font-size:12px;color:var(--t2);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:4px 10px;}
+.stg-open{flex:none;white-space:nowrap;margin-left:auto;font-size:12px;color:var(--t2);text-decoration:none;border:1px solid var(--border);border-radius:8px;padding:4px 10px;}
 .stg-open:hover{color:var(--t1);border-color:var(--t1);}
-.stg-frame-box{position:relative;height:clamp(420px,58vh,620px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:10px;}
-.stg-frame-box.actual{display:block;overflow:auto;padding:12px;}
+/* 盒子高度由 JS 按缩放后的画面高度设置（见 fit()），不再固定 58vh 留大片灰空白；
+   这里的 clamp 只是 JS 算好之前的兜底高度 */
+.stg-frame-box{position:relative;height:clamp(360px,52vh,560px);display:flex;align-items:center;justify-content:center;overflow:hidden;padding:8px;transition:height .25s;}
+.stg-frame-box.actual{display:block;overflow:auto;padding:12px;height:clamp(420px,64vh,700px);}
 .stg-frame-box.actual iframe{margin:0 auto;transform:none!important;display:block;}
-.stg-zoom{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:6px;}
-.stg-zoom button{border:0;background:transparent;color:var(--t2);font-size:12px;padding:4px 9px;cursor:pointer;}
+.stg-zoom{display:inline-flex;flex:none;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:6px;}
+.stg-zoom button{border:0;background:transparent;color:var(--t2);font-size:12px;padding:4px 9px;cursor:pointer;white-space:nowrap;}
 .stg-zoom button.on{background:var(--t1);color:var(--btntx);}
-.stg-frame-box iframe{border:0;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:1040px;height:700px;transform-origin:center center;flex:none;transition:width .25s,height .25s;}
+.stg-frame-box iframe{border:0;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:1040px;height:700px;transform-origin:center center;flex:none;transition:width .25s,height .25s,transform .25s;}
 .stg-frame-box.mobile iframe{width:390px;height:780px;}
 .stg-side{display:flex;flex-direction:column;gap:14px;}
 .stg-sec{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:var(--card);}
@@ -149,10 +153,20 @@ function view_studio(): void {
 .stg-fbtns{display:flex;gap:8px;margin-top:4px;}
 .stg-fbtns .btn{flex:1;}
 .stg-tip{font-size:11px;color:var(--t3);line-height:1.7;margin:8px 0 0;}
-@media (max-width:900px){
-  .stg-wrap{grid-template-columns:1fr;}
+/* ≤1240px：后台窗口上限 1040（≥1200 才放宽），左右分栏时预览列只剩
+   三四百像素、缩得看不清，改为上下布局——预览占满整行（缩放接近翻倍），
+   设置面板在下方多列排布；>1240 预览列能到 540px 以上才恢复左右分栏 */
+@media (max-width:1240px){
+  .stg-wrap{grid-template-columns:minmax(0,1fr);}
   .stg-preview{position:static;}
-  .stg-frame-box{height:420px;}
+  .stg-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start;}
+  .stg-frame-box{height:clamp(340px,50vh,520px);}
+  .stg-frame-box.actual{height:clamp(400px,62vh,640px);}
+}
+@media (max-width:767px){
+  .stg-side{grid-template-columns:minmax(0,1fr);}
+  .stg-bar{gap:6px;padding:8px;}
+  .stg-zoom{margin-left:0;}
 }
 </style>';
 
@@ -344,18 +358,23 @@ function view_studio(): void {
     frame.style.height = h + 'px';
 
     if (!box.offsetParent && box.getClientRects().length === 0) return retry();
-    var bw = box.clientWidth - 20, bh = box.clientHeight - 20;
-    if (bw < 40 || bh < 40) return retry();   // 还没布局好，别算出负数
+    var bw = box.clientWidth - 16;   // 减去左右 padding 8+8
+    if (bw < 40) return retry();     // 还没布局好，别算出负数
 
     if (zoomActual) {
       box.classList.add('actual');
       frame.style.transform = 'none';
+      box.style.height = '';         // 100% 模式用 CSS 的固定高度，内部滚动
       return;
     }
     box.classList.remove('actual');
-    var scale = Math.min(1, bw / w, bh / h);
+    /* 按宽度缩放（预览尽量大），只给手机预览封一个高度上限免得太长；
+       盒子高度跟着缩放后的画面走，不再固定高度留大片灰空白 */
+    var scale = Math.min(1, bw / w, (isMobile ? 660 : 760) / h);
     if (!isFinite(scale) || scale < 0.15) return retry();
     frame.style.transform = 'scale(' + scale.toFixed(3) + ')';
+    var bh = Math.ceil(h * scale) + 16;   // 上下 padding 8+8
+    if (Math.abs(box.clientHeight - bh) > 1) box.style.height = bh + 'px';
   }
   function retry(){
     if (tries++ > 8) return;            // 别无限 rAF 空转

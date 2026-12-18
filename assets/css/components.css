@@ -459,6 +459,17 @@ html[data-theme="dark"] .bmaster .gseal{fill:#4a9bf5;}
 .lk-color{width:26px;height:26px;border-radius:50%;overflow:hidden;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;}
 .lk-color input{width:40px;height:40px;border:0;padding:0;background:none;cursor:pointer;}
 .lk-range{width:100%;accent-color:var(--t1);}
+.fx-canvas{position:fixed;inset:0;z-index:800;pointer-events:none;}
+.lk-fx{display:grid;grid-template-columns:1fr 1fr;gap:9px 14px;}
+.lk-fx-note{grid-column:1/-1;font-size:11px;color:var(--t3);}
+.lk-fx-locked{opacity:.45;}
+.lk-switch:disabled{cursor:default;}
+.lk-fx-row{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--t1);cursor:pointer;}
+.lk-switch{position:relative;width:38px;height:22px;border-radius:999px;background:var(--tint);border:1px solid var(--border);cursor:pointer;padding:0;transition:.18s;flex:none;}
+.lk-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.18s;}
+.lk-switch.on{background:var(--accent,var(--t1));border-color:transparent;}
+.lk-switch.on::after{left:18px;background:#fff;}
+
 .lk-reset{width:100%;margin-top:15px;height:34px;border-radius:10px;background:var(--tint);
   color:var(--t2);font-size:12px;cursor:pointer;transition:.15s;}
 .lk-reset:hover{color:var(--t1);}
@@ -787,6 +798,27 @@ input:focus-visible,textarea:focus-visible{outline-offset:0;}
     overflow: visible;
     filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .12));
     animation: bday-cake .65s cubic-bezier(.2, .8, .2, 1) both
+}
+
+.birthday-zodiac {
+    position: relative;
+    z-index: 1;
+    width: max-content;
+    margin: -2px auto 10px;
+    padding: 3px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--tint);
+    color: var(--t2);
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: 1px
+}
+
+.birthday-countdown-icon.has-zodiac,
+.birthday-countdown-icon.has-zodiac svg {
+    width: 26px;
+    height: 26px
 }
 
 .birthday-dialog h2 {
@@ -1680,9 +1712,11 @@ html[data-density="compact"] .content .scroll{line-height:1.6;}
 .share-box{position:relative;width:min(380px,92vw);max-height:92dvh;overflow-y:auto;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:16px;box-shadow:var(--sh14,0 12px 30px rgba(0,0,0,.14));animation:shareIn .22s ease;}
 @keyframes shareIn{from{opacity:0;transform:translateY(10px) scale(.98);}to{opacity:1;transform:none;}}
 html[data-motion="off"] .share-box{animation:none;}
-.share-img{display:block;width:100%;border-radius:14px;border:1px solid var(--border);background:var(--tint);aspect-ratio:3/4;object-fit:cover;}
-.share-x{position:absolute;top:8px;right:8px;width:34px;height:34px;border:1px solid var(--border);border-radius:50%;background:var(--card);color:var(--t2);font-size:18px;line-height:1;cursor:pointer;z-index:1;}
+.share-img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--border);background:var(--tint);aspect-ratio:3/4;object-fit:contain;}
+/* 关闭按钮完全落在弹窗和预览图内侧（弹窗 padding 16px，再往里收 10px），不探出边角 */
+.share-x{position:absolute;top:26px;right:26px;width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:50%;background:var(--card);color:var(--t2);font-size:18px;line-height:1;cursor:pointer;z-index:1;box-shadow:0 2px 8px rgba(0,0,0,.12);}
 .share-x:hover{color:var(--t1);border-color:var(--t1);}
+.share-x:focus-visible{outline:2px solid var(--accent,var(--t1));outline-offset:2px;}
 .share-acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;}
 .share-act{flex:1;min-height:42px;padding:9px 12px;border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--t1);font-size:13.5px;cursor:pointer;transition:border-color .18s,background .18s;white-space:nowrap;}
 .share-act:hover{border-color:var(--accent,var(--t1));}
@@ -1709,7 +1743,7 @@ html[data-motion="off"] .festival-bar{animation:none;}
 .festival-x:hover{background:rgba(255,255,255,.38);}
 
 /* ===== 新功能合集：订阅框 / 友链动态 / 笔记目录与相关推荐 / 自定义页导航 ===== */
-.subbox{margin-top:22px;padding:20px;background:var(--tint);border:1px solid var(--border);border-radius:20px;}
+.subbox{margin:0 0 22px;padding:20px;background:var(--tint);border:1px solid var(--border);border-radius:20px;}
 .subbox-t{font-size:15px;font-weight:700;color:var(--t1);}
 .subbox-d{font-size:13px;color:var(--t2);line-height:1.7;margin:6px 0 14px;}
 .subbox-f{display:flex;gap:10px;flex-wrap:wrap;position:relative;}
@@ -1717,6 +1751,9 @@ html[data-motion="off"] .festival-bar{animation:none;}
 .subbox-f input[type=email]:focus{border-color:var(--t1);}
 .subbox-f button{height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--btnbg);color:var(--btntx);font-size:14.5px;font-weight:600;cursor:pointer;}
 .subbox-f button:hover{opacity:.88;}
+.subbox-unsub{margin:10px 0 0;font-size:12.5px;}
+.subbox-unsub a{color:var(--t3);text-decoration:none;}
+.subbox-unsub a:hover{color:var(--t1);text-decoration:underline;}
 .ffeed{margin-top:22px;padding:18px 20px;background:var(--tint);border:1px solid var(--border);border-radius:20px;}
 .ffeed-title{font-size:15px;font-weight:700;color:var(--t1);margin:0 0 10px;}
 .ffeed-list{list-style:none;margin:0;padding:0;}
@@ -1748,3 +1785,29 @@ html[data-motion="off"] .festival-bar{animation:none;}
   .ffeed{padding:14px 16px;}
   .ffeed-t{white-space:normal;}
 }
+
+/* ===== 发版前细节修复 ===== */
+/* 特效层降到弹窗/Toast 之下（阅读器 z80、灯箱 1000、Toast 900、分享/搜索 10040） */
+.fx-canvas{z-index:70;}
+/* 分享弹窗：顶部留一条关闭钮专区，× 不再压预览图右上徽标 */
+.share-box{padding-top:56px;}
+.share-x{top:10px;right:12px;}
+.share-title,.share-desc{overflow-wrap:break-word;word-break:normal;}
+/* 导航长标签（英/日/韩）：允许两行、不裁切 */
+.navbtn{height:auto;min-height:54px;padding:5px 2px;}
+.navbtn span{max-width:100%;text-align:center;line-height:1.15;overflow-wrap:break-word;word-break:normal;white-space:normal;}
+html[lang="en"] .navbtn span,html[lang="ja"] .navbtn span,html[lang="ko"] .navbtn span{font-size:10px;letter-spacing:0;}
+@media(min-width:768px){
+  html[lang="en"] .navcol,html[lang="ja"] .navcol,html[lang="ko"] .navcol{width:80px;}
+  html[lang="en"] .navbtn,html[lang="ja"] .navbtn,html[lang="ko"] .navbtn{width:64px;}
+}
+@media(max-width:767px){
+  /* 热力图：左缘不再渐隐裁月份，只提示右侧可滑 */
+  .hm-scroll{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);padding-left:2px;}
+  .hm-months{padding-left:2px;}
+  /* 底部导航不遮留言表情区/发布按钮 */
+  .scroll{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px));}
+  .prog .pd span{white-space:nowrap;}
+}
+.gbar{height:2px;}
+.gbar i{background:color-mix(in srgb,var(--accent,var(--t1)) 45%,transparent);}

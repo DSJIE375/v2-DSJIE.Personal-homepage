@@ -34,7 +34,7 @@ $title = (string)($site['seo_title'] ?? ($site['name'] ?? 'DSJIE'));
 $desc  = (string)($site['seo_desc'] ?? 'DSJIE 的笔记与作品更新');
 
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
-echo '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">' . "\n<channel>\n";
+echo '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">' . "\n<channel>\n";
 echo '<title>' . $xe($title) . '</title>' . "\n";
 echo '<link>' . $xe($host) . '/</link>' . "\n";
 echo '<description>' . $xe($desc) . '</description>' . "\n";
@@ -56,6 +56,7 @@ foreach (array_reverse($essays) as $es) {
     echo '<link>' . $xe($host) . '/</link>' . "\n";
     echo '<guid isPermaLink="false">' . $xe($gid) . '</guid>' . "\n";
     echo '<pubDate>' . date('r', $ts) . '</pubDate>' . "\n";
+    echo '<dc:creator>' . $xe(site_nickname($site)) . '</dc:creator>' . "\n";
     echo '<description>' . $xe($body) . '</description>' . "\n";
     echo "</item>\n";
 }

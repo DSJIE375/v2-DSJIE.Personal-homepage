@@ -92,6 +92,7 @@ $likeCount = (int)($counts[$id] ?? 0);
 
 $themeCss = site_theme_css($site);
 $siteName = (string)($site['name'] ?? '');
+$nickname = site_nickname($site);
 
 // 结构化数据：让搜索引擎看懂这是篇文章/一个作品
 $jsonLd = [
@@ -100,7 +101,7 @@ $jsonLd = [
     'headline' => $title,
     'description' => $meta['desc'],
     'datePublished' => $date !== '' ? $date : date('Y-m-d'),
-    'author' => ['@type' => 'Person', 'name' => $siteName],
+    'author' => ['@type' => 'Person', 'name' => $nickname],
     'publisher' => ['@type' => 'Organization', 'name' => $siteName],
 ];
 if ($canonical !== '') $jsonLd['url'] = $canonical;
@@ -117,6 +118,7 @@ if ($canonical !== '') $jsonLd['url'] = $canonical;
 <meta property="og:url" content="<?= e($canonical) ?>"><?php endif; ?>
 <meta property="og:type" content="<?= $type === 'essays' ? 'article' : 'website' ?>">
 <meta property="og:site_name" content="<?= e($siteName) ?>">
+<meta name="author" content="<?= e($nickname) ?>">
 <meta property="og:title" content="<?= e($meta['title']) ?>">
 <meta property="og:description" content="<?= e($meta['desc']) ?>">
 <meta name="referrer" content="never">
@@ -171,7 +173,7 @@ html[data-theme="dark"] .solo-nav a{color:var(--t2,#bbb)}
   </article>
 
   <footer class="solo-foot">
-    <span>© <?= e($siteName) ?> · <?= date('Y') ?></span>
+    <span>© <?= e($nickname) ?> · <?= date('Y') ?></span>
     <span><span data-lang-mount></span><a href="index.php" style="color:inherit">回主站</a> · <a href="privacy.php" style="color:inherit">隐私说明</a></span>
   </footer>
 </div>

@@ -9,6 +9,7 @@
   var root = null;      // 弹窗根节点（建一次复用）
   var canvas = null;    // 分享图画布
   var current = null;   // 当前分享内容 {type,id,title,desc,date,url}
+  var openSeq = 0;      // 打开序号：logo 晚到时只给当前这一次打开重画
 
   function toast(msg) {
     if (typeof window.showToast === 'function') { window.showToast(msg); return; }
@@ -27,28 +28,48 @@
     } catch (e) { return fallback; }
   }
 
-  /* 按字符折行（中文无空格），最多 maxLines 行，超出加省略号 */
+  /* 折行：英文单词/GitHub 等拉丁词整体不拆（超宽才硬拆），中文按字；
+     末行只剩一个字时从上一行匀一个过来，避免孤字折行 */
   function wrapLines(ctx, text, maxWidth, maxLines) {
-    var lines = [];
-    var line = '';
-    var chars = String(text || '').replace(/\s+/g, ' ').trim().split('');
-    for (var i = 0; i < chars.length; i++) {
-      var next = line + chars[i];
-      if (line !== '' && ctx.measureText(next).width > maxWidth) {
-        lines.push(line);
-        line = chars[i] === ' ' ? '' : chars[i];
-        if (lines.length === maxLines) break;
+    var raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return [];
+    var tokens = raw.match(/[A-Za-z0-9][A-Za-z0-9._~%+-]*|\s+|./g) || [];
+    var lines = [], line = '';
+    function pushLine() { if (line.trim()) lines.push(line.trim()); line = ''; }
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      if (line && ctx.measureText(line + tok).width > maxWidth) {
+        if (/^\s+$/.test(tok)) { pushLine(); continue; }
+        if (ctx.measureText(tok).width <= maxWidth) { pushLine(); line = tok; }
+        else { /* 单个词本身超宽：逐字硬拆 */
+          var rest = tok;
+          while (rest) {
+            var room = maxWidth - ctx.measureText(line).width;
+            var take = 0;
+            while (take < rest.length && ctx.measureText(rest.slice(0, take + 1)).width <= room) take++;
+            if (!take) { pushLine(); continue; }
+            line += rest.slice(0, take); rest = rest.slice(take);
+            if (rest) pushLine();
+          }
+        }
       } else {
-        line = next;
+        line += tok;
       }
+      if (lines.length >= maxLines) break;
     }
-    if (lines.length < maxLines && line !== '') lines.push(line);
-    if (lines.length === maxLines) {
-      var joined = lines.join('');
-      if (joined.length < chars.join('').length) {
-        var last = lines[maxLines - 1];
-        while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
-        lines[maxLines - 1] = last + '…';
+    if (lines.length < maxLines && line.trim()) pushLine();
+    var truncated = lines.length >= maxLines && lines.join('').replace(/\s/g,'').length < raw.replace(/\s/g,'').length;
+    lines = lines.slice(0, maxLines);
+    if (truncated && lines.length) {
+      var last = lines[lines.length - 1];
+      while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+      lines[lines.length - 1] = last + '…';
+    } else if (lines.length > 1) {
+      /* 孤字匀行：末行只有 1 个字且上一行较长，挪一字下来 */
+      var tail = lines[lines.length - 1], prev = lines[lines.length - 2];
+      if (tail.length === 1 && prev.length > 3) {
+        lines[lines.length - 2] = prev.slice(0, -1);
+        lines[lines.length - 1] = prev.slice(-1) + tail;
       }
     }
     return lines;
@@ -76,13 +97,23 @@
     var t3 = cssVar('--t3', '#9ca3af');
     var accent = cssVar('--accent', t1);
     var border = cssVar('--border', '#e5e7eb');
+    var tint = cssVar('--tint', '#f3f4f6');
     var font = '"MiSans Global","MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif';
-    var siteName = String(window.__SITE_NAME || '').trim() || T('我的主页');
+    var siteName = String(window.__NICKNAME || window.__SITE_NAME || '').trim() || T('我的主页');
 
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = accent;
-    ctx.fillRect(0, 0, W, 18);
+    // 背景只放两块很淡的色块填空，不再画顶部整条色带（主色默认近黑，看着像一条粗黑线）
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = tint;
+    ctx.beginPath();
+    ctx.arc(W + 90, 1060, 350, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(-80, 560, 190, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // 顶部：logo + 站点名，右侧类型标签
     var logoSize = 92, logoY = 92;
@@ -122,47 +153,81 @@
     ctx.fillText(label, W - PAD - labelW / 2, logoY + 52);
     ctx.textAlign = 'left';
 
-    // 标题
-    var y = 380;
+    // 先量好各段行数，再把标题/摘要/日期整块在中间区域垂直居中，
+    // 内容短时也不会全挤在上半截、下面留一大片空白。
+    ctx.font = '700 82px ' + font;
+    var titleLines = wrapLines(ctx, current.title || T('未命名'), W - PAD * 2, 3);
+    ctx.font = '40px ' + font;
+    var descLines = current.desc ? wrapLines(ctx, current.desc, W - PAD * 2, 4) : [];
+    // 链接完整换行显示（最多 3 行），不再一行截断加省略号
+    ctx.font = '600 32px ' + font;
+    var linkText = current.url.replace(/^https?:\/\//, '');
+    var linkLines = wrapLines(ctx, linkText, W - PAD * 2, 3);
+    if (!linkLines.length) linkLines = [linkText];
+
+    // 底部：分隔线 + 提示 + 链接，高度随链接行数走
+    var linkLastY = H - 76;
+    var linkFirstY = linkLastY - (linkLines.length - 1) * 46;
+    var dividerY = linkFirstY - 112;
+
+    var blockH = 54 + titleLines.length * 108
+      + (descLines.length ? 30 + descLines.length * 66 : 0)
+      + (current.date ? 66 : 0);
+    var areaTop = 268, areaBottom = dividerY - 64;
+    var y = areaTop + Math.max(0, (areaBottom - areaTop - blockH) / 2);
+
+    // 内容块垫一块浅色圆角面板，短内容时中间也不显得空荡荡
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = tint;
+    roundRect(ctx, PAD - 36, y - 56, W - (PAD - 36) * 2, blockH + 112, 36);
+    ctx.fill();
+    ctx.restore();
+
+    // 标题上方一小段主色短线（不是整宽色带）
+    ctx.fillStyle = accent;
+    roundRect(ctx, PAD, y, 72, 10, 5);
+    ctx.fill();
+    y += 54;
+
     ctx.fillStyle = t1;
-    ctx.font = '700 76px ' + font;
-    wrapLines(ctx, current.title || T('未命名'), W - PAD * 2, 4).forEach(function (line) {
+    ctx.font = '700 82px ' + font;
+    titleLines.forEach(function (line) {
+      y += 82;
       ctx.fillText(line, PAD, y);
-      y += 104;
+      y += 26;
     });
 
-    // 摘要
-    if (current.desc) {
-      y += 26;
+    if (descLines.length) {
+      y += 30;
       ctx.fillStyle = t2;
-      ctx.font = '38px ' + font;
-      wrapLines(ctx, current.desc, W - PAD * 2, 5).forEach(function (line) {
+      ctx.font = '40px ' + font;
+      descLines.forEach(function (line) {
+        y += 40;
         ctx.fillText(line, PAD, y);
-        y += 62;
+        y += 26;
       });
     }
     if (current.date) {
-      y += 30;
+      y += 34;
       ctx.fillStyle = t3;
       ctx.font = '32px ' + font;
-      ctx.fillText(current.date, PAD, y);
+      ctx.fillText(current.date, PAD, y + 32);
     }
 
-    // 底部：分隔线 + 链接文字
     ctx.strokeStyle = border;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(PAD, H - 210);
-    ctx.lineTo(W - PAD, H - 210);
+    ctx.moveTo(PAD, dividerY);
+    ctx.lineTo(W - PAD, dividerY);
     ctx.stroke();
     ctx.fillStyle = t3;
     ctx.font = '30px ' + font;
-    ctx.fillText(T('打开链接阅读全文'), PAD, H - 148);
+    ctx.fillText(T('打开链接阅读全文'), PAD, linkFirstY - 56);
     ctx.fillStyle = accent;
-    ctx.font = '600 34px ' + font;
-    var linkText = current.url.replace(/^https?:\/\//, '');
-    wrapLines(ctx, linkText, W - PAD * 2, 1).forEach(function (line) {
-      ctx.fillText(line, PAD, H - 92);
+    ctx.font = '600 32px ' + font;
+    linkLines.forEach(function (line, i) {
+      ctx.fillText(line, PAD, linkFirstY + i * 46);
     });
   }
 
@@ -221,8 +286,13 @@
     root.hidden = false;
     document.body.classList.add('share-open');
     var img = root.querySelector('.share-img');
-    img.removeAttribute('src');
+    var seq = ++openSeq;
+    // 先立刻画一版（首字圆标）显示预览，不等 logo 加载，免得弹窗里先是一大片空白；
+    // logo 到达后再重画替换，肉眼基本无感。
+    drawCard(null);
+    img.src = canvas.toDataURL('image/png');
     loadLogo(function (logoImg) {
+      if (!logoImg || seq !== openSeq || root.hidden) return;
       drawCard(logoImg);
       try {
         img.src = canvas.toDataURL('image/png');
@@ -237,6 +307,7 @@
 
   function close() {
     if (!root) return;
+    openSeq++; // 作废还没回来的 logo 重画
     root.hidden = true;
     document.body.classList.remove('share-open');
   }

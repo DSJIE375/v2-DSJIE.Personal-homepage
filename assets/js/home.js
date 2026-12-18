@@ -11,6 +11,9 @@ var sideEl = document.querySelector('.side');
 function isMobileView(){ return !!(window.matchMedia && window.matchMedia('(max-width:767px)').matches); }
 function scrollBox(){ return (isMobileView() && winBody) ? winBody : mainScroll; }
 var cur = 0, cooling = false;
+/* 滚轮切板块状态（逻辑见下方 mainWheel）：累积位移 / 累积方向 / 上一滚轮事件时刻 /
+   本轮滚动是否始于内容边缘（null = 待判定）/ 上次滚轮切换时刻 */
+var wheelAcc = 0, wheelAccDir = 0, wheelLastAt = 0, wheelGestureFlip = null, wheelFlipAt = 0;
 var latestOnlineCount = null;
 function applyOnlineCount(){
   if(latestOnlineCount === null) return;
@@ -66,7 +69,7 @@ document.addEventListener('click',function(e){
     analyticsTrack(control.tagName === 'A' ? 'link_click' : 'button_click',label,module);
   }
 },true);
-var COOLDOWN = 500; render(0);
+var COOLDOWN = 800; /* 板块切换冷却 800ms，与后台一致（原 500 与滚轮 800 双轨） */ render(0);
 
 var lb = document.getElementById('lb');
 var lbList = [], lbIdx = 0, lbGuard = 0;
@@ -384,6 +387,7 @@ function render(i){
   mainScroll.innerHTML = s;mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");
   applyOnlineCount();
   mainScroll.scrollTop = 0; if(winBody) winBody.scrollTop = 0;
+  wheelAcc = 0; /* 切板块后旧累积作废，避免点导航后残留位移误触发下一次切换 */
   document.querySelectorAll('.navbtn').forEach(function(b){
     var active = !b.hidden && b.style.display !== 'none' && parseInt(b.getAttribute('data-i'),10) === cur;
     b.classList.toggle('on', active);
@@ -399,7 +403,7 @@ function render(i){
   }
   var dn = document.querySelector('.navbtn.on');
   if(typeof navPos==='function')navPos();if(typeof gup==='function')gup();
-  if(dn) dn.scrollIntoView({block:'nearest'});
+  if(dn){ var _nb=dn.closest('.navitems'); if(_nb){ var _nr=_nb.getBoundingClientRect(), _dr=dn.getBoundingClientRect(); if(_dr.top<_nr.top+8) _nb.scrollTop-=_nr.top+8-_dr.top; else if(_dr.bottom>_nr.bottom-8) _nb.scrollTop+=_dr.bottom-(_nr.bottom-8); } }
   document.querySelectorAll('.prog').forEach(function(p){
     var dots = p.querySelectorAll('.pd');
     var customPages = window.__CUSTOM_PAGES || [];
@@ -441,14 +445,22 @@ function go(dir){
   setTimeout(function(){ cooling = false; }, COOLDOWN);
 }
 
-var wheelAcc = 0, wheelAccDir = 0, wheelAccAt = 0, lastFlipAt = 0;
 var wheelRoot = document.querySelector('.winbody') || document.body;
 
 /* v186 滚轮：指哪滚哪
    1. 指针落在横向滚动区（热力图 / 进度胶囊 / 手机菜单）→ 滚轮转成横向滚动
    2. 指针落在任意纵向可滚动元素上 → 交给它自己滚；滚到边界且是主内容区才切换板块
    3. 指针落在侧栏、导航、标题栏这类不可滚动的框架区域 → 不劫持，不误滚正文
-   4. 浮层打开时（搜索 / 阅读器 / 灯箱 / 菜单 / 外观面板）完全不接管 */
+   4. 浮层打开时（搜索 / 阅读器 / 灯箱 / 菜单 / 外观面板）完全不接管
+   切板块手感与后台对齐：到边后累积 100px、单次事件最多计 50px、
+   停顿超 220ms 视为新一轮滚动并清零累积、切换后冷却 800ms。
+   在此之上按「一轮滚动」判定意图，修阈值不一致的两个毛病：
+   - 大滚跳板块：从内容中间开始的一轮滚动，即使惯性冲到底，
+     尾巴事件也不计入累积（停顿一下再滚才切），不会没看清底部就跳走；
+     切换后冷却期内同一轮的惯性尾巴被吞掉，也不会把新板块滚到中间。
+   - 小步不切：已在底/顶时小步连续滚动按实际位移累积，满 100px 即切，
+     不要求单次滚多大；到边事件一律 preventDefault 防滚动链抢走事件。 */
+var WHEEL_FLIP_PX = 100, WHEEL_EVENT_CAP = 50, WHEEL_RESET_MS = 220;
 function wheelScrollAxis(node, axis){
   var el = node;
   while(el && el !== document.body && el !== document.documentElement){
@@ -465,39 +477,68 @@ function wheelScrollAxis(node, axis){
   return null;
 }
 function wheelOverlayOpen(){
-  return !!(document.querySelector('.srch-root.on') || 
+  return !!(document.querySelector('.srch-root.on') ||
             document.querySelector('.look-pop.show') ||
             (lb && lb.classList.contains('on')) || (eReader && eReader.classList.contains('on')) ||
             document.querySelector('.birthday-overlay'));
 }
-/* 切板块需在内容边缘累积 100px（与后台手感对齐）：单次事件最多计 50px，
-   一次大幅滚动/惯性尾巴不会直接跳过一个板块；切换后 800ms 内不累积。 */
-function sectionFlip(dy){
+function wheelForget(){
+  /* 指针离开主内容区 / 浮层接管等：累积作废，下一轮主内容滚轮重新判定 */
+  wheelAcc = 0;
+  wheelGestureFlip = null;
+}
+function mainAtEdge(dir){
+  /* 到边容差 2px 与后台一致；内容短于一屏时上下都算到边 */
+  if(dir > 0) return mainScroll.scrollTop + mainScroll.clientHeight >= mainScroll.scrollHeight - 2;
+  return mainScroll.scrollTop <= 2;
+}
+/* 主内容区滚轮处理。manual=true 表示指针在 .content 空白/短内容上、
+   没有原生滚动可交、需要手动滚主内容。返回 true 表示已接管（调用方 preventDefault），
+   false 表示交给浏览器原生滚动。 */
+function mainWheel(dy, manual){
   var now = Date.now();
   var dir = dy > 0 ? 1 : -1;
-  var atB = mainScroll.scrollTop >= mainScroll.scrollHeight - mainScroll.clientHeight - 4;
-  var atT = mainScroll.scrollTop <= 1;
-  var atEdge = (dir > 0 && atB && cur < N - 1) || (dir < 0 && atT && cur > 0);
-  if(!atEdge){ wheelAcc = 0; wheelAccDir = 0; return false; }
-  if(cooling || now - lastFlipAt < 800){ wheelAcc = 0; return false; }
-  if(dir !== wheelAccDir || now - wheelAccAt > 220) wheelAcc = 0;
-  wheelAccDir = dir;
-  wheelAccAt = now;
-  wheelAcc += Math.min(Math.abs(dy), 50);
-  if(wheelAcc < 100) return false;
+  var atEdge = mainAtEdge(dir);
+  var canTarget = (dir > 0 && cur < N - 1) || (dir < 0 && cur > 0);
+  var gap = now - wheelLastAt;
+  if(wheelGestureFlip === null || gap > WHEEL_RESET_MS || dir !== wheelAccDir){
+    /* 新一轮滚动（或反向）：只有始于边缘的一轮才有资格累积切板块 */
+    wheelAcc = 0;
+    wheelAccDir = dir;
+    wheelGestureFlip = atEdge && canTarget;
+  }
+  wheelLastAt = now;
+  if(!atEdge){
+    /* 内容没到底/顶：绝不切板块，正常滚内容 */
+    wheelAcc = 0;
+    wheelGestureFlip = false;
+    if(wheelFlipAt && now - wheelFlipAt < COOLDOWN && gap <= WHEEL_RESET_MS){
+      return true; /* 刚切换完的惯性尾巴：吞掉，别把新板块滚到中间 */
+    }
+    if(manual) mainScroll.scrollTop += dy;
+    return manual;
+  }
+  /* 已到边：一律吞掉事件（防滚动链/橡皮筋），切不切看累积与冷却 */
+  if(cooling || now - wheelFlipAt < COOLDOWN){ wheelAcc = 0; return true; }
+  if(!canTarget || !wheelGestureFlip){ wheelAcc = 0; return true; }
+  wheelAcc += Math.min(Math.abs(dy), WHEEL_EVENT_CAP);
+  if(wheelAcc < WHEEL_FLIP_PX) return true;
   wheelAcc = 0;
-  wheelAccDir = 0;
-  lastFlipAt = now;
+  wheelGestureFlip = false;
+  wheelFlipAt = now;
   go(dir);
   return true;
 }
 wheelRoot.addEventListener('wheel', function(e){
   if(e.ctrlKey || e.metaKey) return; /* Ctrl/⌘+滚轮是浏览器缩放，不接管 */
+  /* 导航列/侧栏内滚轮完全隔离：只滚它自己，到顶/底也不泄漏切板块 */
+  if(e.target && e.target.closest && e.target.closest('.navcol,.side')){ wheelForget(); return; }
   if(window.matchMedia && window.matchMedia('(max-width:767px)').matches) return;
   if(document.querySelector('.window.intro')) return;
-  if(wheelOverlayOpen()) return;
-  var dy = e.deltaY;
-  if(!dy) return;
+  if(wheelOverlayOpen()){ wheelForget(); return; }
+  var rawDy = e.deltaY;
+  if(!rawDy) return;
+  var dy = rawDy;
   if(e.deltaMode === 1) dy *= 16;
   else if(e.deltaMode === 2) dy *= (mainScroll.clientHeight || 600);
   var target = e.target;
@@ -506,26 +547,32 @@ wheelRoot.addEventListener('wheel', function(e){
   if(primaryH && hx){
     var beforeH = hx.scrollLeft;
     hx.scrollLeft += dy;
-    if(hx.scrollLeft !== beforeH){ e.preventDefault(); return; }
+    if(hx.scrollLeft !== beforeH){ e.preventDefault(); wheelForget(); return; }
   }
+  if(Math.abs(e.deltaX || 0) > Math.abs(rawDy)){ wheelForget(); return; } /* 横向为主不切板块，与后台一致 */
   var vy = wheelScrollAxis(target, 'y');
   if(vy){
-    var canScroll = dy > 0 ? (vy.scrollTop + vy.clientHeight < vy.scrollHeight - 1) : (vy.scrollTop > 0);
-    if(canScroll){ wheelAcc = 0; wheelAccDir = 0; return; }  /* 内容未到底：原生滚动，不累积切板块 */
-    if(vy === mainScroll && sectionFlip(dy)){ e.preventDefault(); }
+    if(vy === mainScroll){
+      if(mainWheel(dy, false)) e.preventDefault();
+    }else{
+      wheelForget(); /* 侧栏/导航/内层可滚元素：原生滚它自己，不切板块 */
+    }
     return;
   }
   if(hx){
     var before = hx.scrollLeft;
     hx.scrollLeft += dy;
-    if(hx.scrollLeft !== before){ e.preventDefault(); return; }
+    if(hx.scrollLeft !== before){ e.preventDefault(); wheelForget(); return; }
   }
-  /* 指针在主内容区的内边距 / 空白上：滚主内容，到头再切板块 */
+  /* 指针在主内容区的内边距 / 空白上，或内容短于一屏：手动滚主内容，到头累积切板块 */
   if(target && target.closest && target.closest('.content')){
-    if(!sectionFlip(dy)){ e.preventDefault(); mainScroll.scrollTop += dy; }
-    else e.preventDefault();
+    e.preventDefault();
+    mainWheel(dy, true);
+  }else{
+    wheelForget();
   }
 }, {passive:false});
+
 
 /* 桌面导航所有按钮统一放在 .navitems 内；不再跨容器搬动 App / 版权按钮。 */
 
@@ -791,6 +838,8 @@ function applyContentUpdate(snapshot){
   window.RADAR = snapshot.radar || [];
   window.GBOOK = snapshot.gbook || [];
   window.__SITE_NAME = snapshot.siteName || window.__SITE_NAME;
+  window.__NICKNAME = snapshot.nickname || window.__NICKNAME;
+  if(window.BIRTHDAY_CONFIG && snapshot.birthdayYear) window.BIRTHDAY_CONFIG.year = snapshot.birthdayYear;
   gData = window.GBOOK;
   document.documentElement.setAttribute('data-section', SECTIONS[cur].id);
   mainScroll.innerHTML = SECTIONS[cur].html;mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");

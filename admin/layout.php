@@ -149,7 +149,7 @@ echo '</div>';
 echo '<div class="winbody">'
    . '<aside class="side">'
    . '<div class="avatar">' . avatar_markup($s, '../') . '</div>'
-   . '<div class="dname">' . e($s['name']) . '</div>'
+   . '<div class="dname">' . e(site_nickname($s)) . '</div>'
    . '<p class="dslogan">个人主页 · 后台管理</p>'
    . '<div class="btnrow">'
    . '<a class="contact" href="../index.php" target="_blank" rel="noopener">查看前台 ↗</a>'

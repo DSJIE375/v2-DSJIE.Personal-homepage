@@ -206,6 +206,7 @@ function view_music(): void {
 .mz-settings-form>.mz-panel{grid-column:1/-1;}
 .mz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
 .mz-tip{font-size:12px;color:var(--t3);line-height:1.75;margin:10px 0 0;}
+.mz-note{font-size:13px;color:var(--t1);line-height:1.75;background:var(--tint);border:1px solid var(--border);border-radius:14px;padding:12px 16px;margin-bottom:22px;}
 .mz-list{display:flex;flex-direction:column;gap:10px;}
 .mz-row{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--card);flex-wrap:wrap;}
 .mz-row.off{opacity:.55;}
@@ -223,8 +224,21 @@ function view_music(): void {
 @media(max-width:640px){.mz-acts .mini{padding:7px 10px;}}
 </style>';
 
-    echo '<div class="panel"><div class="ptop"><h2>音乐播放器 <span class="num">' . count($tracks) . ' 首 · 前台显示 ' . count(array_filter($tracks, function ($t) { return (int)$t['enabled'] === 1; })) . ' 首</span></h2>'
+    $frontCount = count(array_filter($tracks, function ($t) { return (int)$t['enabled'] === 1; }));
+    echo '<div class="panel"><div class="ptop"><h2>音乐播放器 <span class="num">' . count($tracks) . ' 首 · 前台显示 ' . $frontCount . ' 首</span></h2>'
        . '<a class="mini" href="../index.php" target="_blank" rel="noopener">前台预览 ↗</a></div>';
+
+    /* 前台没曲目可播时把原因说在最上面，免得开关开着却找不到入口，以为坏了 */
+    if ($frontCount === 0) {
+        if (!$tracks) {
+            $note = (int)$s['enabled'] === 1
+                ? '还没有曲目，所以前台暂时不会显示播放器——开关开着也没用，这是正常的。在下面「添加曲目」上传音频或填外部地址，添加后前台才会显示播放器。'
+                : '还没有曲目。在下面「添加曲目」上传音频或填外部地址，并把播放器开关打开，前台才会显示播放器。';
+        } else {
+            $note = '曲目都停用了，所以前台暂时不会显示播放器。在下面「曲目列表」里启用任意一首，前台就会显示播放器。';
+        }
+        echo '<p class="mz-note" role="status">' . e($note) . '</p>';
+    }
 
     /* ---------- 播放器设置 ---------- */
     echo '<form method="post" class="fbox mz-settings-form"><input type="hidden" name="do" value="music_settings"><input type="hidden" name="p" value="music">'
@@ -273,7 +287,7 @@ function view_music(): void {
     /* ---------- 曲目列表 ---------- */
     echo '<h3 class="sub">曲目列表 <span class="hint">（列表顺序就是前台播放顺序）</span></h3>';
     if (!$tracks) {
-        echo ui_empty_block('还没有曲目', '上传第一首歌后，前台底部会出现播放器。', 'empty');
+        echo ui_empty_block('还没有曲目', '添加曲目后前台才会显示播放器；现在前台不会出现播放器入口，这是正常的。用上面的表单上传音频，或填外部音频地址。', 'empty');
     } else {
         echo '<div class="mz-list">';
         foreach ($tracks as $i => $t) {

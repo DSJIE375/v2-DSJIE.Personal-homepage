@@ -32,4 +32,6 @@ echo json_encode([
     'radar' => $radar,
     'gbook' => $gbook,
     'siteName' => (string)($s['name'] ?? ''),
+    'nickname' => site_nickname($s),
+    'birthdayYear' => (int)($s['birthday_year'] ?? 0),
 ], $enc);

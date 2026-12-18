@@ -10,12 +10,34 @@
 .wintitle{flex:1;text-align:center;font-size:12px;color:var(--t3);letter-spacing:.5px;}
 .mlogo{display:none;}
 .winbody{flex:1;display:flex;min-height:0;}
-.side{flex:none;width:240px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:32px 24px 24px;text-align:center;overflow-y:auto;}
-.navcol{flex:none;width:68px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;}
-.content{flex:1;min-width:0;display:flex;position:relative;}
-.scroll{flex:1;overflow-y:auto;padding:28px 30px calc(40px + env(safe-area-inset-bottom,0px));}
-.scroll::-webkit-scrollbar{width:8px;}
-.scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
+.side{flex:none;width:240px;min-height:0;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:32px 24px 24px;text-align:center;overflow-y:auto;overscroll-behavior:contain;}
+/* 导航列：外层不滚、内层 .navitems 滚（与后台 v184 同款修法）。
+   原先整列 .navcol 滚动 + .navitems{flex:1} 无 min-height:0，内容比窗口高时
+   .navitems 按内容全高撑开，滚到底时底部 padding 被滚动区裁掉，
+   最后一项「版权」和选中滑块贴着窗口底边被切。改后 logo 固定、
+   .navitems 被窗口高度约束独立滚动，最后一项下方留白完整可见。 */
+.navcol{flex:none;width:68px;min-height:0;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 0;overflow:hidden;}
+/* 覆盖 components.css 的 .navitems（本文件先加载，故用 .navcol> 提高权重）：
+   justify-content:safe center 在溢出时部分浏览器仍按居中裁顶部，改用
+   ::before/::after 自动外边距居中——装得下时上下均分居中，装不下时
+   自动边距归零、从顶部正常滚动；两个 10px 占位块在滚动区内，
+   保证首/末项与滑块上下都有留白、不贴边裁切（不靠会被裁的 padding-bottom）。
+   padding-left:6px 补偿右侧 6px 细滚动条占宽，按钮与上方 logo 保持同轴居中；
+   scrollbar-gutter:stable 预留滚动条位，装得下/装不下切换时按钮不横跳。 */
+.navcol>.navitems{flex:1 1 auto;min-height:0;width:100%;justify-content:flex-start;padding:0 0 0 6px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:12px;}
+.navcol>.navitems::before,.navcol>.navitems::after{content:"";flex:none;width:1px;height:10px;}
+.navcol>.navitems::before{margin-top:auto;}
+.navcol>.navitems::after{margin-bottom:auto;}
+.content{flex:1;min-width:0;min-height:0;display:flex;position:relative;}
+.scroll{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:28px 30px calc(40px + env(safe-area-inset-bottom,0px));}
+/* 前台细滚动条：常驻可见但收细（原 .navcol/.side 无 webkit 规则，
+   Chrome 下是默认粗滚动条；.scroll 原 8px 且 Firefox 无 thin）。
+   不完全隐藏，保留「这里能滚」的提示。 */
+.side,.navcol>.navitems,.scroll{scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.side::-webkit-scrollbar,.navcol>.navitems::-webkit-scrollbar,.scroll::-webkit-scrollbar{width:6px;height:6px;}
+.side::-webkit-scrollbar-track,.navcol>.navitems::-webkit-scrollbar-track,.scroll::-webkit-scrollbar-track{background:transparent;}
+.side::-webkit-scrollbar-thumb,.navcol>.navitems::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
+.side::-webkit-scrollbar-thumb:hover,.navcol>.navitems::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:var(--t3);}
 /* 768–900 紧凑桌面：防侧栏/导航/内容重叠（原 style.css 断点原样保留） */
 @media (min-width:768px) and (max-width:900px){
   .stage{padding:16px 12px;}
@@ -25,6 +47,9 @@
   .window .btnrow{max-width:100%;}
   .socials{flex-wrap:wrap;justify-content:center;gap:10px;}
   .window .navcol{width:56px;}
+  /* 紧凑宽度下 48px 按钮 + 6px 补偿内边距 + 预留滚动条位会超宽裁边，
+     这里取消补偿与预留，滚动条出现时按钮微偏 3px 但绝不裁切 */
+  .window .navcol>.navitems{padding-left:0;scrollbar-gutter:auto;}
   .window .navbtn{width:48px;height:50px;}
   .online-count,.icp{max-width:none;}
 }
@@ -41,7 +66,9 @@
      不再出现「在头像区滑动没反应」；.scroll 只做内容盒子，不再独立滚动。
      桌面端不受影响（本段仅 ≤767px）。手势见 assets/js/home.js（绑 .winbody）。 */
   .winbody{flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;}
-  .winbody::-webkit-scrollbar{width:6px;}
+  .winbody{scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+  .winbody::-webkit-scrollbar{width:6px;height:6px;}
+  .winbody::-webkit-scrollbar-track{background:transparent;}
   .winbody::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
   .navcol{display:none;}
   .window .winbody>.side{width:auto;flex:none;border-right:none;overflow:visible;justify-content:flex-start;padding:24px 24px 20px;gap:12px;will-change:transform;}

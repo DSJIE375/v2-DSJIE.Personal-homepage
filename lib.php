@@ -100,6 +100,14 @@ function load_data(): array {
     });
 }
 
+/** 称呼人的名字：昵称优先，留空回退站点名。$data 可传全量数据或 site 数组。 */
+function site_nickname($data = null): string {
+    if ($data === null) $data = load_data();
+    $site = (isset($data['site']) && is_array($data['site'])) ? $data['site'] : (is_array($data) ? $data : []);
+    $nick = trim((string)($site['nickname'] ?? ''));
+    return $nick !== '' ? $nick : trim((string)($site['name'] ?? ''));
+}
+
 /** 写前做保守权限修复；不自动开放 777，属主应由站长在面板中设置为 PHP-FPM 用户。 */
 function ensure_writable(string $file): void {
     if (is_file($file) && !is_writable($file)) @chmod($file, 0660);

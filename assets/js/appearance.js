@@ -12,7 +12,7 @@
 
   var d = document.documentElement;
   var KEYS = { accent: 'dsjie_accent', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh' };
-  var PRESETS = ['#111827', '#2563eb', '#0f766e', '#b45309', '#9d174d', '#6d28d9'];
+  var PRESETS = ['#111827', '#ff6900', '#2563eb', '#0f766e', '#b45309', '#9d174d', '#6d28d9'];
   var pop = null, opened = false, curBtn = null;
   var accentFrame = 0, pendingAccent = '';
 
@@ -90,6 +90,20 @@
       '<div class="lk-sec"><div class="lk-label">字号 <b data-v="fs"></b></div><input class="lk-range" type="range" min="50" max="200" step="5" data-k="fs" aria-label="字号"></div>' +
       '<div class="lk-sec"><div class="lk-label">粗细 <b data-v="fw"></b></div><input class="lk-range" type="range" min="200" max="1000" step="100" data-k="fw" aria-label="粗细"></div>' +
       '<div class="lk-sec"><div class="lk-label">行距 <b data-v="lh"></b></div><input class="lk-range" type="range" min="100" max="180" step="5" data-k="lh" aria-label="行距"></div>' +
+      '<div class="lk-sec"><div class="lk-label">视觉特效</div><div class="lk-fx">' +
+      '<div class="lk-fx-row"><span>樱花飘落</span><button type="button" class="lk-switch" data-fx="sakura" role="switch" aria-label="樱花飘落"></button></div>' +
+      '<div class="lk-fx-row"><span>雪花飘落</span><button type="button" class="lk-switch" data-fx="snow" role="switch" aria-label="雪花飘落"></button></div>' +
+      '<div class="lk-fx-row"><span>枫叶跟随</span><button type="button" class="lk-switch" data-fx="maple" role="switch" aria-label="枫叶跟随"></button></div>' +
+      '<div class="lk-fx-row"><span>星光拖尾</span><button type="button" class="lk-switch" data-fx="sparkle" role="switch" aria-label="星光拖尾"></button></div>' +
+      '<div class="lk-fx-row"><span>点击气泡</span><button type="button" class="lk-switch" data-fx="bubble" role="switch" aria-label="点击气泡"></button></div>' +
+      '<div class="lk-fx-row"><span>点击爱心</span><button type="button" class="lk-switch" data-fx="heart" role="switch" aria-label="点击爱心"></button></div>' +
+      '<div class="lk-fx-row"><span>雨滴</span><button type="button" class="lk-switch" data-fx="rain" role="switch" aria-label="雨滴"></button></div>' +
+      '<div class="lk-fx-row"><span>气泡上升</span><button type="button" class="lk-switch" data-fx="rise" role="switch" aria-label="气泡上升"></button></div>' +
+      '<div class="lk-fx-row"><span>萤火虫</span><button type="button" class="lk-switch" data-fx="firefly" role="switch" aria-label="萤火虫"></button></div>' +
+      '<div class="lk-fx-row"><span>生日纸屑</span><button type="button" class="lk-switch" data-fx="confetti" role="switch" aria-label="生日纸屑"></button></div>' +
+      '<div class="lk-fx-row"><span>季节自动</span><button type="button" class="lk-switch" data-fx="season" role="switch" aria-label="季节自动"></button></div>' +
+      '<div class="lk-fx-note">季节自动开时，飘落按季节选</div>' +
+      '</div></div>' +
       '<button type="button" class="lk-reset">恢复默认外观</button>';
     document.body.appendChild(pop);
 
@@ -99,8 +113,30 @@
       if (!t || !t.closest) return;
       var sw = t.closest('.lk-swatches .lk-sw');
       if (sw) { setAccent(sw.getAttribute('data-accent') || ''); return; }
+      var fxBtn = t.closest('.lk-switch');
+      if (fxBtn && fxBtn.disabled) return;
+      if (fxBtn && window.dsjieFx) {
+        var name = fxBtn.getAttribute('data-fx');
+        window.dsjieFx.set(name, !window.dsjieFx.get()[name]);
+        sync();
+        return;
+      }
       if (t.closest('.lk-reset')) { resetAll(); return; }
     });
+    if (window.dsjieFx) {
+      var fx = window.dsjieFx.get();
+      pop.querySelectorAll('.lk-switch').forEach(function (b) {
+        var name = b.getAttribute('data-fx');
+        var on = !!fx[name];
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        /* 季节自动开时樱花/雪花/气泡上升由季节决定，开关暂时让位 */
+        var locked = !!fx.season && (name === 'sakura' || name === 'snow' || name === 'rise');
+        b.disabled = locked;
+        var row = b.closest('.lk-fx-row');
+        if (row) row.classList.toggle('lk-fx-locked', locked);
+      });
+    }
     var color = pop.querySelector('.lk-color input');
     // 取色器拖动期间只在每帧应用一次 CSS 变量，不同步面板、不写 localStorage，避免高频布局/存储开销。
     color.addEventListener('input', function () {
@@ -139,6 +175,7 @@
   function resetAll() {
     [KEYS.accent, KEYS.fs, KEYS.fw, KEYS.lh].forEach(function (k) { save(k, ''); });
     applyAccent(''); applyFs(100); applyFw(700); applyLh(100);
+    if (window.dsjieFx) window.dsjieFx.reset();
     /* 站点默认字号（装修中心里的 ui_font_scale） */
     var UI = window.__UI || {};
     var base = parseInt(UI.font_scale || '100', 10);
@@ -167,6 +204,20 @@
     pop.querySelector('[data-v="fs"]').textContent = fs + '%';
     pop.querySelector('[data-v="fw"]').textContent = fw;
     pop.querySelector('[data-v="lh"]').textContent = lh + '%';
+    if (window.dsjieFx) {
+      var fx = window.dsjieFx.get();
+      pop.querySelectorAll('.lk-switch').forEach(function (b) {
+        var name = b.getAttribute('data-fx');
+        var on = !!fx[name];
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-checked', on ? 'true' : 'false');
+        /* 季节自动开时樱花/雪花/气泡上升由季节决定，开关暂时让位 */
+        var locked = !!fx.season && (name === 'sakura' || name === 'snow' || name === 'rise');
+        b.disabled = locked;
+        var row = b.closest('.lk-fx-row');
+        if (row) row.classList.toggle('lk-fx-locked', locked);
+      });
+    }
     var color = pop.querySelector('.lk-color input');
     if (/^#[0-9a-fA-F]{6}$/.test(accent)) color.value = accent;
   }

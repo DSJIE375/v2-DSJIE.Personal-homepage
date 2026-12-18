@@ -24,6 +24,8 @@ if (empty($_GET['preview'])) visit_log(); // 访问统计（后台装修预览�
 $lgraw = trim((string)($s['logo'] ?? ''));
 $lgicon = is_img_url($lgraw) ? $lgraw : '';
 $font_mode = site_font_mode($s);
+// 音乐：开关开着但没有启用曲目时 enabled=false，前台不输出播放器脚本、也不渲染入口
+$music_public = music_public();
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN" data-section="about" data-font="<?= e($font_mode) ?>" data-density="<?= e($ui['density']) ?>" data-motion="<?= e($ui['motion'] === 'off' ? 'off' : 'on') ?>">
@@ -100,17 +102,19 @@ window.__CONTENT_VERSION=<?= json_encode($content_version, $enc) ?>;
 window.__SITE_VERSION=<?= json_encode($site_version, $enc) ?>;
 window.SLOGANS=<?= $slogans_js ?>;
 window.__SITE_NAME=<?= json_encode((string)($s['name'] ?? ''), $enc) ?>;
+window.__NICKNAME=<?= json_encode(site_nickname($s), $enc) ?>;
 window.__CUSTOM_PAGES=[];
 window.__SITE_LOGO=<?= json_encode($lgicon, $enc) ?>;
 window.FESTIVAL_CONFIG=<?= json_encode([
   'enabled' => (string)($s['festival_theme'] ?? '1') !== '0',
 ], $enc) ?>;
 window.__PRIVACY=<?= json_encode(privacy_config(), $enc) ?>;
-window.MUSIC=<?= json_encode(music_public(), $enc) ?>;
+window.MUSIC=<?= json_encode($music_public, $enc) ?>;
 window.BIRTHDAY_CONFIG=<?= json_encode([
   'enabled' => (string)($s['birthday_enabled'] ?? '0') === '1',
   'calendar' => (string)($s['birthday_calendar'] ?? 'solar'),
   'date' => (string)($s['birthday_date'] ?? ''),
+  'year' => (int)($s['birthday_year'] ?? 0),
   'message' => (string)($s['birthday_message'] ?? ''),
 ], $enc) ?>;
 </script>
@@ -123,6 +127,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="<?= asset_url('assets/js/tour.js') ?>"></script>
 <script>window.__SW_VERSION=<?= json_encode(is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') ?>;</script>
 <script src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
+<script src="<?= asset_url('assets/js/effects.js') ?>"></script>
 <script src="<?= asset_url('assets/js/appearance.js') ?>"></script>
 <script src="<?= asset_url('assets/js/birthday.js') ?>"></script>
 <script src="<?= asset_url('assets/js/share.js') ?>"></script>
@@ -130,7 +135,8 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="<?= asset_url('assets/js/live.js') ?>"></script>
 <script src="<?= asset_url('assets/js/search.js') ?>"></script>
 <script src="<?= asset_url('assets/js/notify.js') ?>"></script>
-<script src="<?= asset_url('assets/js/music.js') ?>"></script>
+<?php if (!empty($music_public['enabled'])): ?><script src="<?= asset_url('assets/js/music.js') ?>"></script>
+<?php endif; ?>
 <script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 <script src="<?= asset_url('assets/js/typewriter.js') ?>"></script>
 </body>

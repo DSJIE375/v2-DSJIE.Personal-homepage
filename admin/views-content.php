@@ -68,6 +68,7 @@ function field_input(array $f, string $v, array $ctx = []): void {
         if (preg_match('/^\d{4}-(\d{2})-(\d{2})$/', $dateValue, $dateParts)) $dateValue = $dateParts[1] . '-' . $dateParts[2];
         echo '<input type="text" name="' . e($key) . '" value="' . e($dateValue) . '" placeholder="MM-DD" maxlength="5" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" inputmode="numeric">';
     }
+    elseif ($t === 'year') echo '<input type="number" name="' . e($key) . '" value="' . e($v) . '" placeholder="例如 2003" min="1900" max="2100" inputmode="numeric">';
     elseif ($t === 'date') echo '<input type="date" name="' . e($key) . '" value="' . e($v) . '">';
     elseif ($t === 'textarea') echo '<textarea name="' . e($key) . '" rows="4">' . e($v) . '</textarea>';
     elseif ($t === 'big') echo '<textarea name="' . e($key) . '" rows="10">' . e($v) . '</textarea>';
@@ -232,18 +233,18 @@ function view_list(string $t, array $defs, array $rows): void {
        . '<button class="mini" name="batch" value="publish" type="submit">定时发布</button>'
        . '</form>';
 
-    echo '<div class="tblwrap"><table class="tbl"><thead><tr><th class="pick"><input type="checkbox" class="pickall" data-target="batchForm-' . e($t) . '" aria-label="全选"></th><th>状态</th>';
-    foreach ($cols as $f) echo '<th title="' . e((string)($f['label'] ?? '')) . '">' . e(list_col_label($f)) . '</th>';
+    echo '<div class="tblwrap"><table class="tbl tbl-list"><thead><tr><th class="pick"><input type="checkbox" class="pickall" data-target="batchForm-' . e($t) . '" aria-label="全选"></th><th class="col-status">状态</th>';
+    foreach ($cols as $f) echo '<th class="col-' . e(preg_replace('/[^a-z0-9_-]/i', '', (string)$f['key'])) . '" title="' . e((string)($f['label'] ?? '')) . '">' . e(list_col_label($f)) . '</th>';
     echo '<th class="ops">操作</th></tr></thead><tbody>';
     foreach ($rows as $rowIndex => $r) {
         $rid = (string)($r['id'] ?? '');
         $state = admin_item_state($r);
         echo '<tr' . ($state !== 'live' ? ' class="row-' . $state . '"' : '') . '>';
         echo '<td class="pick" data-label="选择"><input type="checkbox" class="pickitem" name="ids[]" value="' . e($rid) . '" form="batchForm-' . e($t) . '" aria-label="选中这条"></td>';
-        echo '<td data-label="状态">' . ui_status_badge($state, $state === 'scheduled' ? (string)($r['publish_at'] ?? '') : '') . '</td>';
+        echo '<td class="col-status" data-label="状态">' . ui_status_badge($state, $state === 'scheduled' ? (string)($r['publish_at'] ?? '') : '') . '</td>';
         foreach ($cols as $f) {
             $v = (string)($r[$f['key']] ?? '');
-            echo '<td data-label="' . e($f['label']) . '">';
+            echo '<td class="col-' . e(preg_replace('/[^a-z0-9_-]/i', '', (string)$f['key'])) . '" data-label="' . e($f['label']) . '">';
             if ($f['type'] === 'upload' && $v !== '') {
                 if (($f['dir'] ?? '') === 'uploads') echo '<img class="thumb" src="../' . e(media_thumb($v, 120)) . '" alt="" loading="lazy" decoding="async">';
                 else echo '<a href="../' . e($v) . '" target="_blank">' . e(basename($v)) . '</a>';
@@ -346,7 +347,7 @@ function view_form(string $t, array $defs, array $item): void {
     // 新增默认值：日期填今天；图库可从媒体库带图进来
     if ($isNew) {
         if (empty($item['date'])) {
-            $item['date'] = $t === 'essays' ? date('Y.m.d') : ($t === 'gallery' ? date('Y.m') : date('Y-m-d'));
+            $item['date'] = $t === 'gallery' ? date('Y-m') : date('Y-m-d');
         }
         if ($t === 'gallery' && !empty($_GET['img'])) {
             $img = ltrim((string)$_GET['img'], '/');

@@ -41,24 +41,78 @@
 
   function ls(k, dflt) { try { var v = localStorage.getItem(k); return (v === null || v === '') ? dflt : v; } catch (e) { return dflt; } }
   function save(k, v) { try { if (v === null || v === '') localStorage.removeItem(k); else localStorage.setItem(k, String(v)); } catch (e) {} }
+  /* toast 显隐 class 必须与 CSS 一致：components.css 里是 .toast.show
+     （home.js / appearance.js / share.js 也都用 show）。这里以前误用 on，
+     CSS 里没有 .toast.on，opacity 一直是 0，所以主题/语言/点赞的提示全都看不见。
+     计时器统一用 t._h，和 home.js 共用同一个 #toast 时互相清掉对方的定时器，
+     不会出现提示被上一次的定时器提前关掉。 */
   function toast(msg) {
     var t = document.getElementById('toast');
+    if (!t && document.body) {
+      /* 独立页面（隐私/内容/错误页）没有 #toast 元素，自建一个兜底，
+         样式内联照抄 .toast，免得那些页面点了语言切换毫无反馈。 */
+      t = document.createElement('div');
+      t.id = 'toast';
+      t.className = 'toast';
+      t.setAttribute('role', 'status');
+      t.setAttribute('aria-live', 'polite');
+      t.__dsjieFallback = true;
+      t.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);' +
+        'background:var(--accent,var(--t1,#222));color:var(--accent-tx,var(--btntx,#fff));font-size:14px;' +
+        'padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:900;' +
+        'max-width:calc(100vw - 32px);text-align:center;';
+      document.body.appendChild(t);
+    }
     if (!t) return;
     t.textContent = msg;
-    t.classList.add('on');
+    t.classList.remove('on');
+    t.classList.add('show');
+    if (t.__dsjieFallback) { t.style.opacity = '1'; t.style.transform = 'translateX(-50%) translateY(0)'; }
+    clearTimeout(t._h);
     clearTimeout(t.__tm);
-    t.__tm = setTimeout(function () { t.classList.remove('on'); }, 1800);
+    t._h = setTimeout(function () {
+      t.classList.remove('show');
+      if (t.__dsjieFallback) { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(20px)'; }
+    }, 2200);
   }
 
   /* ================= 主题：系统 / 浅色 / 深色 三态 ================= */
   var MODES = ['system', 'light', 'dark'];
   var MODE_LABEL = { system: '跟随系统', light: '浅色', dark: '深色' };
+  var MODE_LABEL_EN = { system: 'Follow system', light: 'Light', dark: 'Dark' };
+  var MODE_LABEL_JA = { system: 'システムに合わせる', light: 'ライト', dark: 'ダーク' };
+  var MODE_LABEL_KO = { system: '시스템 설정 따름', light: '라이트', dark: '다크' };
+  function modeLabels() {
+    if (typeof curLang === 'undefined' || !curLang || curLang === 'zh') return null;
+    if (curLang === 'ja') return MODE_LABEL_JA;
+    if (curLang === 'ko') return MODE_LABEL_KO;
+    return MODE_LABEL_EN;
+  }
+  /* curLang 在下方语言段才赋值，这里只在点击/启动后调用，那时已有值；
+     首次 applyTheme 时 curLang 还是 undefined，按中文走，boot 里会再刷一次。 */
+  function modeToast(mode) {
+    var labels = modeLabels();
+    if (!labels) return '外观：' + MODE_LABEL[mode];
+    var prefix = curLang === 'ja' ? '外観：' : (curLang === 'ko' ? '화면: ' : 'Appearance: ');
+    return prefix + labels[mode];
+  }
 
   function applyTheme(mode) {
     var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     d.setAttribute('data-theme', dark ? 'dark' : 'light');
     d.setAttribute('data-theme-mode', mode);
     window.__themeMode = mode;
+    /* 按钮本身也标明当前档位：跟随系统→浅色在系统为浅色时画面不变，
+       光靠明暗看不出点了没，title/aria-pressed 至少能查、读屏能念。 */
+    var btn = document.getElementById('themeBtn');
+    if (btn) {
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      var suffix = '（点击切换）';
+      if (typeof curLang !== 'undefined' && curLang && curLang !== 'zh') {
+        suffix = curLang === 'ja' ? '（クリックで切替）' : (curLang === 'ko' ? ' (클릭하여 전환)' : ' (click to switch)');
+      }
+      btn.title = modeToast(mode) + suffix;
+    }
     if (typeof window.__dsjieApplyAccent === 'function' && window.__dsjieAccent) {
       window.__dsjieApplyAccent(window.__dsjieAccent);
     }
@@ -78,9 +132,19 @@
     var cur = currentMode();
     var next = MODES[(MODES.indexOf(cur) + 1) % MODES.length];
     applyTheme(next);
-    save('dsjie_theme', next === 'system' ? '' : next);
-    toast(MODE_LABEL[next]);
-    btn.classList.toggle('turn');
+    /* system 也要原样存：以前存空串表示「没选过」，currentMode 就会回落到
+       站长设的 default_theme，站长默认不是 system 时三态循环会卡住跳档。
+       theme-init.js 和各独立页的内联脚本都认 'system' 这个值。 */
+    save('dsjie_theme', next);
+    /* 第一下「跟随系统→浅色」在系统浅色时明暗不变，必须靠 toast 明说档位；
+       图标每次转一圈（add 后定时 remove，和 home.js 的 turn 一致，
+       以前 toggle 是转过去就停在 180°，下次再转回来）。 */
+    toast(modeToast(next));
+    btn.classList.remove('turn');
+    void btn.offsetWidth;
+    btn.classList.add('turn');
+    clearTimeout(btn.__turnTm);
+    btn.__turnTm = setTimeout(function () { btn.classList.remove('turn'); }, 420);
   }, true);
 
   if (window.matchMedia) {
@@ -217,8 +281,12 @@
   function translateText(node) {
     if (skipNode(node)) return;
     var raw = node.nodeValue;
-    if (!raw || !raw.trim()) return;
+    if (!raw) return;
+    /* 纯空格节点也要记原文：版权行 </strong> 与 </a> 之间那个空格就是独立的
+       纯空格文本节点，以前在这里直接 return、没记 origText，
+       cleanPunctSpaces 把它清掉后切回中文也还原不回来。 */
     if (!origText.has(node)) origText.set(node, raw);
+    if (!raw.trim()) return;
     var base = origText.get(node);
     var lead = base.match(/^\s*/)[0];
     var tail = base.match(/\s*$/)[0];
@@ -266,6 +334,53 @@
     }
   }
 
+  /* 清理标点前的多余空格（英文 "(visit) ," 就是这么来的）：
+     版权行结构是 <a><strong>Xiaomi MiSans （点我前往）</strong> </a>，<a>…
+     逗号前的空格是 </strong> 后、</a> 内的纯空格文本节点，逗号在 </a> 外的
+     另一个文本节点里。translateText 对纯空格节点直接 return，
+     setNodeText 只看紧邻的 nextSibling（强文本的下一个是那个空格、不是逗号），
+     两处都够不着它。以前的清理 pass 只写在 setLang 里：手动切换语言时有效，
+     但刷新页面走 boot（已存英文时只 translateTree）、SPA 新增节点走 observer，
+     这两条路都没跑清理，所以看起来「修了多次没生效」。
+     现在收成一个函数，三条路都调用（见 translateTree 末尾与 observer）。 */
+  var PUNCT = ',.;:!?)\u3001\u3002\uff1b\uff1a\uff01\uff1f\uff09'; // , . ; : ! ? ) 、。；：！？）
+  var PUNCT_LEAD = new RegExp('^\\s*[' + PUNCT + ']');
+  var SPACE_BEFORE_PUNCT = new RegExp('[ \\t\\u00a0]+([' + PUNCT + '])', 'g');
+  function cleanPunctSpaces(root) {
+    if (curLang === 'zh' || !root) return;
+    var nodes = [];
+    if (root.nodeType === 3) nodes.push(root);
+    else {
+      var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      var n;
+      while ((n = walker.nextNode())) nodes.push(n);
+    }
+    /* 每个节点「下一个有内容的文本节点」是谁，倒着扫一遍算好：
+       空格节点要看的逗号可能隔着 </a> 等元素边界，只能按文档顺序找；
+       中间夹的纯空格节点跳过，代码/预排版等 skipNode 节点当屏障不跨。 */
+    var nextIdx = new Array(nodes.length);
+    var next = -1;
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      nextIdx[i] = next;
+      var v0 = nodes[i].nodeValue || '';
+      if (v0.trim()) next = skipNode(nodes[i]) ? -1 : i;
+    }
+    for (var j = 0; j < nodes.length; j++) {
+      var node = nodes[j];
+      var v = node.nodeValue;
+      if (!v || !/\s/.test(v) || skipNode(node)) continue;
+      /* 没被 translateText 记过原文的纯空格节点在这里补记，
+         这样 setLang 切回中文时 restore 能把空格原样放回去；
+         非纯空格节点不补记，免得把已翻译文本误记成原文。 */
+      if (!origText.has(node) && !v.trim()) origText.set(node, v);
+      var nv = v.replace(SPACE_BEFORE_PUNCT, '$1');
+      if (/\s$/.test(nv) && nextIdx[j] >= 0 && PUNCT_LEAD.test(nodes[nextIdx[j]].nodeValue || '')) {
+        nv = nv.replace(/\s+$/, '');
+      }
+      if (nv !== v) { writing = true; node.nodeValue = nv; writing = false; }
+    }
+  }
+
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
   function translateAttrs(el) {
     if (!el || el.nodeType !== 1 || skipNode(el)) return;
@@ -310,6 +425,10 @@
       if (tv === null) tv = lookupLoose(key, curLang);
       if (tv !== null) el.textContent = tv;
     }
+    /* 整页翻译（boot / setLang 都走 translateTree(document.body)）后统一清
+       标点前空格；局部子树翻译不在这里清——逗号可能在子树外，
+       由 observer 在整批节点处理完后对 document.body 清一次。 */
+    if (root === document.body) cleanPunctSpaces(document.body);
   }
 
   function untranslated() {
@@ -348,21 +467,12 @@
       for (var a in store) { if (el.getAttribute(a) !== store[a]) el.setAttribute(a, store[a]); }
     });
     writing = false;
-    if (lang !== 'zh') {
-      translateTree(document.body);
-      var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      var n; writing = true;
-      while ((n = w.nextNode())) {
-        var v = n.nodeValue.replace(/\s+([,.;:!?])/g, '$1');
-        if (/^\s+$/.test(v)) {
-          var el = n, nx = null;
-          while (el && el !== document.body) { if (el.nextSibling) { nx = el.nextSibling; break; } el = el.parentNode; }
-          if (nx && /^\s*[,.;:!?)]/.test(nx.nodeValue || '')) v = '';
-        }
-        if (v !== n.nodeValue) n.nodeValue = v;
-      }
-      writing = false;
-    }
+    /* translateTree(document.body) 末尾已带 cleanPunctSpaces，
+       以前这里单独写的那段清理只覆盖手动切换、覆盖不到 boot/observer，已删。
+       切回中文时上面的 restore 会把纯空格节点也还原（origText 已记录）。 */
+    if (lang !== 'zh') translateTree(document.body);
+    /* 主题按钮 title 是按语言写的，切语言后刷新一遍，免得留旧语言/旧档位 */
+    applyTheme(currentMode());
     document.dispatchEvent(new CustomEvent('dsjie:lang', { detail: { lang: lang } }));
   }
 
@@ -525,21 +635,27 @@
   /* ================= 启动 ================= */
   function boot() {
     addLangButtons();
-    if (curLang !== 'zh') translateTree(document.body);
+    applyTheme(currentMode()); // curLang 此时已有值，刷新主题按钮 title 的语言
+    if (curLang !== 'zh') translateTree(document.body); // 含 cleanPunctSpaces，刷新页面也是英文时不再留 " ,"
     d.setAttribute('lang', (CFG.langs[curLang] && CFG.langs[curLang].html) || 'zh-CN');
     markVotes(document);
 
     // SPA 会整块换内容，盯着 DOM 变化补翻译 / 补点赞状态
     if (window.MutationObserver) {
       var mo = new MutationObserver(function (records) {
+        var needClean = false;
         for (var i = 0; i < records.length; i++) {
           var added = records[i].addedNodes;
           for (var j = 0; j < added.length; j++) {
             var node = added[j];
-            if (node.nodeType === 1) { markVotes(node); if (curLang !== 'zh') translateTree(node); }
-            else if (node.nodeType === 3 && curLang !== 'zh') translateTree(node);
+            if (node.nodeType === 1) { markVotes(node); if (curLang !== 'zh') { translateTree(node); needClean = true; } }
+            else if (node.nodeType === 3 && curLang !== 'zh') { translateTree(node); needClean = true; }
           }
         }
+        /* 新增子树翻译完，对整页清一次标点前空格：空格/逗号可能一个在
+           新增节点内、一个在它外面的老节点里，只清子树够不着。
+           cleanPunctSpaces 只改 nodeValue，observer 没监听 characterData，不会自触发。 */
+        if (needClean) cleanPunctSpaces(document.body);
       });
       mo.observe(document.body, { childList: true, subtree: true });
     }

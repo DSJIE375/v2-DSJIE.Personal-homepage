@@ -32,6 +32,16 @@
     var i = idxFromHash();
     if(i >= 0 && i !== cur) render(i);
   });
+  /* 浏览器返回（bfcache 恢复）：过渡可能卡在中间帧、内容空白/导航塌缩，
+     按当前 hash 重新渲染对应板块并清掉残留过渡类 */
+  window.addEventListener('pageshow', function(e){
+    if(!e.persisted) return;
+    document.querySelectorAll('.sec-in').forEach(function(el){ el.classList.remove('sec-in'); });
+    var i = idxFromHash();
+    render(i >= 0 ? i : cur);
+    if(typeof navPos === 'function') navPos();
+    if(typeof gup === 'function') gup();
+  });
   /* 键盘：焦点在导航/进度点上时方向键切换分区（不抢内容区滚动） */
   document.addEventListener('keydown', function(e){
     var t = e.target;

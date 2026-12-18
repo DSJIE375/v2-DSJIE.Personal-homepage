@@ -9,7 +9,7 @@
 ?>
 <aside class="side">
   <div class="avatar"><?= avatar_markup($s) ?></div>
-  <h1 class="dname"><?= e($s['name']) ?></h1>
+  <h1 class="dname"><?= e(site_nickname($s)) ?></h1>
   <p class="dslogan"><span class="typer" data-typed><?= e($sl1) ?></span><i class="caret" aria-hidden="true"></i></p>
   <?= $hero_now_html ?>
   <?php if ($welcome !== ''): ?><p class="dwelcome"><?= e($welcome) ?></p><?php endif; ?>
