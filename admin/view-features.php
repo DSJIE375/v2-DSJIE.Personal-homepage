@@ -45,13 +45,17 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
     /* 订阅名单管理 */
     if ($do === 'subscriber_delete') {
         $email = strtolower(trim((string)($_POST['email'] ?? '')));
-        feat_update(static function (array $d) use ($email) {
+        $removed = feat_update(static function (array $d) use ($email) {
+            $before = count((array)$d['subscribers']);
             $d['subscribers'] = array_values(array_filter((array)$d['subscribers'], static function ($s) use ($email) {
                 return strtolower((string)($s['email'] ?? '')) !== $email;
             }));
-            return [$d, null];
+            $n = $before - count($d['subscribers']);
+            return [$n > 0 ? $d : null, $n];
         });
-        return '已从订阅名单移除 ' . $email . '。';
+        return $removed > 0
+            ? '已从订阅名单移除 ' . $email . '。'
+            : '订阅名单里没有这个邮箱，可能已经被移除。';
     }
 
     /* 内容版本回滚 */
@@ -104,7 +108,9 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
             return '密码不对，没有重新生成恢复码。';
         }
         [$codes, $hashes] = feat_totp_new_recovery_codes();
-        feat_totp_save(['totp_recovery' => $hashes]);
+        if (!feat_totp_save(['totp_recovery' => $hashes])) {
+            return '保存失败：账号文件写入失败（可能已损坏或 data/ 目录不可写），旧恢复码仍然有效。';
+        }
         $_SESSION['totp_new_recovery'] = $codes;
         return '新的恢复码已生成，旧的全部作废。马上抄下来存好（只显示这一次）。';
     }
@@ -118,7 +124,9 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         if (!feat_totp_verify(feat_totp_secret(), $code) && !feat_totp_use_recovery($code)) {
             return '动态码/恢复码不对，没有关闭。手机丢了可以用恢复码。';
         }
-        feat_totp_save(['totp_secret' => null, 'totp_recovery' => null]);
+        if (!feat_totp_save(['totp_secret' => null, 'totp_recovery' => null])) {
+            return '保存失败：账号文件写入失败（可能已损坏或 data/ 目录不可写），两步验证仍然开启。';
+        }
         return '两步验证已关闭，登录只用账号密码了。';
     }
     return null;

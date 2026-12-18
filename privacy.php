@@ -79,12 +79,12 @@ $storageRows = [
 <title>隐私说明 · <?= e($siteName) ?></title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
-<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
+<?= theme_init_script($site) ?>
 <link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
 <style>
-:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
-html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
+:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#4b5563;--t3:#5f6b7a;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;color-scheme:light;}
+html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#b8b8b8;--t3:#949494;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;color-scheme:dark;}
 *{box-sizing:border-box;}
 body{margin:0;background:var(--bg);color:var(--t2);line-height:1.75;
   font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;

@@ -12,31 +12,39 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
 
 function heatmap_daily_counts(): array
 {
-    $f     = __DIR__ . '/data/visits.php';
+    // 与侧栏「累计浏览」同一口径：只算真人访问（爬虫不计，见 lib_visits.php
+    // visit_counter_bump），归档日志 visits_1.php 一并算，免得两边数字对不上。
+    $files = [__DIR__ . '/data/visits_1.php', __DIR__ . '/data/visits.php'];
     $cache = __DIR__ . '/data/heatmap_cache.json';
-    $vm    = is_file($f) ? filemtime($f) : 0;
+    // 缓存签名带文件大小：同一秒内新增访问 mtime 不变，只看 mtime 会读到旧数
+    $sig = '';
+    foreach ($files as $f) {
+        $sig .= is_file($f) ? filemtime($f) . ':' . filesize($f) . ';' : '0:0;';
+    }
     if (is_file($cache)) {
         $rawCache = preg_replace('/^<\?php exit;\/\//', '', (string)file_get_contents($cache));
         $c = json_decode((string)$rawCache, true);
-        if (is_array($c) && (($c['gen'] ?? 0) > time() - 600) && (($c['vm'] ?? -1) === $vm)) {
+        if (is_array($c) && (($c['gen'] ?? 0) > time() - 600) && (($c['sig'] ?? '') === $sig)) {
             return $c['days'] ?? [];
         }
     }
     $days = [];
-    if (is_file($f)) {
+    foreach ($files as $f) {
+        if (!is_file($f)) continue;
         foreach (file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
             $p = strpos($line, '{');
             if ($p === false) continue;
             $j = json_decode(substr($line, $p), true);
-            $t = is_array($j) ? (string)($j['t'] ?? '') : '';
+            if (!is_array($j) || !empty($j['bot'])) continue; // 爬虫不计，与累计浏览一致
+            $t = (string)($j['t'] ?? '');
             if (strlen($t) >= 10) {
                 $d        = substr($t, 0, 10);
                 $days[$d] = ($days[$d] ?? 0) + 1;
             }
         }
-        ksort($days);
     }
-    $cacheJson = json_encode(['gen' => time(), 'vm' => $vm, 'days' => $days], JSON_UNESCAPED_UNICODE);
+    ksort($days);
+    $cacheJson = json_encode(['gen' => time(), 'sig' => $sig, 'days' => $days], JSON_UNESCAPED_UNICODE);
     if (class_exists('DsjieStorage')) {
         DsjieStorage::writeAtomic($cache, (string)$cacheJson);
     } else {
@@ -100,30 +108,42 @@ function render_heatmap_html(): string
                 }
             }
             if ($colMonth > 0 && $colMonth !== $lastMonth) {
-                $months .= '<span data-month="' . $colMonthKey . '">' . $colMonth . '&#26376;</span>';
+                // 偶数月打标记：卡片窄时 CSS 隔月隐藏标签，免得挤成一团
+                $even = ($colMonth % 2 === 0) ? ' data-m-even="1"' : '';
+                $months .= '<span data-month="' . $colMonthKey . '"' . $even . '>' . $colMonth . '&#26376;</span>';
                 $lastMonth = $colMonth;
             } else {
                 $months .= '<span></span>';
             }
         }
 
-        // 跨年占位 / 未来日期：淡色空格，不带数据属性（不可点选）
-        if (!$inYear || $fut) {
-            $cells .= "<i class='hm-cell hm-fut'></i>";
+        // 跨年占位：几乎透明，只为补齐周列
+        if (!$inYear) {
+            $cells .= "<i class='hm-cell hm-out' aria-hidden='true'></i>";
             continue;
         }
-        $cells .= "<i class='hm-cell hm-l{$lv}' data-d='{$key}' data-n='{$n}'></i>";
+        // 本年还没到的日子（12 月下旬等）：浅色描边空格补齐整年，悬停能看到日期，
+        // 不带 data-d 所以不可点选，免得右侧留一大片空白像没画完
+        if ($fut) {
+            $cells .= "<i class='hm-cell hm-fut' title='{$key} · 还没到' aria-hidden='true'></i>";
+            continue;
+        }
+        // title/aria-label 兜底：JS 浮层没起来时悬停也能看到日期+次数，读屏也能念
+        $label = "{$key} · {$n} 次访问";
+        $cells .= "<i class='hm-cell hm-l{$lv}' data-d='{$key}' data-n='{$n}'"
+                . " title='{$label}' role='img' aria-label='{$label}'></i>";
     }
 
-    return "<div class='hm-wrap'>"
+    // 整年一屏：53 周全部摊进卡片宽度（CSS 用 1fr 自适应），不横滑；
+    // 月份行与格子行共用同一套列宽所以永远对齐。--hm-cols 供 JS 就近判定参考。
+    $cols = (int)ceil($span / 7);
+    return "<div class='hm-wrap' style='--hm-cols:{$cols}'>"
          . "<div class='hm-head'><b>浏览热力图</b><span>{$year} 年 · {$total} 次访问</span></div>"
-         . "<div class='hm-scroll'>"
-         . "<div class='hm-months'>" . $months . "</div>"
+         . "<div class='hm-months' aria-hidden='true'>" . $months . "</div>"
          . "<div class='hm-grid'>" . $cells . "</div>"
-         . "</div>"
          . "<div class='hm-legend'><span>少</span>"
-         . "<i class='hm-cell hm-l0'></i><i class='hm-cell hm-l1'></i><i class='hm-cell hm-l2'></i>"
-         . "<i class='hm-cell hm-l3'></i><i class='hm-cell hm-l4'></i><span>多</span></div>"
-         . "<div class='hm-read'></div>"
+         . "<i class='hm-cell hm-l0' aria-hidden='true'></i><i class='hm-cell hm-l1' aria-hidden='true'></i><i class='hm-cell hm-l2' aria-hidden='true'></i>"
+         . "<i class='hm-cell hm-l3' aria-hidden='true'></i><i class='hm-cell hm-l4' aria-hidden='true'></i><span>多</span></div>"
+         . "<div class='hm-read' aria-live='polite'>点一个格子看那天的访问次数</div>"
          . "</div>";
 }

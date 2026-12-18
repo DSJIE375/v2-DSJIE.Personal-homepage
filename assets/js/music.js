@@ -8,7 +8,27 @@
   'use strict';
 
   var cfg = window.MUSIC;
-  if (!cfg || !cfg.enabled || !cfg.tracks || !cfg.tracks.length) return;
+  if (!cfg) return;
+  /* 空歌单：前台不打扰访客；装修预览里给站长一个明确空状态 */
+  if (!cfg.enabled || !cfg.tracks || !cfg.tracks.length) {
+    if (cfg.empty && /[?&]preview=/.test(location.search)) {
+      var showEmpty = function () {
+        if (document.getElementById('mzEmpty')) return;
+        var box = document.createElement('div');
+        box.id = 'mzEmpty';
+        box.className = 'mz-toast on';
+        box.setAttribute('role', 'status');
+        box.textContent = '音乐播放器开着，但歌单是空的：去后台「音乐」添加并启用歌曲后，前台才会出现播放器。';
+        document.body.appendChild(box);
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showEmpty);
+      else showEmpty();
+    }
+    return;
+  }
+  /* 后台「手机端不显示」：手机宽度直接不初始化（与站点 767px 断点一致） */
+  var mobileQuery = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
+  if (cfg.mobile === false && mobileQuery && mobileQuery.matches) return;
   if (window.__mzInited) return;
   window.__mzInited = true;
 
@@ -19,6 +39,8 @@
   function store(key, value) {
     try {
       if (value === undefined) return localStorage.getItem(key);
+      /* 清除本地记录后本页内不再写回（播放进度每 4 秒写一次，不拦会几秒后自己长回来） */
+      if (window.__dsjieLocalCleared) return value;
       if (value === null) { localStorage.removeItem(key); return null; }
       localStorage.setItem(key, String(value));
     } catch (e) {}
@@ -103,6 +125,7 @@
       '<button type="button" class="mz-btn" id="mzNext" aria-label="下一首" title="下一首（Alt + →）">' + icon('next') + '</button>' +
       '<button type="button" class="mz-btn" id="mzMode" aria-label="播放模式"><span id="mzModeIco">' + icon('all') + '</span></button>' +
       '<button type="button" class="mz-btn" id="mzListBtn" aria-label="播放列表" aria-expanded="false" title="播放列表">' + icon('list') + '</button>' +
+      (cfg.download ? '<a class="mz-btn" id="mzDownload" href="#" download aria-label="下载当前歌曲" title="下载当前歌曲">' + icon('down') + '</a>' : '') +
       '<button type="button" class="mz-btn" id="mzCollapse" aria-label="收起播放器" title="收起">' + icon('collapse') + '</button>' +
     '</div>' +
     '<div class="mz-seekwrap">' +
@@ -169,8 +192,33 @@
     if (!title) return;
     title.textContent = t.title || '未命名曲目';
     title.title = t.title || '';
+    /* 歌手名常驻显示，不再被歌词盖掉（歌词只进歌单面板标题） */
+    var artist = el('mzArtist');
+    if (artist) {
+      artist.textContent = t.artist || cfg.title || '未知歌手';
+      artist.title = artist.textContent;
+    }
+    var dl = el('mzDownload');
+    if (dl) {
+      dl.href = t.src;
+      dl.setAttribute('download', (t.title || 'music') + '');
+      /* 站外音频浏览器不认 download 属性，点击会在新窗口打开原文件 */
+      if (/^https?:\/\//i.test(t.src) && t.src.indexOf(location.origin) !== 0) {
+        dl.target = '_blank';
+        dl.rel = 'noopener';
+        dl.title = '打开音频文件（站外链接，可能直接播放）';
+      } else {
+        dl.removeAttribute('target');
+        dl.title = '下载当前歌曲';
+      }
+    }
     if (t.cover) {
-      cover.innerHTML = '<img src="' + t.cover.replace(/"/g, '&quot;') + '" alt="">';
+      cover.innerHTML = '';
+      var img = document.createElement('img');
+      img.alt = '';
+      img.addEventListener('error', function () { cover.innerHTML = icon('note'); });
+      img.src = t.cover;
+      cover.appendChild(img);
     } else {
       cover.innerHTML = icon('note');
     }
@@ -279,8 +327,8 @@
   }
 
   function updateLyricDisplay(text, forceMeasure) {
+    /* 歌词只显示在歌单面板标题，播放器上的歌手名保持不动 */
     setLyricText(el('mzPanelTitle'), text, forceMeasure);
-    setLyricText(el('mzArtist'), text, forceMeasure);
   }
 
   function decodeLyrics(buffer) {
@@ -360,9 +408,15 @@
       .catch(function (error) {
         delete lyricsRequests[track.id];
         if (TRACKS[idx].id !== track.id) return;
-        host.textContent = '歌词加载失败，请检查 LRC 文件。';
+        /* 站外歌词多半死在 CORS：对方没开放跨站读取，浏览器直接拦下 */
+        var crossOrigin = false;
+        try { crossOrigin = new URL(track.lyrics, location.href).origin !== location.origin; } catch (e) {}
+        var msg = crossOrigin
+          ? '歌词在站外，对方不允许跨站读取（CORS），浏览器拦下了。把 LRC 文件传到本站（后台音乐里上传歌词）就能正常显示。'
+          : '歌词加载失败，请检查 LRC 文件还在不在。';
+        host.textContent = msg;
         updateLyricDisplay('歌词加载失败');
-        if (lyricsView) showToast(error.message || '歌词加载失败，请检查 LRC 文件。');
+        if (lyricsView) showToast(msg);
       });
   }
 
@@ -449,7 +503,9 @@
   }
 
   /* ---------- 播放控制 ---------- */
+  var wantPlay = false; /* 用户是否正在播放意图中（坏链接只在此时自动跳） */
   function load(i, autoplay) {
+    wantPlay = !!autoplay;
     idx = (i + TRACKS.length) % TRACKS.length;
     var t = TRACKS[idx];
     audio.src = t.src;
@@ -461,8 +517,47 @@
     updateTime();
     if (autoplay) {
       var p = audio.play();
-      if (p && p.catch) p.catch(function () { updatePlayBtn(); });
+      if (p && p.catch) p.catch(function (err) {
+        updatePlayBtn();
+        /* 链接坏/格式不支持时有些浏览器只拒绝 play() 不发 error 事件，同样跳下一首；
+           自动播放被策略拦截（NotAllowedError）不算坏链接，不跳 */
+        if (err && (err.name === 'NotSupportedError' || err.name === 'AbortError' && audio.error)) {
+          handleTrackError();
+        }
+      });
     }
+  }
+
+  /* 坏链接真跳下一首：不受顺序/单曲模式影响；全部都坏才停，并如实提示 */
+  var lastErrorAt = 0;
+  function handleTrackError() {
+    if (!audio.src || !wantPlay) return;
+    var now = Date.now();
+    if (now - lastErrorAt < 350) return; /* 同一次失败的 error+play 拒绝只处理一次 */
+    lastErrorAt = now;
+    failStreak++;
+    var title = TRACKS[idx].title || '这首';
+    if (TRACKS.length < 2) {
+      showToast('《' + title + '》加载失败，歌单里只有这一首，没法跳下一首');
+      audio.pause();
+      updatePlayBtn();
+      return;
+    }
+    if (failStreak >= TRACKS.length) {
+      failStreak = 0;
+      showToast('歌单里的歌曲都加载失败，已停止播放，请检查音频链接');
+      audio.pause();
+      updatePlayBtn();
+      return;
+    }
+    showToast('《' + title + '》加载失败，已跳到下一首');
+    var n = idx;
+    if (mode === 'shuffle') {
+      while (n === idx) n = Math.floor(Math.random() * TRACKS.length);
+    } else {
+      n = (idx + 1) % TRACKS.length;
+    }
+    setTimeout(function () { load(n, true); }, 400);
   }
 
   function next(auto) {
@@ -494,9 +589,14 @@
   function toggle() {
     if (!audio.src) { load(idx, true); return; }
     if (audio.paused) {
+      wantPlay = true;
       var p = audio.play();
-      if (p && p.catch) p.catch(function () { showToast('这首暂时播不了，换一首试试'); });
+      if (p && p.catch) p.catch(function (err) {
+        if (err && err.name === 'NotSupportedError') handleTrackError();
+        else showToast('这首暂时播不了，换一首试试');
+      });
     } else {
+      wantPlay = false;
       audio.pause();
     }
   }
@@ -541,17 +641,7 @@
     }
     next(true);
   });
-  audio.addEventListener('error', function () {
-    if (!audio.src) return;
-    failStreak++;
-    showToast('《' + (TRACKS[idx].title || '这首') + '》加载失败，已跳到下一首');
-    if (failStreak >= TRACKS.length) {
-      failStreak = 0;
-      updatePlayBtn();
-      return;
-    }
-    setTimeout(function () { next(true); }, 400);
-  });
+  audio.addEventListener('error', handleTrackError);
   audio.addEventListener('playing', function () { failStreak = 0; });
 
   /* 进度拖动 */
@@ -653,7 +743,8 @@
     if (open) {
       positionPanelAbovePlayer();
       renderList(el('mzSearch') ? el('mzSearch').value : '');
-      if (focusSearch !== false && el('mzSearch')) el('mzSearch').focus();
+      /* 不自动聚焦搜索框：手机上打开歌单不弹键盘，想搜再自己点 */
+      if (focusSearch === true && el('mzSearch')) el('mzSearch').focus();
       updateLyricDisplay(currentLyricText(), true);
     }
   }
@@ -718,8 +809,15 @@
         album: cfg.title || '',
         artwork: t.cover ? [{ src: t.cover }] : []
       });
-      navigator.mediaSession.setActionHandler('play', function () { toggle(); });
-      navigator.mediaSession.setActionHandler('pause', function () { toggle(); });
+      /* 锁屏键是明确指令不是开关：play 只播、pause 只停，状态对不上也不反转 */
+      navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing';
+      navigator.mediaSession.setActionHandler('play', function () {
+        if (!audio.src) { load(idx, true); return; }
+        if (audio.paused) { wantPlay = true; audio.play().catch(function () {}); }
+      });
+      navigator.mediaSession.setActionHandler('pause', function () {
+        if (!audio.paused) { wantPlay = false; audio.pause(); }
+      });
       navigator.mediaSession.setActionHandler('previoustrack', prev);
       navigator.mediaSession.setActionHandler('nexttrack', function () { next(false); });
       navigator.mediaSession.setActionHandler('seekto', function (d) {
@@ -741,6 +839,16 @@
       if (p && p.catch) p.catch(function () {});
     }
     setInterval(function () { syncMediaSession(); }, 10000);
+    /* 桌面开着又缩到手机宽度（或折叠屏展开收起）：同样按开关隐藏并暂停 */
+    if (cfg.mobile === false && mobileQuery && mobileQuery.addEventListener) {
+      mobileQuery.addEventListener('change', function (e) {
+        var hide = !!e.matches;
+        root.style.display = hide ? 'none' : '';
+        panel.style.display = hide ? 'none' : '';
+        toggleBtn.style.display = hide ? 'none' : '';
+        if (hide && !audio.paused) { wantPlay = false; audio.pause(); }
+      });
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
@@ -748,6 +856,7 @@
     init();
   }
   audio.addEventListener('play', syncMediaSession);
+  audio.addEventListener('pause', syncMediaSession);
 
   window.mzPlayer = {
     state: function () {

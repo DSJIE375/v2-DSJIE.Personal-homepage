@@ -57,16 +57,22 @@ function view_overview(array $data): void {
     // 概览页不再放第二个「＋ 新增」，用顶栏全局菜单即可，避免同菜单重复
     echo '<div class="panel"><div class="ptop"><h2>概览</h2></div>';
 
-    // 开站清单：新站五步引导，自动检测打勾；关闭后存 site.setup_checklist_hidden 不再显示
-    if ((string)($data['site']['setup_checklist_hidden'] ?? '') !== '1') {
-        $checklist = admin_setup_checklist($data);
-        $doneN = count(array_filter($checklist, static function ($r) { return $r['done']; }));
-        $sampleN = admin_sample_count($data);
+    // 开站清单：新站五步引导，自动检测打勾。
+    // 显示规则：显式打开（新装示例写 '0' / 站长点「重新打开」）才常驻；
+    // 老站升级没有这个字段时，只有还像新站（有示例或完成度低）才显示，
+    // 已经在用的老站不突然冒出来。关闭后概览留一个小入口可重新打开。
+    $checklistFlag = (string)($data['site']['setup_checklist_hidden'] ?? '');
+    $checklist = admin_setup_checklist($data);
+    $doneN = count(array_filter($checklist, static function ($r) { return $r['done']; }));
+    $sampleN = admin_sample_count($data);
+    $looksNew = $sampleN > 0 || $doneN <= 2;
+    $showChecklist = $checklistFlag === '0' || ($checklistFlag !== '1' && $looksNew);
+    if ($showChecklist) {
         echo '<div class="ov-sec setup-check"><div class="setup-head"><h3>开站清单</h3>'
             . '<span class="setup-prog">已完成 ' . $doneN . '/' . count($checklist) . '</span>'
             . '<form method="post" class="setup-close"><input type="hidden" name="do" value="setup_checklist_hide">'
             . '<input type="hidden" name="p" value="overview">'
-            . '<button class="mini" title="关闭后不再显示">关闭清单</button></form></div>';
+            . '<button class="mini" title="关闭后可在本页重新打开">关闭清单</button></form></div>';
         if ($doneN === count($checklist)) {
             echo '<p class="hint">全部完成，站点已经是你的了。点「关闭清单」收起这张卡片。</p>';
         }
@@ -89,6 +95,10 @@ function view_overview(array $data): void {
             echo '</li>';
         }
         echo '</ul></div>';
+    } else {
+        echo '<form method="post" style="margin:0 0 14px"><input type="hidden" name="do" value="setup_checklist_show">'
+            . '<input type="hidden" name="p" value="overview">'
+            . '<button class="mini ghost">开站清单（已关闭，点此重新打开）</button></form>';
     }
 
     // 快速发动态：一句话直接发布，不用进表单

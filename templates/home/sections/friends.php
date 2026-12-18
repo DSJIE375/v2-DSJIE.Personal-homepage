@@ -11,7 +11,7 @@ function render_friends(array $d): string {
         $hasItems = true;
         $name = (string)($fr['name'] ?? '');
         $av = trim((string)($fr['avatar'] ?? ''));
-        $url = trim((string)($fr['url'] ?? ''));
+        $url = safe_link_url((string)($fr['url'] ?? ''), true);
         if ($url === '') $url = '#';
         if ($av === '') {
             $avh = e(mb_substr($name, 0, 1, 'UTF-8'));
@@ -20,7 +20,7 @@ function render_friends(array $d): string {
         } else {
             $avh = e($av);
         }
-        $h .= "<a class='fcard brand-watermark' href='" . e($url) . "' target='_blank' rel='noopener'>"
+        $h .= "<a class='fcard brand-watermark' data-id='" . e((string)($fr['id'] ?? '')) . "' href='" . e($url) . "' target='_blank' rel='noopener'>"
             . "<span class='favatar'>" . $avh . '</span>'
             . '<div class="finfo"><h4>' . content_badges_html($fr) . e($name) . '</h4>'
             . '<p>' . e($fr['desc'] ?? '') . '</p></div></a>';

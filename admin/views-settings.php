@@ -2,6 +2,8 @@
 /* ---------- 设置视图（站点 / 关于）：分组折叠高级项，说明说人话 ---------- */
 function view_settings(string $sec, array $defs, array $data): void {
     $cur = $data[$sec] ?? [];
+    // 老站缺字段时表单按统一默认值显示（与前台一致），保存不会顺手改设置
+    if ($sec === 'site') $cur = site_with_defaults((array)$cur);
     if ($sec === 'site') {
         $identity = identity_config();
         foreach (['master_qq', 'master_pwd', 'mail_notify_to', 'mail_from', 'smtp_host', 'smtp_port', 'smtp_secure', 'smtp_username'] as $key) {
@@ -66,7 +68,7 @@ function view_settings(string $sec, array $defs, array $data): void {
 }
 
 /* ---------- 留言管理 ---------- */
-function view_messages(array $rows): void {
+function view_messages(array $rows, array $site = []): void {
     $blocked = spam_read_log(15);
     $custom = spam_custom_words();
     $todayBlocked = 0;
@@ -95,6 +97,11 @@ function view_messages(array $rows): void {
         . '<span>最近拦截记录 <b>' . count($blocked) . '</b> 条</span>'
         . '<span>自定义垃圾词 <b>' . count($custom) . '</b> 个</span>'
         . '<span>同一 IP 上限 <b>5</b> 条 / 10 分钟</span></div>'
+        . '<form method="post" class="row" style="margin:0 0 10px"><input type="hidden" name="do" value="gb_link_review_save"><input type="hidden" name="p" value="messages">'
+        . '<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--t1)"><input type="checkbox" name="guestbook_link_review" value="1"'
+        . ((string)($site['guestbook_link_review'] ?? '1') !== '0' ? ' checked' : '')
+        . '> 带链接的留言先审核再公开（推荐）</label><button class="mini" type="submit">保存</button>'
+        . '<span class="hint">关掉后带链接直接公开；垃圾评分高的仍会拦截或进审核队列</span></form>'
         . '<form method="post"><input type="hidden" name="do" value="save_spamwords"><input type="hidden" name="p" value="messages">'
         . '<textarea name="spamwords" placeholder="每行一个词，命中即拦截。例如：&#10;加我微信&#10;低价代充&#10;兼职日结">' . e(implode("\n", $custom)) . '</textarea>'
         . '<div class="row"><button class="mini" type="submit">保存垃圾词</button><span class="hint">留空保存 = 清空自定义词，仅用内置词库</span></div>'
@@ -109,21 +116,63 @@ function view_messages(array $rows): void {
     }
     echo '</div>';
 
+    $pendingRows = array_values(array_filter($rows, static function ($m) {
+        if (!is_array($m)) return false;
+        if ((string)($m['status'] ?? '') === 'pending') return true;
+        foreach ((array)($m['replies'] ?? []) as $r) {
+            if (is_array($r) && (string)($r['status'] ?? '') === 'pending') return true;
+        }
+        return false;
+    }));
+    $pendingCount = 0;
+    foreach ($pendingRows as $pm) {
+        if ((string)($pm['status'] ?? '') === 'pending') $pendingCount++;
+        foreach ((array)($pm['replies'] ?? []) as $pr) {
+            if (is_array($pr) && (string)($pr['status'] ?? '') === 'pending') $pendingCount++;
+        }
+    }
+    if ($pendingCount > 0) {
+        echo '<div class="guard" style="border-color:#d97706"><h3>待审核队列 <span>' . $pendingCount
+            . ' 条 · 通过后才在前台显示，拒绝的留言进回收站</span></h3></div>';
+    }
+    // 待审核的排最前，站长进来先处理队列
+    $orderedRows = array_merge($pendingRows, array_values(array_filter($rows, static function ($m) use ($pendingRows) {
+        return !in_array($m, $pendingRows, true);
+    })));
     if (!$rows) echo ui_empty_block('还没有留言', '访客留言后会出现在这里，垃圾内容会被自动拦截。', 'empty');
-    foreach ($rows as $m) {
+    foreach ($orderedRows as $m) {
+        $msgPending = (string)($m['status'] ?? '') === 'pending';
         echo '<div class="msgbox"><div class="mhead"><b>' . e($m['qq'] ?? '') . '</b><span class="mmail">' . e($m['email'] ?? '') . '</span><span>' . e($m['time'] ?? '') . '</span>'
            . '<form method="post" class="delf" data-confirm="删除这条留言？">'
            . '<input type="hidden" name="do" value="delete_msg"><input type="hidden" name="p" value="messages">'
            . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><button class="mini danger">删除留言</button></form></div>'
            . '<p class="mtext">' . e($m['text'] ?? '') . '</p>';
+        if ($msgPending) {
+            echo '<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">'
+                . '<span class="hint">待审核：' . e((string)($m['review_reason'] ?? '带链接')) . '</span>'
+                . '<form method="post"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
+                . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="status" value="approved">'
+                . '<button class="mini" type="submit">通过并公开</button></form>'
+                . '<form method="post" data-confirm="拒绝这条留言？会移入回收站。"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
+                . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="status" value="rejected">'
+                . '<button class="mini danger" type="submit">拒绝</button></form></div>';
+        }
         foreach (($m['replies'] ?? []) as $r) {
+            $repPending = (string)($r['status'] ?? '') === 'pending';
             echo '<div class="mrep"><b>' . e($r['qq'] ?? '') . '</b><span>' . e($r['time'] ?? '') . '</span>　' . e($r['text'] ?? '')
+               . ($repPending ? ' <span class="hint">（待审核：' . e((string)($r['review_reason'] ?? '带链接')) . '）</span>'
+                   . '<form method="post" class="delf"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
+                   . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
+                   . '<input type="hidden" name="status" value="approved"><button class="mini" type="submit">通过</button></form>'
+                   . '<form method="post" class="delf" data-confirm="拒绝这条回复？"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
+                   . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
+                   . '<input type="hidden" name="status" value="rejected"><button class="mini danger" type="submit">拒绝</button></form>' : '')
                . '<form method="post" class="delf" data-confirm="删除这条回复？">'
                . '<input type="hidden" name="do" value="delete_reply"><input type="hidden" name="p" value="messages">'
                . '<input type="hidden" name="msg_id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
                . '<button class="mini danger">删</button></form></div>';
         }
-        echo '<form method="post" class="reps"><input type="hidden" name="do" value="save_reply">'
+        if (!$msgPending) echo '<form method="post" class="reps"><input type="hidden" name="do" value="save_reply">'
            . '<input type="hidden" name="p" value="messages"><input type="hidden" name="msg_id" value="' . e($m['id'] ?? '') . '">'
            . '<textarea name="reply" rows="2" maxlength="200" placeholder="以站长身份回复…"></textarea><button class="btn">回复</button></form></div>';
     }

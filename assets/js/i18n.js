@@ -59,7 +59,7 @@
       t.__dsjieFallback = true;
       t.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);' +
         'background:var(--accent,var(--t1,#222));color:var(--accent-tx,var(--btntx,#fff));font-size:14px;' +
-        'padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:900;' +
+        'padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:10045;' +
         'max-width:calc(100vw - 32px);text-align:center;';
       document.body.appendChild(t);
     }

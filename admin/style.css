@@ -2,7 +2,7 @@
 *{margin:0;padding:0;box-sizing:border-box;}
 :root{
   --bg:#ffffff; --tint:#f3f4f6; --card:#ffffff;
-  --t1:#111827; --t2:#6b7280; --t3:#9ca3af; --border:#e5e7eb;
+  --t1:#111827; --t2:#4b5563; --t3:#5f6b7a; color-scheme:light; --border:#e5e7eb;
   --btnbg:#111827; --btntx:#ffffff;
   --shadow:0 20px 50px rgba(0,0,0,.10); --winbord:1px solid #ececec;
   --navon:#111827; --navtx:#ffffff;
@@ -13,7 +13,7 @@
 }
 html[data-theme="dark"]{
   --bg:#0a0a0a; --tint:#171717; --card:#171717;
-  --t1:#f5f5f5; --t2:#a3a3a3; --t3:#737373; --border:#2a2a2a;
+  --t1:#f5f5f5; --t2:#b8b8b8; --t3:#949494; color-scheme:dark; --border:#2a2a2a;
   --btnbg:#f5f5f5; --btntx:#111827;
   --shadow:0 20px 50px rgba(0,0,0,.5); --winbord:1px solid #262626;
   --navon:#f5f5f5; --navtx:#111827;
@@ -22,7 +22,7 @@ html[data-theme="dark"]{
 @media (prefers-color-scheme: dark){
   html:not([data-theme="light"]){
     --bg:#0a0a0a; --tint:#171717; --card:#171717;
-    --t1:#f5f5f5; --t2:#a3a3a3; --t3:#737373; --border:#2a2a2a;
+    --t1:#f5f5f5; --t2:#b8b8b8; --t3:#949494; color-scheme:dark; --border:#2a2a2a;
     --btnbg:#f5f5f5; --btntx:#111827;
     --shadow:0 20px 50px rgba(0,0,0,.5); --winbord:1px solid #262626;
     --navon:#f5f5f5; --navtx:#111827;
@@ -67,7 +67,7 @@ body.apage{min-height:100vh;}
   background:var(--card);border:var(--winbord);border-radius:20px;box-shadow:var(--shadow);
   display:flex;flex-direction:column;overflow:hidden;
 }
-.winbar{flex:none;height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;min-width:0;overflow:visible;}.winbar>*{min-width:0;}.winbar .dots,.winbar .newmenu,.winbar .theme-btn{flex:none;}border-bottom:1px solid var(--border);}
+.winbar{flex:none;height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;min-width:0;overflow:visible;border-bottom:1px solid var(--border);}.winbar>*{min-width:0;}.winbar .dots,.winbar .newmenu,.winbar .theme-btn{flex:none;}
 .dots{display:flex;gap:7px;}
 .dots i{width:11px;height:11px;border-radius:50%;background:var(--tint);border:1px solid var(--border);}
 .wintitle{flex:0 1 auto;min-width:0;text-align:center;font-size:13px;color:var(--t3);letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -780,7 +780,7 @@ html[data-theme="dark"] .sw i{background:#454b55;}
 .flash-acts{display:flex;gap:8px;flex-wrap:wrap;}
 .flash-acts a{border:1px solid currentColor;border-radius:980px;padding:4px 14px;font-size:12.5px;font-weight:700;}
 .flash-close{font-size:18px;line-height:1;padding:4px 8px;color:inherit;opacity:.7;}
-.admin-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);background:var(--t1);color:var(--btntx);border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:600;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;z-index:200;max-width:92vw;text-align:center;}
+.admin-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);background:var(--t1);color:var(--btntx);border-radius:12px;padding:11px 18px;font-size:13.5px;font-weight:600;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;z-index:950;max-width:92vw;text-align:center;}
 .admin-toast.show{opacity:1;transform:translate(-50%,0);}
 .admin-toast.err{background:var(--danger);color:#fff;}
 /* 状态徽标 */
@@ -1175,12 +1175,14 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 }
 
 /* 自绘确认弹窗（替代原生 confirm）：手机上贴底大按钮好点 */
-.admin-confirm-mask{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;transition:opacity .18s;}
+/* 层级：确认框必须压过手机菜单(850)/Aa 面板(300)/二维码(300)/常用面板(860)，
+   否则从菜单切模块触发「未保存」确认时菜单盖在确认框上。toast 反馈再高一档(950)。 */
+.admin-confirm-mask{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:18px;opacity:0;transition:opacity .18s;}
 .admin-confirm-mask.show{opacity:1;}
 .admin-confirm{background:var(--card);color:var(--t1);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);width:400px;max-width:100%;padding:22px 22px 18px;transform:translateY(8px) scale(.98);transition:transform .18s;}
 .admin-confirm-mask.show .admin-confirm{transform:none;}
 .admin-confirm h3{font-size:16px;font-weight:700;margin:0 0 8px;}
-.admin-confirm p{font-size:13.5px;color:var(--t2);line-height:1.75;margin:0;overflow-wrap:anywhere;}
+.admin-confirm p{font-size:13.5px;color:var(--t2);line-height:1.75;margin:0;overflow-wrap:anywhere;white-space:pre-line;max-height:46vh;overflow:auto;}
 .admin-confirm .ac-note{margin-top:10px;background:var(--tint);border:1px solid var(--border);border-radius:10px;padding:8px 11px;font-size:12.5px;}
 .ac-btns{display:flex;gap:10px;margin-top:18px;}
 .ac-btns button{flex:1;min-height:48px;border-radius:12px;font-size:14.5px;font-weight:600;border:1px solid var(--border);background:var(--card);color:var(--t1);cursor:pointer;}
@@ -1208,3 +1210,98 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 .setup-main a:hover{text-decoration:underline;}
 .setup-list li.done .setup-main b{color:var(--t3);text-decoration:line-through;}
 .setup-main em{font-style:normal;font-size:12px;color:var(--t3);line-height:1.6;}
+
+/* ===== 去掉最左个人资料栏：导航+内容左移，内容变宽 =====
+   查看前台/退出挪顶栏右侧紧凑按钮；站名+当前模块顶栏左侧小字；
+   常用收藏挪导航列底部。竖排导航与手势/过渡不变。 */
+.wintitle{text-align:left;flex:0 1 auto;max-width:280px;}
+.wintitle .win-module strong{color:var(--t1);font-weight:600;}
+.win-act{flex:none;height:34px;padding:0 11px;border:1px solid var(--border);border-radius:980px;display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:var(--t2);background:transparent;text-decoration:none;transition:.2s;white-space:nowrap;}
+.win-act svg{width:15px;height:15px;flex:none;}
+.win-act:hover{color:var(--t1);border-color:var(--t1);}
+.logoutf{flex:none;display:flex;margin:0;}
+/* 常用收藏：导航列底部小块，标签截断不撑宽导航 */
+.navcol .fav-box{width:100%;margin:0;padding:9px 7px 2px;border-top:1px solid var(--border);text-align:center;}
+.navcol .fav-box h3{font-size:10px;letter-spacing:2px;margin-bottom:6px;}
+.navcol .fav-list{gap:3px;max-height:132px;overflow-y:auto;scrollbar-width:none;}
+.navcol .fav-list::-webkit-scrollbar{display:none;}
+.navcol .fav-list a{font-size:11px;padding:6px 7px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+/* 内容变宽后表单两列更舒展，不挤成三列；阅读型说明限宽 */
+.fbox{grid-template-columns:repeat(auto-fit,minmax(330px,1fr));}
+.adv-box{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));}
+.form-lead,.fld .sub{max-width:78ch;}
+@media (min-width:768px) and (max-width:900px){
+  .wintitle{max-width:150px;}
+  .wintitle .win-module{display:none;}
+  .win-act{padding:0 9px;}
+}
+@media (max-width:767px){
+  /* 手机同样无资料栏：顶栏只留搜索+新增+Aa+主题+前台/退出图标钮 */
+  .win-act{width:34px;padding:0;justify-content:center;border-radius:50%;}
+  .win-act span{display:none;}
+  .fbox{grid-template-columns:1fr;}
+}
+
+/* ===== 导航列滚动条与前台统一：平时透明隐藏，hover 导航列或用户
+   正在滚动（scrollbar.js 加 .nav-scrolling）时才淡淡出现，停下淡出。
+   原规则是 width:0/none 完全隐藏；改为保留 6px 占位 + 滑块透明，
+   出现/消失时按钮不横跳。padding-left:5px 补偿右侧占位使按钮与
+   logo 同轴居中（88 列宽-1 边框-5 补偿-6 滚动条=76 按钮宽；
+   768–900 紧凑档 80-1-5-6=68 同理）。收藏小列表同行为，
+   但只在悬停它自己时显形，避免与主导航两条同时出现。 */
+@media (min-width:768px){
+  .navcol>.navitems{padding-left:5px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
+  .navcol:hover>.navitems,.navcol>.navitems.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  .navcol>.navitems::-webkit-scrollbar{width:6px;height:6px;}
+  .navcol>.navitems::-webkit-scrollbar-track{background:transparent;}
+  .navcol>.navitems::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease;}
+  .navcol:hover>.navitems::-webkit-scrollbar-thumb,.navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+  .navcol>.navitems::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+  .navcol .fav-list{scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
+  .navcol .fav-list:hover,.navcol .fav-list.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  .navcol .fav-list::-webkit-scrollbar{display:block;width:6px;height:6px;}
+  .navcol .fav-list::-webkit-scrollbar-track{background:transparent;}
+  .navcol .fav-list::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease;}
+  .navcol .fav-list:hover::-webkit-scrollbar-thumb,.navcol .fav-list.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+  .navcol .fav-list::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+}
+
+/* ===== 第三轮修复：手机顶栏两行 + 常用收藏手机入口 =====
+   旧手机顶栏一行塞「搜索+新增+Aa+主题+前台+退出」，360px 时搜索只剩约75px。
+   改两行：第一行按钮（新增/常用 在左，Aa/主题/前台/退出 在右），
+   第二行搜索框独占整行。按钮触控 ≥40px；320px 宽核算：
+   内边距20 + 新增约62 + 常用约58 + 4×40 圆钮 + 5×4 间距 ≈ 320，不溢出
+   （≤380px 再收一档内边距留余量）。桌面端完全不变（常用钮/面板桌面隐藏，
+   桌面收藏仍在导航列底部）。 */
+.fav-btn{display:none;}
+.fav-panel{display:none;}
+@media (max-width:767px){
+  .winbar{flex-wrap:wrap;height:auto;padding:8px 10px;gap:8px 4px;}
+  .winbar .dots,.winbar .wintitle{display:none;}
+  .admin-search{order:10;flex:1 1 100%;margin:0;}
+  .admin-search input{height:40px;}
+  .admin-search-pop{top:calc(108px + env(safe-area-inset-top,0px));z-index:860;}
+  .winbar .theme-btn{width:40px;height:40px;}
+  .winbar .font-btn{margin-left:auto;}
+  .winbar .win-act{width:40px;height:40px;}
+  .newmenu-top{height:40px;line-height:38px;padding:0 8px;}
+  /* 新增按钮在顶栏左侧，下拉改左对齐，避免右对齐时溢出屏幕左缘 */
+  .newmenu-pop{left:0;right:auto;z-index:860;}
+  .fav-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;height:40px;padding:0 9px;border:1px solid var(--border);border-radius:980px;background:transparent;color:var(--t2);font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;}
+  .fav-btn .fav-star{color:#f59e0b;margin-right:3px;}
+  .fav-btn.on{background:var(--t1);color:var(--btntx);border-color:var(--t1);}
+  .fav-btn.on .fav-star{color:#fbbf24;}
+  /* 常用面板：贴顶栏下方整宽下拉，层级低于确认框(900)、高于手机菜单(850) */
+  .fav-panel{display:block;position:fixed;left:10px;right:10px;top:calc(108px + env(safe-area-inset-top,0px));z-index:860;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);padding:8px;max-height:min(62vh,480px);overflow-y:auto;overscroll-behavior:contain;}
+  .fav-panel[hidden]{display:none;}
+  .fav-panel-head{font-size:12px;color:var(--t3);padding:8px 10px 4px;}
+  .fav-panel-list{display:flex;flex-direction:column;gap:2px;}
+  .fav-panel-list a{display:flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:10px;font-size:14px;color:var(--t1);text-decoration:none;}
+  .fav-panel-list a:active{background:var(--tint);}
+  .fav-panel-empty{font-size:13px;color:var(--t2);line-height:1.75;padding:6px 10px 10px;}
+  .fav-panel-hint{font-size:12px;color:var(--t3);line-height:1.7;padding:8px 10px 6px;border-top:1px solid var(--border);margin-top:6px;}
+}
+@media (max-width:380px){
+  .newmenu-top{padding:0 7px;font-size:12px;}
+  .fav-btn{padding:0 7px;font-size:12px;}
+}

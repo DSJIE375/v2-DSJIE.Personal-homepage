@@ -40,7 +40,9 @@ function upgrade_progress_update(string $stage, string $title, int $percent, str
         'active' => $active,
         'updated_at' => time(),
     ];
-    DsjieStorage::writeJson(upgrade_progress_file(), $state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    try {
+        DsjieStorage::writeJson(upgrade_progress_file(), $state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, true);
+    } catch (DsjieStorageException $e) { /* 进度是临时状态，写失败不中断升级 */ }
 }
 
 function upgrade_progress_read(): array {

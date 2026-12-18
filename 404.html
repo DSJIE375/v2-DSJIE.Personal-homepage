@@ -10,10 +10,10 @@
 <title>404 · 这页找不到了</title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
-<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
+<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var mode=(m==="dark"||m==="light")?m:(window.__DSJIE_DEFAULT_THEME||"system");var d=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.removeAttribute("media");meta.setAttribute("content",d?"#0a0a0a":"#ffffff");}})();</script>
 <style>
-:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
-html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
+:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#4b5563;--t3:#5f6b7a;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;color-scheme:light;}
+html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#b8b8b8;--t3:#949494;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;color-scheme:dark;}
 *{box-sizing:border-box;}
 body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);color:var(--t1);font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;padding:calc(24px + env(safe-area-inset-top,0px)) calc(24px + env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(24px + env(safe-area-inset-left,0px));text-align:center;-webkit-font-smoothing:antialiased;transition:background .25s ease,color .25s ease;}
 .card{width:min(460px,100%);padding:36px 30px 30px;background:var(--card);border:1px solid var(--border);border-radius:26px;box-shadow:0 8px 26px rgba(0,0,0,.08);animation:ep-in .42s ease both;}
@@ -42,7 +42,7 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
 </head>
 <body>
 <main class="card" role="main">
-  <div class="brand"><i><span class="brand-initial" hidden>D</span><img src="assets/brand/dsjie-logo.svg" alt="" onerror="var s=this.previousElementSibling;this.remove();if(s)s.hidden=false;"></i><span>DSJIE</span></div>
+  <div class="brand"><i><span class="brand-initial" hidden>D</span><img src="/assets/brand/dsjie-logo.svg" alt="" onerror="var s=this.previousElementSibling;this.remove();if(s)s.hidden=false;"></i><span>DSJIE</span></div>
   <span class="kicker">Page Not Found</span>
   <h1>404</h1>
   <div class="art" aria-hidden="true">  /\_/\
@@ -50,8 +50,8 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
   &gt; ^ &lt;
  (___)</div>
   <p class="say"><b>这页找不到了</b><br>猫咪翻了三遍服务器，也没有找到这个地址。也许是链接写错了一个字母。</p>
-  <div class="acts"><a class="btn primary" href="./">回首页</a><a class="btn" href="javascript:history.back()">返回上一页</a></div>
-  <p class="tiny"><a href="privacy.php">隐私说明</a> · DSJIE</p>
+  <div class="acts"><a class="btn primary" href="/">回首页</a><a class="btn" href="javascript:history.back()">返回上一页</a></div>
+  <p class="tiny"><a href="/privacy.php">隐私说明</a> · DSJIE</p>
 </main>
 </body>
 </html>

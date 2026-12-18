@@ -10,7 +10,40 @@ var SWV = new URL(self.location.href).searchParams.get('v') || 'v9';
 var CACHE = 'dsjie-sw-' + SWV;
 var STATIC_RE = /\.(css|js|png|jpg|jpeg|svg|webp|ico|woff2?|ttf)$/i;
 var PRECACHE = ['./', './manifest.php', './manifest.json',
-  './assets/brand/dsjie-icon-192.png', './assets/brand/dsjie-icon-512.png'];
+  './assets/brand/dsjie-icon-192.png', './assets/brand/dsjie-icon-512.png',
+  /* 兜底静态清单：首页 HTML 解析失败时至少有样式/核心脚本，不裸奔。
+     正常路径走 precacheFromHome()，按首页实际引用的带版本号地址精确预缓存。 */
+  './assets/css/tokens.css', './assets/css/base.css', './assets/css/layout.css',
+  './assets/css/components.css', './custom/custom.css',
+  './assets/js/theme-init.js', './assets/js/home.js', './assets/js/runtime.js',
+  './assets/js/navigation.js', './assets/js/enhancements.js', './assets/js/appearance.js',
+  './assets/js/search.js', './assets/js/i18n.js'];
+
+/* 从首页 HTML 里抠出实际引用的 CSS/JS（带 ?v= 版本号，与页面请求地址完全一致，
+   缓存才能命中；写死无版本号地址会和带参请求对不上，离线照样裸页） */
+function precacheFromHome(cache) {
+  return fetch('./', { credentials: 'same-origin' }).then(function (r) {
+    if (!r || !r.ok) return null;
+    var copy = r.clone();
+    return r.text().then(function (html) {
+      var urls = {};
+      var re = /(?:href|src)=["']([^"']+\.(?:css|js)(?:\?[^"']*)?)["']/gi;
+      var m;
+      while ((m = re.exec(html)) !== null) {
+        try {
+          var u = new URL(m[1], self.location.href);
+          if (u.origin !== self.location.origin) continue;
+          if (u.pathname.indexOf('/assets/') === -1 && u.pathname.indexOf('/custom/') === -1) continue;
+          urls[u.href] = true;
+        } catch (err) {}
+      }
+      var list = Object.keys(urls).slice(0, 60);
+      return Promise.all(list.map(function (u) {
+        return cache.add(u).catch(function () {});
+      })).then(function () { return cache.put('./', copy).catch(function () {}); });
+    });
+  }).catch(function () { return null; });
+}
 
 function isHomeNavigation(url) {
   if (url.search) return false;
@@ -24,7 +57,7 @@ function isManifest(url) {
 
 function isWhitelistedStatic(url) {
   if (isManifest(url)) return true;
-  if (url.pathname.indexOf('/assets/') === -1) return false;
+  if (url.pathname.indexOf('/assets/') === -1 && url.pathname.indexOf('/custom/') === -1) return false;
   return STATIC_RE.test(url.pathname);
 }
 
@@ -51,10 +84,12 @@ self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
-      // 逐个预缓存，单个失败不拖垮整批（manifest.php 在纯静态托管下可能不存在）
-      return Promise.all(PRECACHE.map(function (u) {
-        return c.add(u).catch(function () {});
-      }));
+      // 先按首页实际引用预缓存 CSS/JS，再补兜底清单；单个失败不拖垮整批
+      return precacheFromHome(c).then(function () {
+        return Promise.all(PRECACHE.map(function (u) {
+          return c.add(u).catch(function () {});
+        }));
+      });
     }).catch(function () {})
   );
 });
@@ -88,6 +123,8 @@ self.addEventListener('fetch', function (e) {
         }
         return r;
       }).catch(function () {
+        // 只有首页离线回退缓存首页；后台/隐私等其它页离线给离线提示，不串成首页
+        if (!isHomeNavigation(url)) return offlinePage();
         return caches.match('./').then(function (hit) {
           return hit || offlinePage();
         });

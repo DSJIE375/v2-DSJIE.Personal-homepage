@@ -101,7 +101,8 @@ function visit_counter_bump(bool $isBot): int {
     $total = (int)trim(preg_replace('/^<\?php exit;\/\//', '', (string)$raw));
     if ($total === 0 && !isset($raw[0]) && !visit_counter_seeded()) {
         // 首次部署：以现有访问日志行数为基数回填历史访问量（仅执行一次）
-        try { $total = count(visit_read()); } catch (\Throwable $e) { $total = 0; }
+        // 回填口径与热力图一致：只算真人（爬虫行不算），免得两边数字对不上
+        try { $total = count(array_filter(visit_read(), static function ($r) { return empty($r['bot']); })); } catch (\Throwable $e) { $total = 0; }
         visit_counter_seeded(true);
     }
     if (!$isBot) $total++;

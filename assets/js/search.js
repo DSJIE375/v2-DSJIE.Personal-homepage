@@ -140,7 +140,7 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (mySeq !== seq) return;
-        if (!data || !data.ok) throw new Error(data && data.msg ? data.msg : '搜索失败');
+        if (!data || !data.ok) throw new Error(data && data.msg ? data.msg : '搜索失败'); /* 限流等服务端原因原样提示，不误报断网 */
         var flat = [], html = '', idx = 0;
         (data.groups || []).forEach(function (g) {
           if (!g.items || !g.items.length) return;
@@ -160,16 +160,31 @@
           if (live) live.textContent = '没有结果';
           return;
         }
-        body.innerHTML = html;
-        if (live) live.textContent = '找到 ' + (data.total || flat.length) + ' 条结果';
+        var notes = '';
+        if (data.q_truncated || q.length > 50) {
+          notes += '<div class="srch-note">关键词太长，只搜了前 50 个字</div>';
+        }
+        var contentShown = typeof data.shown === 'number' ? data.shown
+          : flat.filter(function (x) { return x.kind !== 'section'; }).length;
+        if ((data.total || 0) > contentShown) {
+          notes += '<div class="srch-note">共 ' + data.total + ' 条，只显示前 ' + contentShown
+            + ' 条，换个更具体的词能找得更准</div>';
+        }
+        if (data.index_truncated) {
+          notes += '<div class="srch-note">内容很多，较早的条目没进搜索范围</div>';
+        }
+        body.innerHTML = html + notes;
+        if (live) live.textContent = '找到 ' + (data.total || flat.length) + ' 条结果'
+          + ((data.total || 0) > contentShown ? '，显示前 ' + contentShown + ' 条' : '');
         syncActive();
       })
-      .catch(function () {
+      .catch(function (err) {
         if (mySeq !== seq) return;
+        var serverMsg = err && err.message && err.message !== '搜索失败' ? err.message : '';
         body.innerHTML = '<div class="srch-empty"><div class="stbox st-error" role="alert">' +
           '<span class="st-ico" aria-hidden="true">' + iconSvg('search') + '</span>' +
           '<p class="st-title">搜索暂时不可用</p>' +
-          '<p class="st-desc">网络好像断了，检查一下连接再试。</p>' +
+          '<p class="st-desc">' + (serverMsg ? esc(serverMsg) : '网络好像断了，检查一下连接再试。') + '</p>' +
           '<div class="st-act"><button type="button" class="st-btn primary" data-retry="1">重试</button></div>' +
           '</div></div>';
         var rb = body.querySelector('[data-retry]');
@@ -262,6 +277,46 @@
     }
   }
 
+  /* 留言定位：默认只显示 5 条、首页只嵌第一页，目标不在已加载里时逐页拉取直到找到 */
+  function revealGuestbook(it, needle) {
+    function find() {
+      var host = document.querySelector('.scroll');
+      return host ? host.querySelector('.gmsg[data-id="' + String(it.id).replace(/"/g, '') + '"]') : null;
+    }
+    function show(node) {
+      if (!node) return;
+      clearHits();
+      markText(node, needle);
+      node.classList.add('srch-flash');
+      setTimeout(function () { node.classList.remove('srch-flash'); }, 2400);
+      if (node.scrollIntoView) node.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    var loaded = (typeof window.gAll === 'function' ? window.gAll() : (window.GBOOK || [])).length;
+    window.__gVisible = Math.max(window.__gVisible || 5, loaded, 20);
+    if (typeof window.gPaint === 'function') window.gPaint();
+    var node = find();
+    if (node) { show(node); return; }
+    var total = typeof window.GBOOK_TOTAL === 'number' ? window.GBOOK_TOTAL : loaded;
+    if (loaded >= total) return;
+    fetch('api.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json;charset=utf-8' },
+      body: JSON.stringify({ action: 'list_msgs', offset: loaded, limit: 50 })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok || !Array.isArray(j.messages) || !j.messages.length) return;
+      if (typeof window.gAll === 'function') {
+        var seen = {};
+        window.gAll().forEach(function (m) { seen[m.id] = 1; });
+        j.messages.forEach(function (m) { if (!seen[m.id]) window.gAll().push(m); });
+        window.__gVisible = window.gAll().length;
+      }
+      if (typeof window.gPaint === 'function') window.gPaint();
+      node = find();
+      if (node) show(node);
+      else if (loaded + j.messages.length < (j.total || total)) revealGuestbook(it, needle);
+    }).catch(function () {});
+  }
+
   /* 跳过去之后定位到具体那一条：
      - 留言：留言默认只显示 5 条，先展开再按 data-id 滚到那一条并闪一下
      - 其它内容：按标题找到卡片，滚过去并高亮命中词 */
@@ -275,17 +330,16 @@
     var byId = null;
 
     if (sec === 'guestbook' && it.id) {
-      window.__gopen = true;
-      if (typeof window.gPaint === 'function') window.gPaint();
-      hosts.forEach(function (host) {
-        var node = host.querySelector('.gmsg[data-id="' + String(it.id).replace(/"/g, '') + '"]');
-        if (node && !byId) byId = node;
-      });
+      revealGuestbook(it, needle);
+      return;
     }
 
     hosts.forEach(function (host) {
       if (!host) return;
-      var target = (sec === 'guestbook') ? host.querySelector('.gmsg[data-id="' + String(it.id).replace(/"/g, '') + '"]') : null;
+      /* 先按 data-id 精确定位（同名标题不会跳错卡片），找不到再按标题兜底 */
+      var target = it.id
+        ? host.querySelector('[data-id="' + String(it.id).replace(/["\\]/g, '') + '"]')
+        : null;
       if (!target) {
         var cands = host.querySelectorAll('h3,h4,.wcard,.ecard,.drow,.finfo,.wtitle,.tlitem,.gcell,.gmsg,.fr-card');
         for (var i = 0; i < cands.length; i++) {
@@ -294,6 +348,11 @@
         }
       }
       if (!target) return;
+      /* 目标被折叠收着时先展开，不然滚过去也看不见 */
+      if (target.classList.contains('folded')) {
+        target.classList.remove('folded');
+        target.style.display = '';
+      }
       markText(target, needle);
       target.classList.add('srch-flash');
       setTimeout(function () { target.classList.remove('srch-flash'); }, 2400);

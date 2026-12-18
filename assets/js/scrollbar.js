@@ -61,6 +61,33 @@ function gup(){
   bind(document.querySelector(".winbody"));
   var all = document.querySelectorAll(".scroll");
   for (var k = 0; k < all.length; k++) bind(all[k]);
+  /* 导航列滚动条：平时透明（CSS），用户正在滚动导航时加 .nav-scrolling
+     淡淡显形，停下 700ms 后移除、靠 CSS transition 淡出；hover 显形
+     纯 CSS。前后台共用本文件，行为统一。
+     只认用户主动操作（滚轮/触摸/按下/按键）触发的滚动：页面打开或
+     切板块时程序把选中项滚入可见区，不该让滚动条闪一下。触摸惯性
+     滚动期间靠「已显形则续期」保持显示，直到真正停下。 */
+  var navEls = document.querySelectorAll(".navcol > .navitems, .navcol .fav-list");
+  for (var n = 0; n < navEls.length; n++) {
+    (function(el){
+      var intentUntil = 0, hideTimer = 0;
+      function intent(){ intentUntil = Date.now() + 1500; }
+      el.addEventListener("wheel", intent, {passive:true});
+      el.addEventListener("touchstart", intent, {passive:true});
+      el.addEventListener("touchmove", intent, {passive:true});
+      el.addEventListener("pointerdown", intent, {passive:true});
+      el.addEventListener("keydown", intent);
+      el.addEventListener("scroll", function(){
+        if (Date.now() > intentUntil && !el.classList.contains("nav-scrolling")) return;
+        intent();
+        el.classList.add("nav-scrolling");
+        window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(function(){
+          el.classList.remove("nav-scrolling");
+        }, 700);
+      }, {passive:true});
+    })(navEls[n]);
+  }
   window.addEventListener("resize", gup);
   window.addEventListener("orientationchange", gup);
   gup();

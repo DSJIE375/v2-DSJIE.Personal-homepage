@@ -108,7 +108,8 @@ $__ld = ['@context'=>'https://schema.org','@graph'=>[
 <script>
 window.__SECTIONS=<?= json_encode($sections, $enc) ?>;
 window.RADAR=<?= json_encode($radar, $enc) ?>;
-window.GBOOK=<?= json_encode($gbook, $enc) ?>;
+window.GBOOK=<?= json_encode(array_slice($gbook, 0, 20), $enc) ?>;
+window.GBOOK_TOTAL=<?= count($gbook) ?>;
 window.__CONTENT_VERSION=<?= json_encode($content_version, $enc) ?>;
 window.__SITE_VERSION=<?= json_encode($site_version, $enc) ?>;
 window.SLOGANS=<?= $slogans_js ?>;
@@ -135,6 +136,8 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="<?= asset_url('assets/js/runtime.js') ?>"></script>
 <script src="<?= asset_url('assets/js/navigation.js') ?>"></script>
 <script src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
+<?php /* 回顾分享长图：必须在这里加载。板块 HTML 经 innerHTML 注入，写在板块里的 <script> 不执行 */ ?>
+<script src="<?= asset_url('assets/js/year-share.js') ?>"></script>
 <script src="<?= asset_url('assets/js/tour.js') ?>"></script>
 <script>window.__SW_VERSION=<?= json_encode((is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') . '-' . (is_file(__DIR__ . '/../../manifest.php') ? (string)filemtime(__DIR__ . '/../../manifest.php') : '')) ?>;</script>
 <script src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
@@ -146,7 +149,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="<?= asset_url('assets/js/live.js') ?>"></script>
 <script src="<?= asset_url('assets/js/search.js') ?>"></script>
 <script src="<?= asset_url('assets/js/notify.js') ?>"></script>
-<?php if (!empty($music_public['enabled'])): ?><script src="<?= asset_url('assets/js/music.js') ?>"></script>
+<?php if (!empty($music_public['enabled']) || (!empty($music_public['empty']) && !empty($_GET['preview']))): ?><script src="<?= asset_url('assets/js/music.js') ?>"></script>
 <?php endif; ?>
 <script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 <script src="<?= asset_url('assets/js/typewriter.js') ?>"></script>

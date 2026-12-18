@@ -42,13 +42,25 @@ function feat_load(): array {
     return $d;
 }
 
-/** 锁内读-改-写 features.json；$fn 返回 [新数据|null, 业务返回值] */
+/** 严格读 features.json：损坏抛错（写路径用，绝不把空数据写回清空订阅名单） */
+function feat_load_strict(): array {
+    $d = DsjieStorage::readJson(feat_file(), []);
+    if (!is_array($d)) $d = [];
+    foreach (feat_defaults() as $k => $v) {
+        if (!isset($d[$k]) || gettype($d[$k]) !== gettype($v)) $d[$k] = $v;
+    }
+    return $d;
+}
+
+/** 锁内读-改-写 features.json；$fn 返回 [新数据|null, 业务返回值]。损坏/写失败抛错。 */
 function feat_update(callable $fn) {
     return DsjieStorage::withLock(feat_file(), static function () use ($fn) {
-        $d = feat_load();
+        $d = feat_load_strict();
         $pair = $fn($d);
         if (is_array($pair) && array_key_exists(0, $pair)) {
-            if (is_array($pair[0])) DsjieStorage::writeJson(feat_file(), $pair[0]);
+            if (is_array($pair[0]) && !DsjieStorage::writeJson(feat_file(), $pair[0])) {
+                throw new DsjieStorageException('订阅数据写入失败：features.json');
+            }
             return $pair[1] ?? null;
         }
         return $pair;
@@ -66,10 +78,14 @@ function feat_json_load(string $file, array $default): array {
 
 function feat_json_update(string $file, array $default, callable $fn) {
     return DsjieStorage::withLock($file, static function () use ($file, $default, $fn) {
-        $d = feat_json_load($file, $default);
+        // 写路径严格读：文件损坏抛错停手，不把默认值写回清空（版本历史/自动备份状态）
+        $d = DsjieStorage::readJson($file, $default);
+        if (!is_array($d)) $d = $default;
         $pair = $fn($d);
         if (is_array($pair) && array_key_exists(0, $pair)) {
-            if (is_array($pair[0])) DsjieStorage::writeJson($file, $pair[0]);
+            if (is_array($pair[0]) && !DsjieStorage::writeJson($file, $pair[0])) {
+                throw new DsjieStorageException('数据文件写入失败：' . basename($file));
+            }
             return $pair[1] ?? null;
         }
         return $pair;
@@ -227,6 +243,7 @@ function feat_version_record(string $type, array $oldItem): void {
     if ($id === '') return;
     $key = $type . ':' . $id;
     $hash = sha1((string)json_encode($oldItem, JSON_UNESCAPED_UNICODE));
+    try {
     feat_json_update(feat_versions_file(), [], static function (array $all) use ($key, $oldItem, $hash) {
         $list = (array)($all[$key] ?? []);
         if ($list && (string)($list[0]['hash'] ?? '') === $hash) return [null, null];
@@ -240,6 +257,10 @@ function feat_version_record(string $type, array $oldItem): void {
         $all[$key] = array_slice($list, 0, 10);
         return [$all, true];
     });
+    } catch (Throwable $e) {
+        // 版本历史文件损坏/写失败只记日志：原文件保留不清空，也不挡住内容保存
+        error_log('[dsjie] version record skipped: ' . $e->getMessage());
+    }
 }
 
 function feat_version_list(string $type, string $id): array {
@@ -500,47 +521,112 @@ function feat_friend_feed_html(array $friends): string {
 
 function feat_sub_token(): string { return bin2hex(random_bytes(24)); }
 
+/** 待确认订阅的有效期（秒）：确认链接 7 天内有效，过期自动清理，名单不无限涨 */
+function feat_sub_pending_ttl(): int { return 7 * 86400; }
+
+/** 这条待确认订阅是不是已过期（以最后一次发确认信为准，没有就看创建时间；都看不出就不删） */
+function feat_sub_pending_expired(array $s, int $now): bool {
+    if ((string)($s['status'] ?? '') !== 'pending') return false;
+    $ts = (int)($s['last_sent'] ?? 0);
+    if ($ts <= 0) {
+        $created = strtotime((string)($s['created_at'] ?? ''));
+        $ts = $created === false ? 0 : $created;
+    }
+    return $ts > 0 && $now - $ts > feat_sub_pending_ttl();
+}
+
+/** 清掉过期的待确认订阅（原地改 $d），返回清掉的条数 */
+function feat_sub_prune_pending(array &$d, int $now = 0): int {
+    if ($now <= 0) $now = time();
+    $before = count((array)($d['subscribers'] ?? []));
+    $d['subscribers'] = array_values(array_filter(
+        (array)($d['subscribers'] ?? []),
+        static function ($s) use ($now) {
+            return !is_array($s) || !feat_sub_pending_expired($s, $now);
+        }
+    ));
+    return $before - count($d['subscribers']);
+}
+
 /**
  * 提交订阅：先发确认邮件，点确认链接才算订阅成功（防拿别人邮箱乱订）。
- * 返回给访客看的提示（不暴露邮箱是否已订阅）。
+ * 返回 [ok, 提示]：邮件真发出去（或已订阅/刚发过）才说「已经在路上」；
+ * 发送失败如实告诉访客，并回滚令牌与发送时间，旧确认链接仍有效、可立即重发。
+ * 提示不暴露邮箱是否已订阅。
  */
-function feat_subscribe(string $email): string {
+function feat_subscribe_result(string $email): array {
     $email = strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return '邮箱格式不太对，检查一下再提交。';
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。'];
     $generic = '如果邮箱没填错，确认邮件已经在路上了，点邮件里的链接就订阅成功。没收到就看看垃圾箱。';
     $confirmToken = feat_sub_token();
     $unsubToken = feat_sub_token();
-    $action = feat_update(static function (array $d) use ($email, $confirmToken, $unsubToken) {
-        foreach ($d['subscribers'] as $i => $s) {
-            if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
-            if (($s['status'] ?? '') === 'confirmed') return [null, 'done'];
-            if (time() - (int)($s['last_sent'] ?? 0) < 600) return [null, 'wait'];
-            $d['subscribers'][$i]['status'] = 'pending';
-            $d['subscribers'][$i]['confirm_hash'] = hash('sha256', $confirmToken);
-            $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
-            $d['subscribers'][$i]['last_sent'] = time();
-            return [$d, 'send'];
-        }
-        $d['subscribers'][] = [
-            'email' => $email, 'status' => 'pending',
-            'confirm_hash' => hash('sha256', $confirmToken),
-            'unsub_hash' => hash('sha256', $unsubToken),
-            'created_at' => date('Y-m-d H:i'), 'last_sent' => time(),
-        ];
-        return [$d, 'send'];
-    });
-    if ($action !== 'send') return $generic;
+    try {
+        $action = feat_update(static function (array $d) use ($email, $confirmToken, $unsubToken) {
+            feat_sub_prune_pending($d);
+            foreach ($d['subscribers'] as $i => $s) {
+                if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+                if (($s['status'] ?? '') === 'confirmed') return [null, ['done', null]];
+                if (time() - (int)($s['last_sent'] ?? 0) < 600) return [null, ['wait', null]];
+                $prev = $s;
+                $d['subscribers'][$i]['status'] = 'pending';
+                $d['subscribers'][$i]['confirm_hash'] = hash('sha256', $confirmToken);
+                $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
+                $d['subscribers'][$i]['last_sent'] = time();
+                return [$d, ['send', $prev]];
+            }
+            $d['subscribers'][] = [
+                'email' => $email, 'status' => 'pending',
+                'confirm_hash' => hash('sha256', $confirmToken),
+                'unsub_hash' => hash('sha256', $unsubToken),
+                'created_at' => date('Y-m-d H:i'), 'last_sent' => time(),
+            ];
+            return [$d, ['send', null]];
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] subscribe storage failed: ' . $e->getMessage());
+        return [false, '订阅暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。'];
+    }
+    [$act, $prevRow] = $action;
+    if ($act !== 'send') return [true, $generic];
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $link = feat_abs_url('subscribe.php?action=confirm&email=' . rawurlencode($email) . '&token=' . $confirmToken);
     $body = "你（或有人用这个邮箱）在「" . $siteName . "」订阅了更新提醒。\n\n"
         . "点下面链接确认订阅，之后站长发新笔记/新动态时会邮件告诉你：\n" . $link . "\n\n"
-        . "如果不是你本人操作，忽略这封邮件即可，不会订阅成功。\n";
+        . "如果不是你本人操作，忽略这封邮件即可，不会订阅成功。\n" . feat_mail_private_hint();
     $html = function_exists('notification_email_html')
         ? notification_email_html('确认订阅', '点下面的链接确认订阅，之后有新内容会邮件提醒你。不是你本人操作就忽略这封邮件。', [
             '确认链接' => $link,
         ]) : '';
-    send_notification_email($email, '确认订阅更新提醒', $body, $html);
-    return $generic;
+    $sent = false;
+    try {
+        $sent = send_notification_email($email, '确认订阅更新提醒', $body, $html);
+    } catch (Throwable $e) {
+        error_log('[dsjie] subscribe mail failed: ' . $e->getMessage());
+    }
+    if ($sent) return [true, $generic];
+    // 发送失败回滚：恢复旧令牌/旧发送时间（新邮箱则删掉这条 pending），
+    // 旧确认链接继续有效，访客可以立即重新提交，不被 10 分钟锁住。
+    try {
+        feat_update(static function (array $d) use ($email, $confirmToken, $prevRow) {
+            foreach ($d['subscribers'] as $i => $s) {
+                if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+                if (!hash_equals((string)($s['confirm_hash'] ?? ''), hash('sha256', $confirmToken))) {
+                    return [null, null]; // 期间已被更新的提交接管，不动它
+                }
+                if (is_array($prevRow)) $d['subscribers'][$i] = $prevRow;
+                else array_splice($d['subscribers'], $i, 1);
+                return [$d, null];
+            }
+            return [null, null];
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] subscribe rollback failed: ' . $e->getMessage());
+    }
+    return [false, '确认邮件没发出去，订阅还没成功。可能是站长的发信设置有问题，请稍后再试一次，或联系站长。'];
+}
+
+function feat_subscribe(string $email): string {
+    return feat_subscribe_result($email)[1];
 }
 
 function feat_subscribe_confirm(string $email, string $token): bool {
@@ -548,6 +634,11 @@ function feat_subscribe_confirm(string $email, string $token): bool {
     return (bool)feat_update(static function (array $d) use ($email, $token) {
         foreach ($d['subscribers'] as $i => $s) {
             if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+            if (feat_sub_pending_expired($s, time())) {
+                // 确认链接已过期：清掉这条，访客重新提交即可
+                array_splice($d['subscribers'], $i, 1);
+                return [$d, false];
+            }
             if (!hash_equals((string)($s['confirm_hash'] ?? ''), hash('sha256', $token))) return [null, false];
             $d['subscribers'][$i]['status'] = 'confirmed';
             $d['subscribers'][$i]['confirmed_at'] = date('Y-m-d H:i');
@@ -563,34 +654,67 @@ function feat_subscribe_confirm(string $email, string $token): bool {
  * 提示统一不暴露邮箱是否已订阅；邮件只发给已确认订阅的邮箱。
  * 退订令牌轮换新的一枚，旧提醒邮件里的退订链接随之失效。
  */
-function feat_subscribe_request_unsubscribe(string $email): string {
+function feat_subscribe_request_unsubscribe_result(string $email): array {
     $email = strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return '邮箱格式不太对，检查一下再提交。';
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。'];
     $generic = '如果这个邮箱订阅过，退订邮件已经在路上了，点邮件里的链接就退订成功。没收到就看看垃圾箱。';
     $unsubToken = feat_sub_token();
-    $action = feat_update(static function (array $d) use ($email, $unsubToken) {
-        foreach ($d['subscribers'] as $i => $s) {
-            if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
-            if (($s['status'] ?? '') !== 'confirmed') return [null, 'done'];
-            if (time() - (int)($s['last_unsub_sent'] ?? 0) < 600) return [null, 'wait'];
-            $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
-            $d['subscribers'][$i]['last_unsub_sent'] = time();
-            return [$d, 'send'];
-        }
-        return [null, 'done'];
-    });
-    if ($action !== 'send') return $generic;
+    try {
+        $action = feat_update(static function (array $d) use ($email, $unsubToken) {
+            foreach ($d['subscribers'] as $i => $s) {
+                if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+                if (($s['status'] ?? '') !== 'confirmed') return [null, ['done', null]];
+                if (time() - (int)($s['last_unsub_sent'] ?? 0) < 600) return [null, ['wait', null]];
+                $prev = $s;
+                $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
+                $d['subscribers'][$i]['last_unsub_sent'] = time();
+                return [$d, ['send', $prev]];
+            }
+            return [null, ['done', null]];
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] unsubscribe storage failed: ' . $e->getMessage());
+        return [false, '退订暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。'];
+    }
+    [$act, $prevRow] = $action;
+    if ($act !== 'send') return [true, $generic];
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $link = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $unsubToken);
     $body = "你（或有人用这个邮箱）在「" . $siteName . "」申请了退订更新提醒。\n\n"
         . "点下面链接确认退订，之后不会再收到新笔记/新动态的提醒邮件：\n" . $link . "\n\n"
-        . "如果不是你本人操作，忽略这封邮件即可，订阅不会被取消。\n";
+        . "如果不是你本人操作，忽略这封邮件即可，订阅不会被取消。\n" . feat_mail_private_hint();
     $html = function_exists('notification_email_html')
         ? notification_email_html('确认退订', '点下面的链接确认退订，之后不会再收到更新提醒。不是你本人操作就忽略这封邮件。', [
             '退订链接' => $link,
         ]) : '';
-    send_notification_email($email, '确认退订更新提醒', $body, $html);
-    return $generic;
+    $sent = false;
+    try {
+        $sent = send_notification_email($email, '确认退订更新提醒', $body, $html);
+    } catch (Throwable $e) {
+        error_log('[dsjie] unsubscribe mail failed: ' . $e->getMessage());
+    }
+    if ($sent) return [true, $generic];
+    // 发送失败回滚旧退订令牌：旧提醒邮件里的退订链接继续有效，可立即重发
+    try {
+        feat_update(static function (array $d) use ($email, $unsubToken, $prevRow) {
+            foreach ($d['subscribers'] as $i => $s) {
+                if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
+                if (!hash_equals((string)($s['unsub_hash'] ?? ''), hash('sha256', $unsubToken))) {
+                    return [null, null];
+                }
+                if (is_array($prevRow)) $d['subscribers'][$i] = $prevRow;
+                return [$d, null];
+            }
+            return [null, null];
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] unsubscribe rollback failed: ' . $e->getMessage());
+    }
+    return [false, '退订邮件没发出去，退订还没成功。可能是站长的发信设置有问题，请稍后再试一次，或点任意一封提醒邮件里的退订链接。'];
+}
+
+function feat_subscribe_request_unsubscribe(string $email): string {
+    return feat_subscribe_request_unsubscribe_result($email)[1];
 }
 
 function feat_subscribe_unsubscribe(string $email, string $token): bool {
@@ -606,21 +730,75 @@ function feat_subscribe_unsubscribe(string $email, string $token): bool {
     });
 }
 
+/** 主机名是不是内网/本机地址（邮件里的链接在外网打不开的那种） */
+function feat_mail_host_is_private(string $host): bool {
+    $host = strtolower(trim($host, " \t[]"));
+    if ($host === '') return true;
+    if ($host === 'localhost' || $host === '::1') return true;
+    foreach (['.local', '.lan', '.internal', '.home', '.intranet'] as $suffix) {
+        if (substr($host, -strlen($suffix)) === $suffix) return true;
+    }
+    if (strpos($host, '.') === false) return true; // 没有点的多半是内网机器名
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        // 私有/保留网段（192.168/10/172.16-31/127/169.254 等）都算内网
+        return filter_var($host, FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+    }
+    return false;
+}
+
+/** 邮件里用的站点地址是不是内网地址 */
+function feat_mail_base_is_private(): bool {
+    $base = feat_base_url();
+    if ($base === '') return true;
+    return feat_mail_host_is_private((string)(parse_url($base, PHP_URL_HOST) ?? ''));
+}
+
+/** 内网地址发信时的提示句（拼进邮件正文；公网地址返回空串） */
+function feat_mail_private_hint(): string {
+    if (!feat_mail_base_is_private()) return '';
+    return "\n提示：本站当前用的是内网地址（" . feat_base_url()
+        . "），上面的链接在外网可能打不开。站长请在后台「站点设置」里填上正式的站点地址再发。\n";
+}
+
+/** 摘要纯文本化：去 Markdown 记号/代码围栏/HTML 标签，只留可读文字 */
+function feat_mail_plain_text(string $raw): string {
+    // 代码块整段去掉（代码进摘要没法读），围栏记号也不留
+    $raw = (string)preg_replace('/^```[^\n]*\n.*?^```[ \t]*$/ms', ' ', $raw);
+    $raw = (string)preg_replace('/^~~~[^\n]*\n.*?^~~~[ \t]*$/ms', ' ', $raw);
+    $raw = str_replace(['```', '~~~'], ' ', $raw);
+    // 图片去掉，链接只留文字
+    $raw = (string)preg_replace('/!\[[^\]]*\]\([^)]*\)/', ' ', $raw);
+    $raw = (string)preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $raw);
+    $raw = (string)preg_replace('/\[([^\]]+)\]\[[^\]]*\]/', '$1', $raw);
+    // 行首记号：标题 / 引用 / 列表 / 任务框
+    $raw = (string)preg_replace('/^#{1,6}[ \t]+/m', '', $raw);
+    $raw = (string)preg_replace('/^>[ \t]?/m', '', $raw);
+    $raw = (string)preg_replace('/^[ \t]*[-*+][ \t]+\[[ xX]\][ \t]*/m', '', $raw);
+    $raw = (string)preg_replace('/^[ \t]*[-*+][ \t]+/m', '', $raw);
+    $raw = (string)preg_replace('/^[ \t]*\d+[.)][ \t]+/m', '', $raw);
+    // 分隔线、表格分隔行整行去掉，表格竖线换空格
+    $raw = (string)preg_replace('/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/m', ' ', $raw);
+    $raw = (string)preg_replace('/^[ \t]*\|?[ \t:|-]+[ \t]*$/m', ' ', $raw);
+    $raw = str_replace('|', ' ', $raw);
+    // 行内记号：粗体/斜体/删除线/行内代码，文字保留
+    $raw = (string)preg_replace('/(\*\*|__)(.+?)\1/s', '$2', $raw);
+    $raw = (string)preg_replace('/~~(.+?)~~/s', '$1', $raw);
+    $raw = (string)preg_replace('/(?<![\w*])\*([^*\n]+)\*(?![\w*])/u', '$1', $raw);
+    $raw = (string)preg_replace('/`([^`\n]+)`/', '$1', $raw);
+    $raw = str_replace(['**', '__', '~~', '`'], '', $raw);
+    $raw = strip_tags($raw);
+    $raw = html_entity_decode($raw, ENT_QUOTES, 'UTF-8');
+    return trim((string)preg_replace('/\s+/u', ' ', $raw));
+}
+
 /** 订阅邮件摘要：优先手填摘要，没有就从正文截一段纯文本（去 Markdown 记号） */
 function feat_mail_summary(array $item, int $max = 160): string {
-    $text = trim((string)($item['excerpt'] ?? ''));
-    if ($text === '') $text = trim((string)($item['text'] ?? ''));
-    if ($text === '') $text = trim((string)($item['desc'] ?? ''));
-    if ($text === '') {
-        $raw = (string)($item['content'] ?? '');
-        // 去掉图片/链接语法与标题、引用、代码围栏等记号，只留可读文字
-        $raw = (string)preg_replace('/!\[[^\]]*\]\([^)]*\)/', '', $raw);
-        $raw = (string)preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $raw);
-        $raw = (string)preg_replace('/^#{1,6}\s+/m', '', $raw);
-        $raw = str_replace(['**', '__', '`', '> '], '', $raw);
-        $text = trim(strip_tags($raw));
+    $text = '';
+    foreach (['excerpt', 'text', 'desc', 'content'] as $key) {
+        $text = feat_mail_plain_text((string)($item[$key] ?? ''));
+        if ($text !== '') break;
     }
-    $text = trim((string)preg_replace('/\s+/u', ' ', $text));
     if (mb_strlen($text, 'UTF-8') > $max) {
         $text = rtrim(mb_substr($text, 0, $max, 'UTF-8')) . '…';
     }
@@ -628,33 +806,110 @@ function feat_mail_summary(array $item, int $max = 160): string {
 }
 
 /**
- * 订阅邮件封面图（绝对 URL）：依次找封面字段、正文第一张图。
- * 找不到或地址不可靠（data:/脚本等）返回空串，邮件就不放图，不留空框。
+ * 封面候选图是不是不适合进邮件：小徽章/状态图、SVG/WebP（很多邮箱客户端裂图）、
+ * 明确标了小尺寸的图、内网地址的图。$cand = [url, alt, w, h]（w/h 0=未知）。
+ */
+function feat_mail_cover_reject(array $cand): bool {
+    $url = trim((string)($cand['url'] ?? ''));
+    if ($url === '' || preg_match('/[\x00-\x20\'"<>\\\\]/', $url)) return true;
+    if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $url) && !preg_match('#^https?://#i', $url)) return true; // data: 等
+    $path = strtolower((string)(parse_url($url, PHP_URL_PATH) ?? $url));
+    if (preg_match('/\.(svg|webp|ico|bmp|tiff?)$/', $path)) return true;
+    $host = strtolower((string)(parse_url($url, PHP_URL_HOST) ?? ''));
+    if ($host !== '' && feat_mail_host_is_private($host)) return true;
+    // 徽章/状态图：shields、codecov 这类，或地址/说明里带 badge 字样
+    $hay = $host . $path . ' ' . strtolower((string)($cand['alt'] ?? ''));
+    foreach (['shields.io', 'badge', 'codecov', 'travis', 'circleci', 'appveyor',
+              'gitter', '徽章', '状态图'] as $word) {
+        if (strpos($hay, $word) !== false) return true;
+    }
+    // 明确的小尺寸：HTML 属性、地址参数（?w=100）或文件名里的 100x20
+    $w = (int)($cand['w'] ?? 0);
+    $h = (int)($cand['h'] ?? 0);
+    if ($w > 0 && $w < 320) return true;
+    if ($h > 0 && $h < 90) return true;
+    $query = (string)(parse_url($url, PHP_URL_QUERY) ?? '');
+    if (preg_match('/(?:^|[?&])(?:w|width)=(\d{1,4})(?:&|$)/', '?' . $query, $m)
+        && (int)$m[1] < 320) return true;
+    if (preg_match('/[-_](\d{2,4})x(\d{2,4})(?=[-_.]|$)/', basename($path), $m)
+        && (int)$m[1] < 320) return true;
+    // 本地图读真实尺寸：太小不做封面（放大必糊）
+    $local = feat_mail_local_image_size($url);
+    if ($local !== null && $local[0] < 320) return true;
+    return false;
+}
+
+/** 本地相对路径图片的真实尺寸 [宽, 高]；不是本地文件/读不出返回 null */
+function feat_mail_local_image_size(string $url): ?array {
+    if (preg_match('#^https?://#i', $url) || strpos($url, '//') === 0) return null;
+    $path = ltrim((string)(parse_url($url, PHP_URL_PATH) ?? ''), '/');
+    if ($path === '' || strpos($path, '..') !== false) return null;
+    $file = dirname(__DIR__) . '/' . $path;
+    if (!is_file($file)) return null;
+    $size = @getimagesize($file);
+    return $size ? [(int)$size[0], (int)$size[1]] : null;
+}
+
+/** 封面比例是不是太极端（竖长图顶走正文、横条图没法看）；尺寸未知不拦 */
+function feat_mail_cover_bad_aspect(array $cand): bool {
+    $w = (int)($cand['w'] ?? 0);
+    $h = (int)($cand['h'] ?? 0);
+    if ($w <= 0 || $h <= 0) {
+        $local = feat_mail_local_image_size((string)($cand['url'] ?? ''));
+        if ($local === null) return false;
+        [$w, $h] = $local;
+    }
+    return $h > $w * 2.2 || $w > $h * 4;
+}
+
+/**
+ * 订阅邮件封面图（绝对 URL）：封面字段优先，其次正文里的图按顺序挑。
+ * 跳过小徽章/SVG/WebP/小图/内网图；比例太极端的先跳过，实在没别的再用它
+ * （邮件 HTML 里有高度上限兜底）。找不到返回空串，邮件就不放图，不留空框。
  */
 function feat_mail_cover_url(array $item): string {
-    $cover = '';
+    $cands = [];
     foreach (['cover', 'img', 'pic', 'image'] as $key) {
         $v = trim((string)($item[$key] ?? ''));
-        if ($v !== '') { $cover = $v; break; }
+        if ($v !== '') $cands[] = ['url' => $v, 'alt' => '', 'w' => 0, 'h' => 0];
     }
-    if ($cover === '') {
-        $raw = (string)($item['content'] ?? $item['text'] ?? '');
-        if (preg_match('/!\[[^\]]*\]\(\s*([^)\s]+)/', $raw, $m)) $cover = trim($m[1]);
-        elseif (preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', $raw, $m)) $cover = trim($m[1]);
+    $raw = (string)($item['content'] ?? $item['text'] ?? '');
+    if (preg_match_all('/!\[([^\]]*)\]\(\s*([^)\s]+)/', $raw, $mm, PREG_SET_ORDER)) {
+        foreach ($mm as $m) $cands[] = ['url' => trim($m[2]), 'alt' => trim($m[1]), 'w' => 0, 'h' => 0];
     }
-    if ($cover === '' || preg_match('/[\x00-\x20\'"<>\\\\]/', $cover)) return '';
-    if (preg_match('#^https?://#i', $cover)) return $cover;
-    if (strpos($cover, '//') === 0) return 'https:' . $cover;
-    if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $cover)) return ''; // data: 等一律不用
-    $base = feat_base_url();
-    if ($base === '') return ''; // 拼不出绝对地址就不放图，免得邮件里裂图
-    return $base . '/' . ltrim($cover, '/');
+    if (preg_match_all('/<img\b[^>]*>/i', $raw, $mm)) {
+        foreach ($mm[0] as $tag) {
+            if (!preg_match('/\bsrc=["\']([^"\']+)["\']/i', $tag, $sm)) continue;
+            $alt = preg_match('/\balt=["\']([^"\']*)["\']/i', $tag, $am) ? $am[1] : '';
+            $w = preg_match('/\bwidth=["\']?(\d+)/i', $tag, $wm) ? (int)$wm[1] : 0;
+            $h = preg_match('/\bheight=["\']?(\d+)/i', $tag, $hm) ? (int)$hm[1] : 0;
+            $cands[] = ['url' => trim($sm[1]), 'alt' => $alt, 'w' => $w, 'h' => $h];
+        }
+    }
+    $fallback = '';
+    foreach ($cands as $cand) {
+        if (feat_mail_cover_reject($cand)) continue;
+        $url = trim((string)$cand['url']);
+        if (preg_match('#^https?://#i', $url)) {
+            $abs = $url;
+        } elseif (strpos($url, '//') === 0) {
+            $abs = 'https:' . $url;
+        } else {
+            $base = feat_base_url();
+            // 拼不出绝对地址、或拼出来是内网地址：外网邮箱加载不了，不放图
+            if ($base === '' || feat_mail_base_is_private()) continue;
+            $abs = $base . '/' . ltrim($url, '/');
+        }
+        if (!feat_mail_cover_bad_aspect($cand)) return $abs;
+        if ($fallback === '') $fallback = $abs;
+    }
+    return $fallback;
 }
 
 /** 订阅提醒 HTML 邮件：封面图（有才放）+ 标题 + 摘要 + 打开按钮 + 退订 */
 function feat_subscribe_email_html(string $siteName, string $label, string $title, string $summary, string $coverUrl, string $url, string $unsub): string {
     $coverHtml = $coverUrl !== ''
-        ? '<tr><td style="padding:0"><a href="' . e($url) . '"><img src="' . e($coverUrl) . '" alt="' . e($title) . '" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a></td></tr>'
+        ? '<tr><td style="padding:0"><a href="' . e($url) . '"><img src="' . e($coverUrl) . '" alt="' . e($title) . '" width="600" style="display:block;width:100%;max-width:600px;height:auto;max-height:360px;object-fit:cover;border:0"></a></td></tr>'
         : '';
     $summaryHtml = $summary !== ''
         ? '<p style="margin:12px 0 0;color:#555;font-size:14px;line-height:1.8">' . e($summary) . '</p>'
@@ -673,30 +928,44 @@ function feat_subscribe_email_html(string $siteName, string $label, string $titl
 }
 
 /**
- * 新笔记/新动态发布后通知订阅者。同一条内容只通知一次（sent_notifications 防重复），
- * 单次最多发 200 封，避免保存时卡太久。退订链接每封都带。
+ * 新笔记/新动态发布后通知订阅者。同一条内容只通知一次（sent_notifications 防重复）。
+ * 订阅者再多也全发：按 50 人一批分批发送（批间稍停，避免 SMTP 被限流），
+ * 不再只发前 200 人。退订链接每封都带（令牌按批轮换，一批一次写盘）。
+ * 返回汇报：[total, sent, failed, failed_emails(最多列 20 个), private_base]；
+ * 有失败或站点是内网地址时，另发一封汇报邮件给站长（通知收件邮箱），并记 error_log。
  */
-function feat_notify_subscribers(string $type, array $item): void {
-    if (!in_array($type, ['essays', 'updates'], true)) return;
-    if ((string)($item['status'] ?? 'published') === 'draft') return;
+function feat_notify_subscribers(string $type, array $item): array {
+    $report = ['total' => 0, 'sent' => 0, 'failed' => 0,
+               'failed_emails' => [], 'private_base' => false];
+    if (!in_array($type, ['essays', 'updates'], true)) return $report;
+    if ((string)($item['status'] ?? 'published') === 'draft') return $report;
     $publishAt = trim((string)($item['publish_at'] ?? ''));
-    if ($publishAt !== '' && strtotime($publishAt) !== false && strtotime($publishAt) > time()) return;
+    if ($publishAt !== '' && strtotime($publishAt) !== false && strtotime($publishAt) > time()) return $report;
     $id = (string)($item['id'] ?? '');
-    if ($id === '') return;
+    if ($id === '') return $report;
     $key = $type . ':' . $id;
 
-    // 先认领再发送：两个请求同时保存也只发一轮
+    // 先认领再发送：两个请求同时保存也只发一轮；顺手清过期 pending
     $recipients = feat_update(static function (array $d) use ($key) {
-        if (in_array($key, (array)$d['sent_notifications'], true)) return [null, []];
+        feat_sub_prune_pending($d);
+        if (in_array($key, (array)$d['sent_notifications'], true)) return [$d, []];
         $d['sent_notifications'][] = $key;
         $d['sent_notifications'] = array_slice($d['sent_notifications'], -200);
         $list = [];
+        $seen = [];
         foreach ($d['subscribers'] as $s) {
-            if (($s['status'] ?? '') === 'confirmed') $list[] = $s;
+            if (($s['status'] ?? '') !== 'confirmed') continue;
+            $email = strtolower(trim((string)($s['email'] ?? '')));
+            if ($email === '' || isset($seen[$email])) continue;
+            $seen[$email] = true;
+            $list[] = $email;
         }
-        return [$d, array_slice($list, 0, 200)];
+        return [$d, $list];
     });
-    if (!$recipients) return;
+    if (!$recipients) return $report;
+    $report['total'] = count($recipients);
+    $report['private_base'] = feat_mail_base_is_private();
+    if ($report['total'] > 50) @set_time_limit(600); // 人多时别被 PHP 时限中途掐断
 
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $title = trim((string)($item['title'] ?? '新内容'));
@@ -706,30 +975,110 @@ function feat_notify_subscribers(string $type, array $item): void {
         : feat_abs_url('index.php#updates');
     $excerpt = feat_mail_summary($item);
     $coverUrl = feat_mail_cover_url($item);
-    foreach ($recipients as $s) {
-        $email = (string)$s['email'];
-        // 退订令牌只存哈希，邮件里需要原文链接：每次发送时轮换一枚新退订令牌
-        $unsubToken = feat_sub_token();
-        feat_update(static function (array $d) use ($email, $unsubToken) {
+    $hint = feat_mail_private_hint();
+
+    foreach (array_chunk($recipients, 50) as $batchIdx => $batch) {
+        if ($batchIdx > 0) usleep(300000); // 批间停 0.3 秒，给 SMTP 喘口气
+        // 退订令牌只存哈希，邮件里需要原文链接：整批令牌一次轮换、一次写盘
+        $tokens = [];
+        foreach ($batch as $email) $tokens[$email] = feat_sub_token();
+        // 记住轮换前的旧令牌哈希：这批里发送失败的人回滚旧令牌，
+        // 他们旧邮件里的退订链接继续有效，不被一次失败的群发作废。
+        $prevHashes = feat_update(static function (array $d) use ($tokens) {
+            $prev = [];
             foreach ($d['subscribers'] as $i => $row) {
-                if (strtolower((string)($row['email'] ?? '')) === strtolower($email)) {
-                    $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
-                    break;
+                $email = strtolower(trim((string)($row['email'] ?? '')));
+                if (isset($tokens[$email])) {
+                    $prev[$email] = (string)($row['unsub_hash'] ?? '');
+                    $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $tokens[$email]);
                 }
             }
-            return [$d, null];
+            return [$d, $prev];
         });
-        $unsub = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $unsubToken);
-        $body = "「" . $siteName . "」发布了" . $label . "：《" . $title . "》\n\n"
-            . ($excerpt !== '' ? $excerpt . "\n\n" : '')
-            . "打开看看：" . $url . "\n\n"
-            . "不想再收到这类邮件，点这里退订：" . $unsub . "\n";
-        $html = feat_subscribe_email_html($siteName, $label, $title,
-            $excerpt !== '' ? $excerpt : '站长发布了新内容，点链接去看看。', $coverUrl, $url, $unsub);
-        try {
-            send_notification_email($email, $label . '：《' . $title . '》', $body, $html);
-        } catch (Throwable $e) { /* 单封失败不影响其他人 */ }
+        $batchFailed = [];
+        foreach ($batch as $email) {
+            $unsub = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $tokens[$email]);
+            $body = "「" . $siteName . "」发布了" . $label . "：《" . $title . "》\n\n"
+                . ($excerpt !== '' ? $excerpt . "\n\n" : '')
+                . "打开看看：" . $url . "\n"
+                . $hint
+                . "\n不想再收到这类邮件，点这里退订：" . $unsub . "\n";
+            $html = feat_subscribe_email_html($siteName, $label, $title,
+                $excerpt !== '' ? $excerpt : '站长发布了新内容，点链接去看看。', $coverUrl, $url, $unsub);
+            $ok = false;
+            try {
+                $ok = send_notification_email($email, $label . '：《' . $title . '》', $body, $html);
+            } catch (Throwable $e) { /* 单封失败不影响其他人，下面统一汇报 */ }
+            if ($ok) {
+                $report['sent']++;
+            } else {
+                $report['failed']++;
+                $batchFailed[] = $email;
+                if (count($report['failed_emails']) < 20) $report['failed_emails'][] = $email;
+            }
+        }
+        if ($batchFailed) {
+            try {
+                feat_update(static function (array $d) use ($batchFailed, $tokens, $prevHashes) {
+                    foreach ($d['subscribers'] as $i => $row) {
+                        $email = strtolower(trim((string)($row['email'] ?? '')));
+                        if (!in_array($email, $batchFailed, true)) continue;
+                        // 只回滚仍是本批令牌的（期间没被别的流程轮换过）
+                        if (hash_equals((string)($row['unsub_hash'] ?? ''), hash('sha256', $tokens[$email]))) {
+                            $d['subscribers'][$i]['unsub_hash'] = (string)($prevHashes[$email] ?? '');
+                        }
+                    }
+                    return [$d, null];
+                });
+            } catch (Throwable $e) {
+                error_log('[dsjie] notify token rollback failed: ' . $e->getMessage());
+            }
+        }
     }
+    // 一封都没发出去（多半 SMTP 没配好）：解除认领，修好后重新保存/触发还能补发；
+    // 部分成功则保留认领，避免已收到的人被重复轰炸，失败名单在汇报里列明。
+    if ($report['total'] > 0 && $report['sent'] === 0) {
+        try {
+            feat_update(static function (array $d) use ($key) {
+                $d['sent_notifications'] = array_values(array_filter(
+                    (array)$d['sent_notifications'],
+                    static function ($k) use ($key) { return $k !== $key; }
+                ));
+                return [$d, null];
+            });
+        } catch (Throwable $e) {
+            error_log('[dsjie] notify unclaim failed: ' . $e->getMessage());
+        }
+    }
+
+    if ($report['failed'] > 0 || $report['private_base']) {
+        error_log('[dsjie] 订阅群发汇报 ' . $label . '《' . $title . '》：共 ' . $report['total']
+            . ' 人，成功 ' . $report['sent'] . '，失败 ' . $report['failed']
+            . ($report['private_base'] ? '；站点地址是内网地址，邮件链接外网可能打不开' : ''));
+        // 汇报给站长：失败名单 + 内网地址提醒（SMTP 本身坏了这封也发不出，error_log 兜底）
+        $owner = function_exists('identity_config')
+            ? trim((string)(identity_config()['mail_notify_to'] ?? '')) : '';
+        if ($owner !== '' && filter_var($owner, FILTER_VALIDATE_EMAIL)) {
+            $lines = ['订阅更新提醒群发汇报', '',
+                '内容：' . $label . '《' . $title . '》',
+                '订阅者共 ' . $report['total'] . ' 人，成功 ' . $report['sent']
+                    . ' 封，失败 ' . $report['failed'] . ' 封。'];
+            if ($report['failed_emails']) {
+                $lines[] = '失败的邮箱（最多列 20 个）：' . implode('、', $report['failed_emails']);
+                $lines[] = '失败多半是 SMTP 配置或对方邮箱拒收；同一条内容不会自动重发，'
+                    . '修好后如需补发请手动联系这些订阅者。';
+            }
+            if ($report['private_base']) {
+                $lines[] = '注意：本站当前地址是内网地址（' . feat_base_url()
+                    . '），邮件里的链接在外网打不开。请在后台「站点设置」填上正式站点地址。';
+            }
+            try {
+                send_notification_email($owner, '订阅群发汇报：《' . $title . '》',
+                    implode("\n", $lines) . "\n");
+            } catch (Throwable $e) { /* 汇报失败已记 error_log */ }
+        }
+    }
+    return $report;
 }
 
 /** 定时内容到点上线时，顺带通知订阅者（inc/schedule.php 调用） */
@@ -834,12 +1183,21 @@ function feat_totp_secret(): string {
 function feat_totp_enabled(): bool { return feat_totp_secret() !== ''; }
 
 function feat_totp_save(array $updates): bool {
-    $j = feat_totp_admin_raw();
-    foreach ($updates as $k => $v) {
-        if ($v === null) unset($j[$k]);
-        else $j[$k] = $v;
+    try {
+        // 锁内重读合并账号等其它键；admin.json 损坏时拒绝覆盖，不清掉账号/密钥
+        return DsjieStorage::withLock(ADMIN_FILE, static function () use ($updates) {
+            $j = DsjieStorage::readJson(ADMIN_FILE, []);
+            if (!is_array($j)) $j = [];
+            foreach ($updates as $k => $v) {
+                if ($v === null) unset($j[$k]);
+                else $j[$k] = $v;
+            }
+            return DsjieStorage::writeJson(ADMIN_FILE, $j);
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] totp save refused: ' . $e->getMessage());
+        return false;
     }
-    return DsjieStorage::writeJson(ADMIN_FILE, $j);
 }
 
 function feat_base32_encode(string $bin): string {
@@ -907,8 +1265,8 @@ function feat_totp_use_recovery(string $code): bool {
     foreach ($hashes as $i => $h) {
         if (hash_equals((string)$h, hash('sha256', $norm))) {
             unset($hashes[$i]);
-            feat_totp_save(['totp_recovery' => array_values($hashes)]);
-            return true;
+            // 消耗记录写不成功就不放行，避免同一恢复码可无限重复使用
+            return feat_totp_save(['totp_recovery' => array_values($hashes)]);
         }
     }
     return false;

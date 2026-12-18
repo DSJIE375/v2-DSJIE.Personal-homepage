@@ -133,7 +133,9 @@
 .dbtn{flex:none;width:72px;height:40px;border-radius:10px;background:var(--btnbg);color:var(--btntx);font-size:13px;font-weight:600;transition:.2s;display:flex;align-items:center;justify-content:center;gap:6px;}
 .dbtn:hover{opacity:.88;}
 .dbtn:active{transform:scale(.97);}
-.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:var(--t1);color:var(--btntx);font-size:13px;padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:900;max-width:calc(100vw - 32px);text-align:center;}
+/* toast 是操作反馈，必须压过分享/搜索弹窗（z10040）的遮罩才看得见；
+   但仍低于跳过链接（10050）与 Aa 外观面板（10060），不抢更高层。 */
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:var(--t1);color:var(--btntx);font-size:13px;padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:10045;max-width:calc(100vw - 32px);text-align:center;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
 /* ===== 原 gbar.css 滚动进度条 ===== */
@@ -425,7 +427,7 @@ html[data-theme="dark"] .bmaster .gseal{fill:#4a9bf5;}
 
 /* ---------- v186：侧栏隐私入口 / 版权页链接 / 搜索命中闪烁 ---------- */
 .privrow{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--t3);}
-.privrow span{opacity:.5;}
+.privrow>span[aria-hidden="true"]{opacity:.5;}
 .privlink{color:var(--t3);text-decoration:none;border-bottom:1px solid transparent;transition:.18s;}
 .privlink:hover,.privlink:focus-visible{color:var(--t1);border-bottom-color:var(--t1);}
 .copylinks p{font-size:12px;color:var(--t3);line-height:1.8;}
@@ -576,32 +578,42 @@ input:focus-visible,textarea:focus-visible{outline-offset:0;}
 /* ===== v176.1 — 访问热力图 v2：色阶随主题配色 / 滚动条可见 / 初始定位本月 / 跟手数值 ===== */
 
 
-.hm-wrap{margin:18px 0 4px;padding:14px 16px;border-radius:16px;background:var(--tint);position:relative;}
-.hm-head{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--t2);margin-bottom:10px;}
+/* 整年一屏：53 周全部摊进卡片宽度，绝不横滑。格子用 1fr 按容器宽自适应算满，
+   间距压到 2px（手机 1px）；月份行与格子行同一套列宽（--hm-cols 由 lib_heatmap.php 输出）永远对齐。
+   桌面回顾板块收起左侧资料栏（见下方「年度回顾」段），内容区用满窗口宽，
+   格子约 15px；手机整年可见，格子约 5.3–6.6px，点按靠 heatmap.js 就近判定放大热区。 */
+.hm-wrap{--hm-gap:2px;margin:18px -10px 4px;padding:14px 12px;border-radius:16px;background:var(--tint);position:relative;container-type:inline-size;}
+.hm-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--t2);margin-bottom:12px;}
 .hm-head b{color:var(--t1);font-weight:700;letter-spacing:.3px;}
-.hm-scroll{overflow-x:auto;padding-bottom:6px;touch-action:pan-x;-webkit-overflow-scrolling:touch;}
-.hm-scroll::-webkit-scrollbar{height:6px;}
-.hm-scroll::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
-.hm-scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 80%,transparent);background-clip:padding-box;}
-.hm-scroll::-webkit-scrollbar-track{background:transparent;}
-.hm-months{display:grid;grid-auto-flow:column;grid-auto-columns:11px;gap:3px;min-width:max-content;font-size:10px;color:var(--t3);margin-bottom:5px;}
-.hm-months span{white-space:nowrap;}
-.hm-grid{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,11px);gap:3px;min-width:max-content;}
-.hm-cell{width:11px;height:11px;border-radius:3px;background:var(--hme);transition:transform .1s ease;}
+.hm-months,.hm-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--hm-gap);width:100%;}
+.hm-months{font-size:11px;line-height:1.3;color:var(--t3);margin-bottom:6px;}
+.hm-months span{white-space:nowrap;overflow:visible;}
+.hm-grid{grid-template-rows:repeat(7,auto);}
+.hm-cell{border-radius:28%;background:var(--hme);transition:transform .1s ease,box-shadow .1s ease;}
+.hm-grid .hm-cell{width:auto;height:auto;aspect-ratio:1;min-width:0;}
+.hm-grid .hm-cell[data-d]{cursor:pointer;}
+.hm-grid .hm-cell.hm-sel{box-shadow:0 0 0 2px var(--card,var(--bg)),0 0 0 4px var(--accent,var(--t1));position:relative;z-index:1;}
 .hm-l0{background:var(--hme);}
 .hm-l1{background:var(--hml1);}
 .hm-l2{background:var(--hml2);}
 .hm-l3{background:var(--hml3);}
 .hm-l4{background:var(--hml4);}
-.hm-fut{background:var(--hme);opacity:.35;}
-.hm-legend{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:10.5px;color:var(--t3);margin-top:8px;}
+.hm-fut{background:var(--hme);opacity:.65;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--t3) 38%,transparent);}
+.hm-out{background:var(--hme);opacity:.18;}
+.hm-legend{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;color:var(--t3);margin-top:8px;}
 .hm-legend span{margin:0 3px;}
-.hm-legend .hm-cell{width:10px;height:10px;}
-.hm-read{min-height:15px;margin-top:6px;text-align:center;font-size:11.5px;color:var(--t2);}
-.hm-tip{position:fixed;z-index:99;pointer-events:none;padding:5px 9px;border-radius:8px;background:var(--t1);color:var(--btntx);font-size:11.5px;line-height:1.4;white-space:nowrap;opacity:0;transform:translate(-50%,-135%);transition:opacity .12s ease;box-shadow:0 6px 18px rgba(0,0,0,.18);}
+.hm-legend .hm-cell{width:12px;height:12px;flex:none;border-radius:3px;}
+.hm-read{min-height:18px;margin-top:8px;text-align:center;font-size:12.5px;font-weight:600;color:var(--t2);font-variant-numeric:tabular-nums;}
+.hm-tip{position:fixed;z-index:99;pointer-events:none;padding:6px 10px;border-radius:8px;background:var(--t1);color:var(--btntx);font-size:12px;line-height:1.4;white-space:nowrap;opacity:0;transform:translate(-50%,-135%);transition:opacity .12s ease;box-shadow:0 6px 18px rgba(0,0,0,.18);}
 .hm-tip.on{opacity:1;}
-@media(hover:hover){.hm-grid i:hover{transform:scale(1.4);}}
-@media(max-width:767px){.hm-wrap{padding:12px;}.hm-cell{width:12px;height:12px;border-radius:3px;}.hm-grid{grid-template-rows:repeat(7,12px);gap:4px;}.hm-months{grid-auto-columns:12px;gap:4px;}.hm-scroll{-webkit-mask-image:linear-gradient(90deg,transparent,#000 26px,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,transparent,#000 26px,#000 calc(100% - 26px),transparent);}.hm-legend::before{content:'\2190 左右滑动查看全年 \2192';margin-right:auto;color:var(--t3);}}@media(min-width:768px){.hm-scroll{overflow-x:visible;}.hm-months,.hm-grid{width:100%;min-width:0;grid-auto-columns:minmax(0,1fr);gap:2px;}.hm-grid{grid-template-rows:repeat(7,auto);}.hm-grid .hm-cell{width:auto;height:auto;aspect-ratio:1;}}
+@media(hover:hover){.hm-grid .hm-cell[data-d]:hover{transform:scale(1.3);box-shadow:0 0 0 2px var(--card,var(--bg)),0 0 0 3.5px var(--accent,var(--t1));position:relative;z-index:1;}}
+/* 卡片窄时（手机）月份隔月显示，免得标签挤成一团；格子选中放大一圈看得清 */
+@container (max-width:560px){
+  .hm-months{font-size:10px;}
+  .hm-months span[data-m-even]{visibility:hidden;}
+  .hm-grid .hm-cell.hm-sel{transform:scale(1.7);}
+}
+@media(max-width:767px){.hm-wrap{--hm-gap:1px;padding:12px 8px;}}
 
 /* 作品技术标签：单行省略，点击展开 */
 .wtag:not([data-chips]){display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -1416,15 +1428,18 @@ body.mz-expanded .pv-bar{bottom:calc(96px + env(safe-area-inset-bottom,0px));}
 body.mz-expanded .rel-toast{bottom:calc(100px + env(safe-area-inset-bottom,0px));}
 body.mz-expanded .toast{bottom:calc(104px + env(safe-area-inset-bottom,0px));}
 body.mz-expanded .scroll{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
-@media(max-width:767px){body.mz-expanded .scroll{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px));}body.mz-expanded .prog{display:none;}}
+/* 手机展开播放器时底栏（.prog，高46+bottom12）保持可见可点，播放器悬浮在它上方，
+   边听歌边切板块；内容底部留白 = 底栏58 + 播放器约86 + 间距，取 166。 */
+@media(max-width:767px){body.mz-expanded .scroll{padding-bottom:calc(166px + env(safe-area-inset-bottom,0px));}}
 
-/* 手机：底部通栏，音量条收起，列表变底部抽屉 */
+/* 手机：悬浮卡片停在底部板块栏（.prog：bottom12+高46=58）上方 8px，
+   底栏不被盖住、照常可点切板块；音量条收起，列表变底部抽屉（同样避开底栏+播放器）。 */
 @media (max-width:767px){
   .mz-player{
-    left:0;right:0;bottom:0;width:auto;border-radius:18px 18px 0 0;
-    padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px));
-    gap:9px;border-left:0;border-right:0;border-bottom:0;
-    box-shadow:0 -10px 34px rgba(0,0,0,.16);
+    left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));width:auto;border-radius:18px;
+    padding:9px 12px;
+    gap:9px;
+    box-shadow:0 12px 34px rgba(0,0,0,.18);
   }
   .mz-cover{width:40px;height:40px;border-radius:10px;}
   .mz-btn{width:34px;height:34px;}
@@ -1432,12 +1447,14 @@ body.mz-expanded .scroll{padding-bottom:calc(96px + env(safe-area-inset-bottom,0
   .mz-vol input{display:none;}
   .mz-vol .mz-btn{display:flex;}
   .mz-list{
-    left:8px;right:8px;width:auto;max-height:58vh;border-radius:16px;
-    bottom:calc(96px + env(safe-area-inset-bottom,0px));
+    left:8px;right:8px;width:auto;max-height:52vh;border-radius:16px;
+    /* 底栏58 + 播放器约86 + 间距8 */
+    bottom:calc(160px + env(safe-area-inset-bottom,0px));
   }
-  body.mz-expanded .pv-bar{bottom:calc(92px + env(safe-area-inset-bottom,0px));}
-  body.mz-expanded .rel-toast{bottom:calc(96px + env(safe-area-inset-bottom,0px));}
-  body.mz-expanded .toast{bottom:calc(100px + env(safe-area-inset-bottom,0px));}
+  .mz-toast{bottom:calc(164px + env(safe-area-inset-bottom,0px));}
+  body.mz-expanded .pv-bar{bottom:calc(160px + env(safe-area-inset-bottom,0px));}
+  body.mz-expanded .rel-toast{bottom:calc(164px + env(safe-area-inset-bottom,0px));}
+  body.mz-expanded .toast{bottom:calc(164px + env(safe-area-inset-bottom,0px));}
 }
 
 /* 尊重系统的「减少动态效果」 */
@@ -1692,7 +1709,7 @@ html[data-theme="dark"] .apply-msg.err { color: #f87171; }
 .wcard,.ecard,.drow,.gcell,.msgbox,.contact-card,.copybox,.fr-card,.app-card{border-radius:calc(var(--ui-radius) * .72);}
 /* 装修中心密度：html[data-density] 属性驱动，不再内联生成规则 */
 html[data-density="compact"] .scroll{padding:20px 22px calc(30px + env(safe-area-inset-bottom,0px));}
-@media(max-width:767px){html[data-density="compact"] .scroll{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));}html[data-density="compact"] body.mz-expanded .scroll{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px));}}
+@media(max-width:767px){html[data-density="compact"] .scroll{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));}html[data-density="compact"] body.mz-expanded .scroll{padding-bottom:calc(166px + env(safe-area-inset-bottom,0px));}}
 html[data-density="compact"] .shead{margin-bottom:16px;}
 html[data-density="compact"] .wcard,html[data-density="compact"] .ecard{margin-bottom:12px;}
 html[data-density="compact"] .ggrid{gap:10px;column-gap:10px;}
@@ -1804,9 +1821,6 @@ html[lang="en"] .navbtn span,html[lang="ja"] .navbtn span,html[lang="ko"] .navbt
   html[lang="en"] .navbtn,html[lang="ja"] .navbtn,html[lang="ko"] .navbtn{width:64px;}
 }
 @media(max-width:767px){
-  /* 热力图：左缘不再渐隐裁月份，只提示右侧可滑 */
-  .hm-scroll{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);padding-left:2px;}
-  .hm-months{padding-left:2px;}
   /* 底部导航不遮留言表情区/发布按钮 */
   .scroll{padding-bottom:calc(116px + env(safe-area-inset-bottom,0px));}
   .prog .pd span{white-space:nowrap;}
@@ -1815,10 +1829,11 @@ html[lang="en"] .navbtn span,html[lang="ja"] .navbtn span,html[lang="ko"] .navbt
 .gbar i{background:color-mix(in srgb,var(--accent,var(--t1)) 45%,transparent);}
 
 /* ===== PWA 安装入口（侧栏底部小字） ===== */
-.pwa-install{display:inline-flex;align-items:center;gap:2px;}
-.pwa-install-btn{background:none;border:0;padding:0;font:inherit;cursor:pointer;}
-.pwa-install-x{background:none;border:0;padding:0 2px;font-size:13px;line-height:1;color:var(--t3);cursor:pointer;opacity:.7;}
-.pwa-install-x:hover{opacity:1;color:var(--t1);}
+.pwa-install{display:inline-flex;align-items:center;gap:2px;opacity:1;}
+.pwa-install-btn{background:none;border:0;padding:0;font:inherit;font-size:inherit;font-weight:inherit;color:var(--t3);cursor:pointer;}
+.pwa-install-btn:hover,.pwa-install-btn:focus-visible{color:var(--t1);border-bottom-color:var(--t1);}
+.pwa-install-x{background:none;border:0;padding:0 2px;font:inherit;font-size:13px;line-height:1;color:var(--t3);cursor:pointer;opacity:1;}
+.pwa-install-x:hover,.pwa-install-x:focus-visible{color:var(--t1);}
 
 /* ===== 图库查看器 EXIF 小字 ===== */
 .lbcap{flex-wrap:wrap;justify-content:center;text-align:center;max-width:min(92vw,760px);padding:0 12px;box-sizing:border-box;}
@@ -1848,6 +1863,13 @@ html[lang="en"] .navbtn span,html[lang="ja"] .navbtn span,html[lang="ko"] .navbt
 .yr-hot-t{flex:1;min-width:0;color:var(--t1);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .yr-hot-m{flex:none;font-size:12px;color:var(--t3);white-space:nowrap;}
 .yr-note{font-size:13px;color:var(--t3);line-height:1.7;margin:4px 0 14px;}
+/* 回顾是宽屏板块：桌面收起左侧资料栏，内容用满窗口宽，热力图整年格子才够大；
+   切到别的板块资料栏滑回来。开场动画期间不套这套过渡，免得和 intro 的几何动画打架。 */
+@media(min-width:768px){
+  .window:not(.wintro-anim) .winbody>.side{transition:width .45s cubic-bezier(.32,.86,.28,1),opacity .3s ease,padding .45s cubic-bezier(.32,.86,.28,1);}
+  html[data-section="year"] .window .winbody>.side{width:0;opacity:0;padding-left:0;padding-right:0;border-right-color:transparent;overflow:hidden;pointer-events:none;}
+  html[data-section="year"] .scroll{padding-left:22px;padding-right:22px;}
+}
 @media(max-width:767px){
   .yr-hero{padding:16px;gap:12px;}
   .yr-zodiac,.yr-zodiac svg{width:56px;height:56px;}
@@ -1871,3 +1893,22 @@ html[lang="en"] .navbtn span,html[lang="ja"] .navbtn span,html[lang="ko"] .navbt
 .lk-clear-btns{display:flex;gap:8px;margin-top:8px;}
 .lk-clear-btns button{flex:1;height:36px;border-radius:9px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);}
 .lk-clear-yes{background:#dc2626 !important;color:#fff !important;border-color:#dc2626 !important;}
+
+/* 灯箱缩放/下滑关闭 + 横屏说明不裁切 */
+.lb{overflow:hidden;}
+.lb .lbimg{touch-action:none;will-change:transform;}
+.lb.lb-zoomed .lbcap{opacity:.35;}
+@media (orientation:landscape) and (max-height:540px){
+  .lb{gap:8px;padding:10px 12px;box-sizing:border-box;}
+  .lb .gimg{width:min(72vw,66vh,760px);height:min(72vw,66vh,760px);max-height:66vh;}
+  .lbcap{max-height:20vh;overflow-y:auto;}
+}
+
+/* 坏图角标：占位 Logo 之外明确提示原图失效；深色下占位图压暗不刺眼 */
+.img-broken-badge{position:absolute;left:8px;bottom:8px;z-index:2;padding:3px 9px;border-radius:999px;
+  background:rgba(17,24,39,.82);color:#fff;font-size:11px;line-height:1.5;pointer-events:none;}
+.img-ph{background-color:var(--tint);}
+html[data-theme="dark"] .img-ph{background-color:var(--tint);}
+html[data-theme="dark"] .img-fallback{opacity:.72;filter:brightness(.82);}
+
+.srch-note{font-size:12px;color:var(--t3);padding:8px 10px 4px;line-height:1.6;}

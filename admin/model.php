@@ -11,6 +11,11 @@ require_once __DIR__ . '/../inc/media.php';
 require_once __DIR__ . '/../inc/adminshell.php';
 require_once __DIR__ . '/helpers.php';
 
+/* 极端输入：后台 GET 参数一律标量，?p[]=x 这类数组直接当空，不强转 "Array" */
+foreach ($_GET as $gk => $gv) {
+    if (!is_scalar($gv)) $_GET[$gk] = '';
+}
+
 /* 未部署 → 自动跳转安装向导（部署过的站点不会触碰 install.php） */
 if (!is_file(ADMIN_FILE) || !is_file(IDENTITY_FILE)) {
   header('Location: ../install.php');
@@ -175,19 +180,141 @@ foreach ($TYPES as $__k => $__v) if (!isset($__ordered[$__k])) $__ordered[$__k] 
 $TYPES = $__ordered;
 unset($__order, $__ordered, $__k, $__v);
 
-/* ---------- 字段读写 ---------- */
-function fld_post(array $f): string {
-    $v = (string)($_POST[$f['key']] ?? '');
-    if (($f['type'] ?? '') === 'datetime') {
-        $v = str_replace('T', ' ', trim($v));
-        if ($v === '') return '';
-        $ts = strtotime($v);
-        return $ts === false ? '' : date('Y-m-d H:i', $ts);
+/* ---------- 字段读写 ----------
+ * 截断不再静默：超长字段记进 $GLOBALS['fld_truncated']，保存后提示站长；
+ * 日期/定时/链接填错记进 $GLOBALS['fld_errors']，路由据此拒绝保存（不丢输入）；
+ * 数组型参数直接报错，不存成 "Array"。 */
+function fld_limit(array $f): int {
+    switch ((string)($f['type'] ?? 'text')) {
+        case 'big': case 'md': return 60000;
+        case 'html': return 20000;
+        case 'textarea': return 2000;
+        default: return 300;
     }
-    if ($f['type'] === 'html')     return trim(strip_tags($v, '<strong><em><br><a><code>'));
-    if ($f['type'] === 'big' || $f['type'] === 'md') return mb_substr(trim($v), 0, 60000, 'UTF-8');
-    if ($f['type'] === 'textarea') return mb_substr(trim(strip_tags($v)), 0, 2000, 'UTF-8');
-    return clean_text($v, 300);
+}
+
+function fld_note_truncated(array $f, string $before, string $after): void {
+    if (text_grapheme_len($before) > text_grapheme_len($after)) {
+        $GLOBALS['fld_truncated'][] = ($f['label'] ?? $f['key']) . '（最多 ' . fld_limit($f) . ' 字）';
+    }
+}
+
+function fld_note_error(string $msg): void {
+    $GLOBALS['fld_errors'][] = $msg;
+}
+
+/** 保存后给站长的截断提示（没有截断返回空串） */
+function fld_truncated_note(): string {
+    $rows = array_values(array_unique((array)($GLOBALS['fld_truncated'] ?? [])));
+    return $rows ? '注意：以下字段太长，已截断保存：' . implode('、', $rows) . '。' : '';
+}
+
+function fld_post(array $f): string {
+    $key = (string)$f['key'];
+    $raw = $_POST[$key] ?? '';
+    $v = input_scalar_str($raw);
+    if ($v === null) {
+        fld_note_error('「' . ($f['label'] ?? $key) . '」参数格式不对，已拒绝保存。');
+        return '';
+    }
+    $type = (string)($f['type'] ?? 'text');
+
+    if ($type === 'datetime') {
+        $norm = sched_normalize($v);
+        if ($norm === null) {
+            fld_note_error('「' . ($f['label'] ?? '定时发布') . '」时间不对：请填真实存在的日期时间（例如 2026-01-01 09:00），已拒绝保存，没有变成立即发布。');
+            return trim(str_replace('T', ' ', $v));
+        }
+        return $norm;
+    }
+    if ($type === 'birthdaydate') {
+        $v = trim($v);
+        if ($v === '') return '';
+        if (preg_match('/^\d{4}-(\d{2})-(\d{2})$/', $v, $m)) $v = $m[1] . '-' . $m[2];
+        if (!preg_match('/^(\d{1,2})-(\d{1,2})$/', $v, $m) || !checkdate((int)$m[1], (int)$m[2], 2024)) {
+            fld_note_error('「' . ($f['label'] ?? '生日日期') . '」不是真实日期（例如 02-30 不存在），已拒绝保存。');
+            return $v;
+        }
+        return sprintf('%02d-%02d', (int)$m[1], (int)$m[2]);
+    }
+    if ($type === 'year') {
+        $v = trim($v);
+        if ($v === '') return '';
+        if (!preg_match('/^\d{4}$/', $v) || (int)$v < 1900 || (int)$v > 2100) {
+            fld_note_error('「' . ($f['label'] ?? '年份') . '」请填 1900-2100 的四位年份，已拒绝保存。');
+            return $v;
+        }
+        return $v;
+    }
+    // 日期字段（作品/笔记/图库/下载/动态/友链的 date）：YYYY-MM-DD 或 YYYY-MM，非法拒绝
+    if ($key === 'date') {
+        $v = trim(str_replace(['/', '.'], '-', $v));
+        if ($v === '') return '';
+        $ok = false;
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $v, $m)) {
+            $ok = checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+            if ($ok) $v = sprintf('%04d-%02d-%02d', (int)$m[1], (int)$m[2], (int)$m[3]);
+        } elseif (preg_match('/^(\d{4})-(\d{1,2})$/', $v, $m)) {
+            $ok = (int)$m[2] >= 1 && (int)$m[2] <= 12;
+            if ($ok) $v = sprintf('%04d-%02d', (int)$m[1], (int)$m[2]);
+        }
+        if (!$ok) {
+            fld_note_error('「日期」不是真实日期（例如 2026-02-30 不存在），已拒绝保存。');
+            return $v;
+        }
+        return $v;
+    }
+    if ($type === 'select') {
+        $vals = array_map(static function ($o) { return (string)($o['value'] ?? ''); }, (array)($f['options'] ?? []));
+        if ($vals && !in_array($v, $vals, true)) {
+            // 老站缺字段/非法值：回退到统一默认值表（没有则第一项），不乱改设置
+            $defs = site_defaults();
+            return array_key_exists($key, $defs) && in_array((string)$defs[$key], $vals, true)
+                ? (string)$defs[$key] : $vals[0];
+        }
+        return $v;
+    }
+    if ($type === 'html') {
+        $clean = sanitize_simple_html($v);
+        $out = text_truncate($clean, fld_limit($f));
+        fld_note_truncated($f, $clean, $out);
+        return $out;
+    }
+    if ($type === 'big' || $type === 'md') {
+        $clean = trim($v);
+        $out = text_truncate($clean, fld_limit($f));
+        fld_note_truncated($f, $clean, $out);
+        return $out;
+    }
+    if ($type === 'textarea') {
+        $clean = trim(strip_text_tags($v));
+        $out = text_truncate($clean, fld_limit($f));
+        fld_note_truncated($f, $clean, $out);
+        return $out;
+    }
+    // 链接类字段：协议白名单，javascript: 等直接拒绝保存
+    $linkKeys = ['link', 'url', 'contact_url', 'blog_url', 'icp_url', 'gp_url'];
+    $imgKeys = ['logo', 'avatar_img', 'pic'];
+    if (in_array($key, $linkKeys, true) || in_array($key, $imgKeys, true)) {
+        $url = trim($v);
+        if ($url === '') return '';
+        // 头像字段允许填单字文字（非链接），其余图片字段必须是安全地址
+        if ($key === 'avatar_img' && text_grapheme_len($url) <= 2 && !preg_match('#[/.:]#', $url)) {
+            return clean_text($url, fld_limit($f));
+        }
+        $safe = safe_link_url($url, in_array($key, $linkKeys, true));
+        if ($safe === '') {
+            fld_note_error('「' . ($f['label'] ?? $key) . '」链接不安全或格式不对：只允许 https://、http://' . (in_array($key, $linkKeys, true) ? '、mailto:、tel:' : '') . ' 或站内路径，已拒绝保存。');
+            return $url;
+        }
+        $out = text_truncate($safe, fld_limit($f));
+        fld_note_truncated($f, $safe, $out);
+        return $out;
+    }
+    $clean = trim(strip_text_tags($v));
+    $out = text_truncate($clean, fld_limit($f));
+    fld_note_truncated($f, $clean, $out);
+    return $out;
 }
 
 require __DIR__ . '/view-insight.php';

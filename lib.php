@@ -119,10 +119,10 @@ function ensure_writable(string $file): void {
  * 原子写入（临时文件 + fsync + rename，见 src/Storage.php）。
  * data/*.json 自动加 `<?php exit;//` 保护前缀，读取端统一剥前缀兼容旧数据。
  */
-function write_auto(string $file, string $content, ?int $mode = null): bool {
+function write_auto(string $file, string $content, ?int $mode = null, bool $force = false): bool {
     ensure_writable($file);
-    return DsjieStorage::withLock($file, static function () use ($file, $content, $mode) {
-        return DsjieStorage::writeAtomic($file, $content, $mode);
+    return DsjieStorage::withLock($file, static function () use ($file, $content, $mode, $force) {
+        return DsjieStorage::writeAtomic($file, $content, $mode, $force);
     });
 }
 
@@ -153,6 +153,118 @@ function update_data(callable $mutator) {
             return $pair[1] ?? null;
         }
         return $pair;
+    });
+}
+
+/**
+ * 三方合并：把「后台这次的改动」（$base → $admin）套到最新数据 $fresh 上。
+ * 后台编辑期间前台新到的留言/回复、另一标签页的改动，只要后台没动同一处，
+ * 就不会被旧快照盖掉；后台明确删掉的条目不会复活。
+ * - 后台没改（admin === base）→ 原样用 fresh；
+ * - 期间没人改（fresh === base）→ 原样用 admin；
+ * - 关联数组逐键合并；带 id 的列表按 id 合并（新条目保留、删除生效、已有条目
+ *   顺序以后台为准；期间新到的条目按它在最新列表里的相对位置插入——留言最新
+ *   在前就回最前、回复最旧在前就回最后，不靠 time 字段重排：time 只有分钟
+ *   精度且导入的旧条目可能没有，相对位置才是各列表自己的排序规则）；
+ * - 同一标量两边都改了 → 以后台这次提交为准。
+ */
+function data_merge3($base, $admin, $fresh) {
+    if ($admin === $base) return $fresh;
+    if ($fresh === $base) return $admin;
+    if (!is_array($admin) || !is_array($fresh)) return $admin;
+    if (!is_array($base)) $base = [];
+    $isList = static function (array $a): bool {
+        $i = 0;
+        foreach ($a as $k => $_) { if ($k !== $i++) return false; }
+        return true;
+    };
+    if ($isList($admin) && $isList($fresh) && $isList($base)) {
+        $byId = static function (array $rows): ?array {
+            $map = [];
+            foreach ($rows as $row) {
+                if (!is_array($row) || !isset($row['id']) || (string)$row['id'] === '') return null;
+                if (isset($map[(string)$row['id']])) return null;
+                $map[(string)$row['id']] = $row;
+            }
+            return $map;
+        };
+        $baseMap = $byId($base);
+        $adminMap = $byId($admin);
+        $freshMap = $byId($fresh);
+        if ($baseMap !== null && $adminMap !== null && $freshMap !== null) {
+            $mergedAdmin = [];
+            foreach ($admin as $row) {
+                $id = (string)$row['id'];
+                $mergedAdmin[] = isset($freshMap[$id])
+                    ? data_merge3($baseMap[$id] ?? [], $row, $freshMap[$id])
+                    : $row; // 后台新增，或期间被别人删了但后台改过 → 保留后台版
+            }
+            // 期间新到的（不在 base、也不在 admin）保留，并按它在 fresh 里的相对
+            // 位置插入：锚点 = 它后面第一个后台还留着的条目，插到锚点之前；
+            // 后面没有存活条目就追加末尾。base 里有、admin 里没的是后台明确
+            // 删除的：不复活，也不当锚点（锚点跳过它找下一个存活条目）。
+            // 这样新留言（fresh 里在最前）回最前、新回复（fresh 里在最后）回
+            // 最后，不再统一沉底；已有条目的后台顺序原样不动。
+            $anchorOf = [];
+            $nextAnchor = null;
+            for ($i = count($fresh) - 1; $i >= 0; $i--) {
+                $id = (string)$fresh[$i]['id'];
+                if (isset($adminMap[$id])) {
+                    $nextAnchor = $id;
+                } elseif (!isset($baseMap[$id])) {
+                    $anchorOf[$id] = $nextAnchor;
+                }
+            }
+            if (!$anchorOf) return $mergedAdmin;
+            $before = [];
+            $tail = [];
+            foreach ($fresh as $row) {
+                $id = (string)$row['id'];
+                if (!array_key_exists($id, $anchorOf)) continue;
+                if ($anchorOf[$id] === null) $tail[] = $row;
+                else $before[$anchorOf[$id]][] = $row;
+            }
+            $out = [];
+            foreach ($mergedAdmin as $row) {
+                $id = (string)$row['id'];
+                foreach ($before[$id] ?? [] as $newRow) $out[] = $newRow;
+                $out[] = $row;
+            }
+            foreach ($tail as $newRow) $out[] = $newRow;
+            return $out;
+        }
+        // 无 id 的列表（社交账号等）后台改了就整表以后台为准
+        return $admin;
+    }
+    $out = $fresh;
+    $keys = array_unique(array_merge(array_keys($base), array_keys($admin), array_keys($fresh)));
+    foreach ($keys as $k) {
+        $inBase = array_key_exists($k, $base);
+        $inAdmin = array_key_exists($k, $admin);
+        $inFresh = array_key_exists($k, $fresh);
+        if (!$inAdmin) {
+            // 后台删了这个键：只有期间没人动过才真删
+            if ($inBase && $inFresh && $fresh[$k] === $base[$k]) unset($out[$k]);
+            continue;
+        }
+        if (!$inFresh) { $out[$k] = $admin[$k]; continue; }
+        $out[$k] = data_merge3($inBase ? $base[$k] : null, $admin[$k], $fresh[$k]);
+    }
+    return $out;
+}
+
+/**
+ * 后台保存入口：锁内重读最新数据，三方合并后再写回。
+ * 返回 [是否保存成功, 合并后的数据]；主数据损坏/锁失败时抛 DsjieStorageException，
+ * 绝不拿旧快照覆盖。
+ */
+function save_data_merged(array $base, array $admin): array {
+    return DsjieStorage::withLock(DATA_FILE, static function () use ($base, $admin) {
+        $fresh = load_data();
+        $merged = data_merge3($base, $admin, $fresh);
+        if (!is_array($merged)) $merged = $admin;
+        if ($merged === $fresh) return [true, $merged];
+        return [save_data($merged), $merged];
     });
 }
 
@@ -218,10 +330,160 @@ function now_str(): string {
     return date('Y-m-d H:i');
 }
 
-/** 清洗普通文本输入 */
+/** 参数必须是标量才转字符串；数组/对象返回 null（调用方据此拒绝，不存成 "Array"） */
+function input_scalar_str($v): ?string {
+    if (is_string($v)) return $v;
+    if (is_int($v) || is_float($v)) return (string)$v;
+    return null;
+}
+
+/** 按字素簇切分：emoji 的 ZWJ 组合、旗帜、肤色、组合音标不拆坏 */
+function text_graphemes(string $s): array {
+    if ($s === '') return [];
+    if (preg_match_all('/\X/u', $s, $m) !== false && !empty($m[0])) return $m[0];
+    $chars = preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY);
+    return is_array($chars) ? $chars : str_split($s);
+}
+
+function text_grapheme_len(string $s): int {
+    return count(text_graphemes($s));
+}
+
+/** 按字素簇截断（emoji 不拆坏）；$max<=0 返回空串 */
+function text_truncate(string $s, int $max): string {
+    if ($max <= 0) return '';
+    $parts = text_graphemes($s);
+    return count($parts) <= $max ? $s : implode('', array_slice($parts, 0, $max));
+}
+
+/**
+ * 去掉真正的 HTML 标签，但保留「1 < 2 且 3 > 2」这类数学符号：
+ * 只有 < 后紧跟字母（或 /字母、!--、?）才算标签，< 空格/数字不吃。
+ */
+function strip_text_tags(string $s): string {
+    $s = preg_replace('/<!--.*?-->/s', '', $s) ?? $s;
+    $s = preg_replace('/<\?.*?\?>/s', '', $s) ?? $s;
+    $s = preg_replace('/<\/?[a-zA-Z][a-zA-Z0-9]*(?:\s[^>]*)?\/?>/', '', $s) ?? $s;
+    return $s;
+}
+
+/** 清洗普通文本输入（数组等非标量直接返回空串，绝不变成 "Array"） */
 function clean_text($s, int $max = 500): string {
-    $s = trim(strip_tags((string)$s));
-    return mb_substr($s, 0, $max, 'UTF-8');
+    $str = input_scalar_str($s);
+    if ($str === null) return '';
+    return text_truncate(trim(strip_text_tags($str)), $max);
+}
+
+/**
+ * 截断提示：pairs = [[标签, 原始输入, 上限], ...]，超限的拼成一句提醒，
+ * 拼在保存成功消息后面，不再静默截断。没超限返回空串。
+ */
+function trunc_note_for(array $pairs): string {
+    $cut = [];
+    foreach ($pairs as $pair) {
+        [$label, $raw, $limit] = $pair;
+        $str = input_scalar_str($raw);
+        if ($str !== null && text_grapheme_len(trim(strip_text_tags($str))) > (int)$limit) {
+            $cut[] = $label . '（最多 ' . (int)$limit . ' 字）';
+        }
+    }
+    return $cut ? '。注意：' . implode('、', $cut) . ' 太长，已截断保存' : '';
+}
+
+/**
+ * 链接协议白名单：http(s) / 站内相对路径 / 锚点（可选 mailto/tel）。
+ * javascript:/data:/vbscript: 等一律返回空串；协议相对 //host 归一为 https。
+ */
+function safe_link_url(string $url, bool $allowMailTel = false): string {
+    $url = trim(html_entity_decode($url, ENT_QUOTES, 'UTF-8'));
+    if ($url === '') return '';
+    // 控制字符、空白、反斜杠、引号/尖括号都可能绕过协议判断或截断属性，直接拒
+    if (preg_match('/[\x00-\x20\x7f\\\\<>"\']/', $url)) return '';
+    if (substr($url, 0, 2) === '//') $url = 'https:' . $url;
+    if (preg_match('#^https?://#i', $url)) {
+        return filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : '';
+    }
+    if ($allowMailTel && preg_match('/^mailto:[^@\s]+@[^@\s]+$/i', $url)) return $url;
+    if ($allowMailTel && preg_match('/^tel:\+?[0-9\-()]+$/i', $url)) return $url;
+    if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $url)) return '';
+    // 站内相对：/path、./、../、#锚点、?查询、uploads/x、feed.php 这类无协议路径
+    return $url;
+}
+
+/**
+ * 简单 HTML 清洗（页脚/简介等 html 字段）：只留 strong/em/b/i/br/a/code，
+ * 所有属性一律去掉，a 只保留白名单 href 与 target=_blank（自动补 rel）。
+ * onclick、javascript: 等点击型 XSS 在保存时就被剥掉。
+ */
+function sanitize_simple_html(string $html): string {
+    $allowed = ['strong' => 1, 'em' => 1, 'b' => 1, 'i' => 1, 'br' => 1, 'a' => 1, 'code' => 1];
+    $out = preg_replace_callback(
+        '/<!--.*?-->|<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/s',
+        static function (array $m) use ($allowed): string {
+            if (!isset($m[1]) || $m[1] === '') return '';
+            $tag = strtolower($m[1]);
+            if (!isset($allowed[$tag])) return '';
+            $isClose = substr($m[0], 1, 1) === '/';
+            if ($tag === 'br') return '<br>';
+            if ($isClose) return '</' . $tag . '>';
+            if ($tag !== 'a') return '<' . $tag . '>';
+            $attrs = (string)($m[2] ?? '');
+            $href = '';
+            if (preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $attrs, $am)) {
+                $href = safe_link_url((string)($am[1] !== '' ? $am[1] : ($am[2] !== '' ? $am[2] : ($am[3] ?? ''))), true);
+            }
+            if ($href === '') return '<a>';
+            $blank = preg_match('/\btarget\s*=\s*(?:"_blank"|\'_blank\'|_blank\b)/i', $attrs) === 1;
+            return '<a href="' . htmlspecialchars($href, ENT_QUOTES, 'UTF-8') . '"'
+                . ($blank ? ' target="_blank" rel="noopener noreferrer"' : '') . '>';
+        },
+        $html
+    );
+    return trim(is_string($out) ? $out : '');
+}
+
+/**
+ * 站点设置默认值统一表（老站升级的唯一口径）：
+ * 前台、后台表单、装修中心都从这里取缺省值。老数据缺字段时按「升级前
+ * 前台实际表现」补齐，保存一次设置不会顺手打开生日彩蛋、关掉备案入口
+ * 或把首页标题变空白。新装示例里的显式值不受影响。
+ */
+function site_defaults(): array {
+    return [
+        'name' => '', 'nickname' => '', 'logo' => '', 'avatar' => '', 'avatar_img' => '',
+        'slogan1' => '', 'slogan2' => '', 'welcome' => '', 'hero_now' => '', 'footer' => '',
+        'privacy_footer_title' => '隐私说明与数据使用',
+        'privacy_footer_desc' => '本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。',
+        'birthday_enabled' => '0', 'birthday_calendar' => 'solar',
+        'birthday_year' => '', 'birthday_date' => '', 'birthday_message' => '',
+        'contact_text' => '', 'contact_url' => '',
+        'ct_phone' => '', 'ct_email' => '', 'ct_addr' => '',
+        'blog_text' => '', 'blog_url' => '',
+        'icp_text' => '', 'icp_url' => '', 'gp_text' => '', 'gp_url' => '',
+        'theme_color' => '', 'bg_image' => '', 'bg_blur' => '0', 'bg_opacity' => '40',
+        'baidu_verify' => '', 'seo_title' => '', 'seo_desc' => '', 'seo_keywords' => '',
+        'app_title' => '', 'app_version' => '', 'app_intro' => '', 'app_use' => '',
+        'app_file' => '', 'app_size' => '', 'socials' => [],
+        'ui_radius' => '20', 'ui_density' => 'cozy', 'ui_motion' => 'on',
+        'ui_default_theme' => 'system', 'ui_font_scale' => '100', 'ui_hide' => '',
+        'ui_sidebar' => 'online,socials,icp',
+        'section_titles' => [], 'section_entitles' => [],
+        'auto_hide_empty' => '1', 'festival_theme' => '1', 'year_review_enabled' => '1',
+        'mail_on_message' => '1', 'mail_on_friend' => '1', 'mail_on_reply' => '1',
+        'mail_on_schedule' => '1', 'mail_to_visitor' => '1',
+        'guestbook_link_review' => '1',
+        'fx_defaults' => '', 'stats_retention_days' => '365',
+        'setup_checklist_hidden' => '',
+    ];
+}
+
+/** 缺字段按统一默认值补齐（已有值原样保留）；首页标题空时回退站点名 */
+function site_with_defaults(array $site): array {
+    $out = array_merge(site_defaults(), $site);
+    if (trim((string)$out['seo_title']) === '') {
+        $out['seo_title'] = trim((string)$out['name']) !== '' ? (string)$out['name'] : '我的主页';
+    }
+    return $out;
 }
 
 /** 私有身份配置：身份密钥与站长凭据不进入公开内容 JSON */
@@ -282,16 +544,69 @@ function notification_email_html(string $title, string $intro, array $details): 
         . '</table></body></html>';
 }
 
-/** Send UTF-8 plain text and optional branded HTML through the configured SMTP server. */
-function send_notification_email(string $to, string $subject, string $body, string $htmlBody = '', array $attachments = []): bool {
+/** 最近一次发信结果存哪（后台「邮件通知」页可见；不含账号密码） */
+function smtp_last_result_file(): string {
+    return dirname(DATA_FILE) . '/smtp-last.json';
+}
+
+function smtp_last_result(): array {
+    $file = smtp_last_result_file();
+    if (!is_file($file)) return [];
+    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($file));
+    $j = json_decode((string)$raw, true);
+    return is_array($j) ? $j : [];
+}
+
+function smtp_record_result(bool $ok, string $to, string $subject, array $diag): void {
+    try {
+        $row = [
+            'ok' => $ok,
+            'at' => date('Y-m-d H:i:s'),
+            'to' => function_exists('mask_mail') ? mask_mail($to) : $to,
+            'subject' => text_truncate($subject, 80),
+            'category' => (string)($diag['category'] ?? ''),
+            'message' => (string)($diag['message'] ?? ''),
+            'code' => (int)($diag['code'] ?? 0),
+            'stage' => (string)($diag['stage'] ?? ''),
+            'response' => text_truncate((string)($diag['response'] ?? ''), 200),
+        ];
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // 诊断记录是可丢弃的临时文件，旧记录损坏也直接覆盖，不影响发信
+        if (is_string($json)) write_auto(smtp_last_result_file(), $json, 0640, true);
+    } catch (Throwable $e) { /* 记录失败不影响发信本身 */ }
+}
+
+/** 最近一次失败的人话诊断（没有记录返回空串） */
+function smtp_last_error_text(): string {
+    $r = smtp_last_result();
+    if (!$r || !empty($r['ok'])) return '';
+    $msg = trim((string)($r['message'] ?? ''));
+    return $msg !== '' ? $msg : '发送失败，原因未记录。';
+}
+
+/**
+ * Send UTF-8 plain text and optional branded HTML through the configured SMTP server.
+ * $timeoutSec 为整封总时限（默认 8 秒）；结果（成功/失败分类）记入 smtp-last.json 后台可见。
+ */
+function send_notification_email(string $to, string $subject, string $body, string $htmlBody = '', array $attachments = [], int $timeoutSec = 8): bool {
     $identity = identity_config();
-    if (!filter_var($to, FILTER_VALIDATE_EMAIL) || smtp_notification_status() !== '') return false;
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        smtp_record_result(false, $to, $subject, ['category' => 'recipient', 'message' => '收件邮箱格式不对。', 'stage' => 'config']);
+        return false;
+    }
+    $status = smtp_notification_status();
+    if ($status !== '') {
+        smtp_record_result(false, $to, $subject, ['category' => 'config', 'message' => $status, 'stage' => 'config']);
+        return false;
+    }
     require_once __DIR__ . '/smtp_mailer.php';
     $siteName = trim((string)(load_data()['site']['name'] ?? '网站通知'));
     $identity['site_name'] = $siteName;
-    $subject = '[' . $siteName . '] ' . $subject;
+    $fullSubject = '[' . $siteName . '] ' . $subject;
     $body = '网站：' . $siteName . "\n\n" . $body;
-    return site_smtp_send($identity, $to, $subject, $body, $htmlBody, $attachments);
+    $ok = site_smtp_send($identity, $to, $fullSubject, $body, $htmlBody, $attachments, $timeoutSec);
+    smtp_record_result($ok, $to, $subject, site_smtp_last_error());
+    return $ok;
 }
 
 /** 角色签名覆盖身份与留言正文，改动 content.json 任一字段都会使签名失效 */
@@ -389,16 +704,21 @@ function admin_creds(): array {
 function admin_save_creds(string $user, string $pass): bool {
     $err = password_policy_error($pass, $user);
     if ($user === '' || $err !== '') return false;
-    // 保留 admin.json 里的其它键（两步验证密钥/恢复码），改密不清掉
-    $existing = [];
-    if (is_file(ADMIN_FILE)) {
-        try { $existing = DsjieStorage::readJson(ADMIN_FILE, []); } catch (Throwable $e) { $existing = []; }
-        if (!is_array($existing)) $existing = [];
+    try {
+        // 锁内重读再合并：保留 admin.json 里的其它键（两步验证密钥/恢复码），
+        // 改密不清掉；文件损坏时拒绝覆盖（返回 false），不把两步验证一并清掉。
+        return DsjieStorage::withLock(ADMIN_FILE, static function () use ($user, $pass) {
+            $existing = DsjieStorage::readJson(ADMIN_FILE, []);
+            if (!is_array($existing)) $existing = [];
+            $existing['user'] = $user;
+            $existing['pass_hash'] = password_hash($pass, PASSWORD_DEFAULT);
+            unset($existing['pass']);
+            return DsjieStorage::writeJson(ADMIN_FILE, $existing);
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] admin_save_creds refused: ' . $e->getMessage());
+        return false;
     }
-    $existing['user'] = $user;
-    $existing['pass_hash'] = password_hash($pass, PASSWORD_DEFAULT);
-    unset($existing['pass']);
-    return DsjieStorage::writeJson(ADMIN_FILE, $existing);
 }
 
 /** 校验账号密码（空口令永不通过；未知账号也走一次哈希校验减小枚举时序差） */
@@ -676,9 +996,11 @@ function handle_upload(array $file, string $subdir, ?string &$reason = null): ?s
 function public_messages(array $data): array {
     $out = [];
     foreach ($data['messages'] as $m) {
+        if (!is_array($m) || (string)($m['status'] ?? '') === 'pending') continue; // 待审核留言前台不可见
          $mm = ['id'=>$m['id']??'', 'qq'=>$m['qq']??'', 'email'=>mask_mail($m['email']??''),
              'text'=>$m['text']??'', 'time'=>$m['time']??'', 'role'=>verified_guestbook_role($m), 'replies'=>[]];
         foreach (($m['replies'] ?? []) as $r) {
+            if (!is_array($r) || (string)($r['status'] ?? '') === 'pending') continue;
             $mm['replies'][] = ['id'=>$r['id']??'', 'qq'=>$r['qq']??'', 'email'=>mask_mail($r['email']??''),
                         'text'=>$r['text']??'', 'time'=>$r['time']??'', 'role'=>verified_guestbook_role($r)];
         }

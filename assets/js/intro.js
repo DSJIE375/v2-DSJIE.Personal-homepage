@@ -61,6 +61,19 @@
   /* 供导航点击调用：处于开场态时收起（非开场态为无操作） */
   window.dsjieIntroExit = function () { toggle(false); };
 
+  /* 立刻收起开场（无动画）：带 #板块 锚点直达/刷新、hash 变化时用，
+     否则内容区在开场态下是透明+不可点的，定位到了也看不见，像没生效 */
+  window.dsjieIntroExitInstant = function () {
+    active = false;
+    animating = false;
+    lastToggle = 0;
+    win.classList.remove('intro');
+    win.classList.remove('wintro-anim');
+    nav.style.transform = '';
+    side.style.transform = '';
+    side.style.width = '';
+  };
+
   /* 跨断点到手机：立即强制退出开场，清内联宽度/位移，不留残留几何 */
   function forceExit() {
     if (!active && !win.classList.contains('intro')) {
@@ -97,8 +110,19 @@
     }
   }
 
-  /* 首次加载仅桌面进入开场态（loader 遮住初始帧） */
-  if (isDesk()) {
+  /* 首次加载仅桌面进入开场态（loader 遮住初始帧）。
+     例外：URL 带有效板块锚点（/#works 等）直达/刷新时不进开场，
+     直接露出对应板块内容；没带锚点才走原来的开场。 */
+  var hashSection = false;
+  (function () {
+    var h = (location.hash || '').replace(/^#/, '').toLowerCase();
+    if (!h) return;
+    var secs = window.__SECTIONS || [];
+    for (var i = 0; i < secs.length; i++) {
+      if ((secs[i].id || '').toLowerCase() === h) { hashSection = true; return; }
+    }
+  })();
+  if (isDesk() && !hashSection) {
     active = true;
     win.classList.add('intro');
     measure();

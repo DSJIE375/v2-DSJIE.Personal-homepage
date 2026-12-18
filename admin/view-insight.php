@@ -197,7 +197,8 @@ function insight_collect(int $days): array {
         'online' => analytics_online_count(),
         'startDay' => $startDay,
     ];
-    @write_auto($cacheFile, '<?php exit;//' . json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    // 洞察缓存可丢弃重建，旧缓存损坏直接覆盖
+    @write_auto($cacheFile, '<?php exit;//' . json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), null, true);
     return $result;
 }
 

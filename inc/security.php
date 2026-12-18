@@ -534,10 +534,32 @@ function spam_check(string $text, array $data, array $ctx = []): array {
         if ($top / max(1, $len) > 0.55) $score += 50;
     }
 
-    // 5) 内容指纹重复（同一段话反复发）
+    // 5) 内容指纹重复：只拦「同一个人反复发同一句」或「同一句被刷屏」，
+    //    常用短句（写得真好）第二个人发不再误拒（旧版查 300 条全站只能发一次）
     $fp = spam_fingerprint($text);
-    if ($fp !== '' && isset(spam_recent_fingerprints($data)[$fp])) {
-        return ['ok' => false, 'reason' => '这段内容刚刚已经发过了', 'score' => 100];
+    if ($fp !== '') {
+        $qq = trim((string)($ctx['qq'] ?? ''));
+        $email = strtolower(trim((string)($ctx['email'] ?? '')));
+        $sameText = 0; $samePerson = false; $seen = 0;
+        foreach ((array)($data['messages'] ?? []) as $m) {
+            if (!is_array($m)) continue;
+            $rows = array_merge([$m], (array)($m['replies'] ?? []));
+            foreach ($rows as $row) {
+                if (!is_array($row) || spam_fingerprint((string)($row['text'] ?? '')) !== $fp) continue;
+                $sameText++;
+                if (($qq !== '' && (string)($row['qq'] ?? '') === $qq)
+                    || ($email !== '' && strtolower((string)($row['email'] ?? '')) === $email)) {
+                    $samePerson = true;
+                }
+            }
+            if (++$seen >= 300) break;
+        }
+        if ($samePerson) {
+            return ['ok' => false, 'reason' => '这段内容你刚刚已经发过了', 'score' => 100, 'links' => (int)$urls];
+        }
+        if ($sameText >= 3) {
+            return ['ok' => false, 'reason' => '这段内容已经发过很多次了，换一句吧', 'score' => 100, 'links' => (int)$urls];
+        }
     }
 
     // 6) 同一 IP 短时间灌水
@@ -555,7 +577,15 @@ function spam_check(string $text, array $data, array $ctx = []): array {
     // 8) 疑似隐藏联系方式（连续数字串 + 微信/手机字样已在黑名单覆盖，这里兜底 11 位手机号）
     if (preg_match('/(?<!\d)1[3-9]\d{9}(?!\d)/', $text) && mb_stripos($text, '电话', 0, 'UTF-8') !== false) $score += 25;
 
-    return ['ok' => true, 'reason' => $reason, 'score' => $score];
+    // 9) 垃圾评分真正接线：组合特征分够高直接拦截（单项特征只进待审核，见 api.php）
+    //    链接占比40 + 重复字符50 + 纯英文串30 + 手机号25，任意两项叠加基本都是广告
+    if ($score >= 70) {
+        return ['ok' => false, 'reason' => '内容疑似广告或灌水，已拦截', 'score' => $score, 'links' => (int)$urls];
+    }
+    // score_no_link：不含「链接占比」那 40 分，关掉带链接审核时不被它误送进队列
+    $linkScore = ($urls > 0 && $chars > 0 && isset($urlLen) && ($urlLen / $chars) > 0.6) ? 40 : 0;
+    return ['ok' => true, 'reason' => $reason, 'score' => $score,
+            'score_no_link' => $score - $linkScore, 'links' => (int)$urls];
 }
 
 /**

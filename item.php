@@ -125,13 +125,7 @@ if ($canonical !== '') $jsonLd['url'] = $canonical;
 <link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
 <link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
-<script>
-(function(){
-  var m=null; try{m=localStorage.getItem('dsjie_theme')}catch(e){}
-  var d=m==='dark'||((!m||m==='system')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.setAttribute('data-theme', d?'dark':'light');
-})();
-</script>
+<?= theme_init_script($site) ?>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.7}

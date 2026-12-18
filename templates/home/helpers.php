@@ -89,6 +89,9 @@ function logo_markup(array $s, string $prefix = ''): string {
 function avatar_markup(array $s, string $prefix = ''): string {
     $im = trim((string)($s['avatar_img'] ?? ''));
     $tx = trim((string)($s['avatar'] ?? ''));
+    // 示例默认 logo + 文字头像：文字优先（与 setup.php 一致）
+    if ($tx !== '' && strpos($im, 'assets/brand/dsjie-logo') !== false) $im = '';
+    if ($im !== '' && safe_link_url($im) === '') $im = '';
     if ($im !== '') {
         if (preg_match('#^(https?:)?//|^/|^data:|^\.\./#i', $im)) {
             $src = $im;
@@ -232,13 +235,16 @@ function build_sections(array $d): array {
     /* B9 空板块自动隐藏（默认开，site.auto_hide_empty=0 关闭；装修中心有提示）：
        内容型板块渲染出空状态时整板块不进导航，避免新站一排空板块 */
     $autoHideEmpty = (string)($d['site']['auto_hide_empty'] ?? '1') !== '0';
-    $emptyable = ['works','essays','gallery','updates','friends','downloads'];
+    // 装修预览里不自动隐藏：只有草稿的板块站长也要能看见、能点进去检查
+    if (!empty($_GET['preview'])) $autoHideEmpty = false;
+    // 友链不进自动隐藏：空友链时「申请友链」入口必须留着，不然新站永远收不到第一条
+    $emptyable = ['works','essays','gallery','updates','downloads'];
     $out = [];
     foreach ($all as $id => $fn) {
         if ($id === 'year' && !$yearOn) continue;
         if ($id !== 'about' && in_array($id, $hide, true)) continue;
         $html = $fn($d);
-        if ($autoHideEmpty && in_array($id, $emptyable, true) && strpos($html, 'st-empty') !== false) continue;
+        if ($autoHideEmpty && in_array($id, $emptyable, true) && strpos($html, 'data-dsjie-empty="' . $id . '"') !== false) continue;
         $out[] = ['id' => $id, 'html' => $html];
     }
     return $out;

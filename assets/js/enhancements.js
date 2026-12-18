@@ -7,7 +7,52 @@
     window.addEventListener('load', function () {
       var swv = window.__SW_VERSION ? '?v=' + encodeURIComponent(window.__SW_VERSION) : '';
       navigator.serviceWorker.register('sw.js' + swv).then(function (reg) {
-        if (reg && reg.update) reg.update().catch(function () {});
+        if (!reg) return;
+        var check = function () { if (reg.update) reg.update().catch(function () {}); };
+        check();
+        /* 长开标签也查新版：回到前台时查 + 每 30 分钟查一次 */
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') check();
+        });
+        window.addEventListener('focus', check);
+        setInterval(check, 30 * 60 * 1000);
+        /* 有新版装好且已有旧版在控制页面 → 提示刷新，不悄悄换（正在填留言时刷新会丢） */
+        var notified = false;
+        function notifyUpdate() {
+          if (notified || !navigator.serviceWorker.controller) return;
+          notified = true;
+          var bar = document.createElement('div');
+          bar.className = 'pwa-update-bar';
+          bar.setAttribute('role', 'status');
+          bar.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));'
+            + 'transform:translateX(-50%);z-index:1300;display:flex;gap:10px;align-items:center;'
+            + 'background:var(--card,#fff);color:var(--t1,#111827);border:1px solid var(--border,#e5e7eb);'
+            + 'border-radius:999px;padding:8px 8px 8px 16px;box-shadow:0 12px 32px rgba(0,0,0,.18);font-size:13px;max-width:92vw;';
+          var txt = document.createElement('span');
+          txt.textContent = '站点有新版本';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = '刷新看看';
+          btn.style.cssText = 'border:0;border-radius:999px;padding:7px 14px;cursor:pointer;'
+            + 'background:var(--btnbg,#111827);color:var(--btntx,#fff);font-size:13px;';
+          btn.addEventListener('click', function () { location.reload(); });
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.setAttribute('aria-label', '稍后再说');
+          x.textContent = '×';
+          x.style.cssText = 'border:0;background:none;cursor:pointer;font-size:16px;color:var(--t3,#5f6b7a);padding:2px 6px;';
+          x.addEventListener('click', function () { bar.remove(); });
+          bar.appendChild(txt); bar.appendChild(btn); bar.appendChild(x);
+          document.body.appendChild(bar);
+        }
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed') notifyUpdate();
+          });
+        });
+        if (reg.waiting) notifyUpdate();
       }).catch(function () {});
     });
   }
@@ -262,6 +307,17 @@
     img.classList.add('img-loading');
     img.addEventListener('load', function () { img.classList.remove('img-loading'); img.classList.add('img-loaded'); });
     img.addEventListener('error', function () {
+      /* 坏图不再被 Logo 占位悄悄掩盖：留原地址 + 角标提示，站长一眼能发现原图失效 */
+      if (!img.dataset.brokenSrc) img.dataset.brokenSrc = img.src;
+      img.classList.add('img-broken');
+      img.title = '图片加载失败：' + img.dataset.brokenSrc;
+      if (box && !box.querySelector('.img-broken-badge')) {
+        if (window.getComputedStyle(box).position === 'static') box.style.position = 'relative';
+        var badge = document.createElement('span');
+        badge.className = 'img-broken-badge';
+        badge.textContent = '图片加载失败';
+        box.appendChild(badge);
+      }
       if (logo && img.src.indexOf(logo) === -1) { img.src = logo; img.classList.add('img-fallback'); }
       img.classList.remove('img-loading'); img.classList.add('img-loaded');
     });

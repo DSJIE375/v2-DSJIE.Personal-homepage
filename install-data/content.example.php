@@ -81,6 +81,7 @@
     "section_titles": "【隐私说明】",
     "section_entitles": {},
     "privacy_footer_desc": "本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。",
+    "setup_checklist_hidden": "0",
     "stats_retention_days": "365",
     "fx_defaults": "maple,bubble,firefly,heart,sparkle,rain,confetti,season"
   },

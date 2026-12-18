@@ -8,7 +8,8 @@
 
   var W = 1080;
   var PAD = 84;
-  var FONT = '"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif';
+  var FONT = '"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif,'
+    + '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"';
 
   function accentColor() {
     try {
@@ -29,11 +30,22 @@
     ctx.closePath();
   }
 
+  /* 按字素切分：emoji 组合序列当一个字，不拆成乱码/方框 */
+  function graphemes(text) {
+    try {
+      if (window.Intl && Intl.Segmenter) {
+        return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+          .segment(text), function (seg) { return seg.segment; });
+      }
+    } catch (e) { /* 老浏览器走下面 */ }
+    return Array.from(text);
+  }
+
   /* 按宽度折行，最多 maxLines 行，超了最后一行加省略号 */
   function wrapLines(ctx, text, maxWidth, maxLines) {
     var lines = [];
     var line = '';
-    var chars = String(text || '').split('');
+    var chars = graphemes(String(text || ''));
     for (var i = 0; i < chars.length; i++) {
       var next = line + chars[i];
       if (ctx.measureText(next).width > maxWidth && line !== '') {
@@ -49,8 +61,8 @@
       var joined = lines.join('');
       if (joined.length < String(text || '').length) {
         var last = lines[maxLines - 1];
-        while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) {
-          last = last.slice(0, -1);
+        while (graphemes(last).length > 1 && ctx.measureText(last + '…').width > maxWidth) {
+          last = graphemes(last).slice(0, -1).join('');
         }
         lines[maxLines - 1] = last + '…';
       }
@@ -206,50 +218,153 @@
     return canvas;
   }
 
-  function download(canvas, data) {
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/.test(ua)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  /* 生成后先预览再保存：盖一层预览图 + 「保存图片」按钮。
+     iOS Safari 对 a.download 支持不一，点了不一定真存进相册，所以 iOS 改引导
+     长按图片保存，提示不冒充「已保存」。onClose 时回收 blob URL。 */
+  function showPreview(url, name, onClose) {
+    var old = document.querySelector('.yr-save-overlay');
+    if (old) { if (old._yrOnClose) old._yrOnClose(); old.remove(); }
+    var ios = isIOS();
+    var overlay = document.createElement('div');
+    overlay.className = 'yr-save-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-label', '保存分享长图');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);'
+      + 'overflow:auto;-webkit-overflow-scrolling:touch;padding:64px 16px 32px;box-sizing:border-box';
+    var tip = document.createElement('p');
+    tip.textContent = ios ? '图片已生成，长按图片保存到相册' : '图片已生成，点「保存图片」存下来';
+    tip.style.cssText = 'position:fixed;top:0;left:0;right:0;margin:0;padding:16px;'
+      + 'text-align:center;color:#fff;font-size:15px;font-weight:700;background:rgba(0,0,0,.55)';
+    var img = document.createElement('img');
+    img.src = url;
+    img.alt = name;
+    img.style.cssText = 'display:block;width:100%;max-width:560px;margin:0 auto;border-radius:12px';
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px';
+    var btnCss = 'display:inline-flex;align-items:center;justify-content:center;min-height:44px;'
+      + 'padding:0 32px;border:0;border-radius:999px;font-size:14px;font-weight:700;'
+      + 'text-decoration:none;cursor:pointer;box-sizing:border-box';
+    var closed = false;
+    function closeOverlay() {
+      if (closed) return;
+      closed = true;
+      overlay.remove();
+      document.removeEventListener('keydown', onKey);
+      if (onClose) onClose();
+    }
+    overlay._yrOnClose = closeOverlay;
+    function onKey(e) { if (e.key === 'Escape') closeOverlay(); }
+    if (!ios) {
+      var save = document.createElement('a');
+      save.href = url;
+      save.download = name;
+      save.textContent = '保存图片';
+      save.style.cssText = btnCss + ';background:#fff;color:#111';
+      row.appendChild(save);
+    }
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '关闭';
+    close.style.cssText = btnCss + ';background:rgba(255,255,255,.16);color:#fff';
+    close.addEventListener('click', closeOverlay);
+    row.appendChild(close);
+    overlay.appendChild(tip);
+    overlay.appendChild(img);
+    overlay.appendChild(row);
+    document.body.appendChild(overlay);
+    document.addEventListener('keydown', onKey);
+    (ios ? close : row.firstChild).focus();
+  }
+
+  /* 生成 PNG 后预览保存；done(msg) 回报真实结果文案（不提前报「已保存」）。
+     画布里没画任何外链图片，不存在跨域污染；toBlob/toDataURL 失败也要回报，
+     不能让按钮一直停在「正在生成…」。 */
+  function download(canvas, data, done, onClose) {
     var name = (data.nick || data.siteName || '年度回顾') + '-' + data.year + '年度回顾.png';
-    function save(href) {
-      var a = document.createElement('a');
-      a.href = href;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+    function handle(url, revoke) {
+      showPreview(url, name, function () {
+        if (revoke) URL.revokeObjectURL(url);
+        if (onClose) onClose(); /* 关预览就把生成按钮恢复可点 */
+      });
+      done(isIOS() ? '图片已生成，长按图片保存到相册' : '图片已生成，点「保存图片」存下来', true);
+    }
+    function fail() { done('生成失败，换个浏览器再试'); }
+    function viaDataURL() {
+      try { handle(canvas.toDataURL('image/png'), false); } catch (e) { fail(); }
     }
     if (canvas.toBlob) {
-      canvas.toBlob(function (blob) {
-        if (!blob) { save(canvas.toDataURL('image/png')); return; }
-        var url = URL.createObjectURL(blob);
-        save(url);
-        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      }, 'image/png');
+      try {
+        canvas.toBlob(function (blob) {
+          if (!blob) { viaDataURL(); return; }
+          try { handle(URL.createObjectURL(blob), true); } catch (e) { viaDataURL(); }
+        }, 'image/png');
+      } catch (e) { viaDataURL(); }
     } else {
-      save(canvas.toDataURL('image/png'));
+      viaDataURL();
     }
   }
 
-  /* 板块切换会重建 DOM，用事件委托，按钮换了也能点 */
+  /* 板块切换会重建 DOM，用事件委托，按钮换了也能点。
+     本脚本在 layout.php 里加载一次（写在板块 HTML 里的 script 经 innerHTML 注入不会执行，
+     那正是以前点了没反应的原因）。任何一步失败都要给大白话提示，不许静默返回。 */
   document.addEventListener('click', function (event) {
     var btn = event.target && event.target.closest
       ? event.target.closest('[data-year-share-btn]') : null;
     if (!btn || btn.disabled) return;
     var wrap = btn.closest('.yr-share');
-    var dataEl = wrap ? wrap.querySelector('[data-year-share-data]') : null;
-    if (!dataEl) return;
-    var data;
-    try { data = JSON.parse(dataEl.textContent || '{}'); } catch (e) { return; }
+    var status = wrap ? wrap.querySelector('[data-year-share-status]') : null;
     var oldText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = '正在生成…';
-    try {
-      download(draw(data), data);
-      btn.textContent = '已保存，去相册/下载里看看';
-    } catch (e) {
-      btn.textContent = '生成失败，换个浏览器再试';
-    }
-    setTimeout(function () {
+    var finished = false;
+    var timer = null;
+    function restoreBtn() {
+      if (timer) clearTimeout(timer);
+      btn.removeAttribute('aria-busy');
       btn.disabled = false;
       btn.textContent = oldText;
-    }, 2600);
+    }
+    /* waitClose=true 表示预览已打开：按钮保持禁用防重复生成，
+       用户关掉预览（onClose→restoreBtn）立刻恢复可点，不再停在禁用态。
+       失败/超时则马上恢复，结果文案只写状态行。 */
+    function finish(msg, waitClose) {
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      btn.removeAttribute('aria-busy');
+      if (status) status.textContent = msg;
+      if (waitClose) {
+        btn.textContent = oldText;
+        btn.disabled = true;
+      } else {
+        restoreBtn();
+      }
+    }
+    var dataEl = wrap ? wrap.querySelector('[data-year-share-data]') : null;
+    var data = null;
+    try { data = dataEl ? JSON.parse(dataEl.textContent || '{}') : null; } catch (e) { data = null; }
+    if (!data || typeof data !== 'object') {
+      btn.disabled = true;
+      finish('没找到回顾数据，刷新页面再试');
+      return;
+    }
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = '正在生成…';
+    if (status) status.textContent = '正在生成…';
+    /* toBlob 极少数情况下不回调：15 秒没结果就报失败，别让按钮一直禁用 */
+    timer = setTimeout(function () { finish('生成失败，换个浏览器再试'); }, 15000);
+    /* 让「正在生成…」先画出来再做同步绘制，避免点了像没反应 */
+    setTimeout(function () {
+      try {
+        download(draw(data), data, finish, restoreBtn);
+      } catch (e) {
+        finish('生成失败，换个浏览器再试');
+      }
+    }, 30);
   });
 })();

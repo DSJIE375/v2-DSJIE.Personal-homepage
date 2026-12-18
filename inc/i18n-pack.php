@@ -224,6 +224,11 @@ function i18n_extra_dict(): array {
         '链接已复制' => ['en' => 'Link copied', 'ja' => 'リンクをコピーしました', 'ko' => '링크가 복사되었습니다'],
         '复制失败，请长按链接手动复制' => ['en' => 'Copy failed. Long-press the link to copy it manually.', 'ja' => 'コピーに失敗しました。リンクを長押しして手動でコピーしてください。', 'ko' => '복사에 실패했습니다. 링크를 길게 눌러 직접 복사하세요.'],
         '图片已生成，开始下载' => ['en' => 'Image ready, downloading', 'ja' => '画像を生成しました。ダウンロード中', 'ko' => '이미지가 생성되어 다운로드 중입니다'],
+        // 后台手机端常用收藏入口
+        '常用' => ['en' => 'Favorites', 'ja' => 'お気に入り', 'ko' => '즐겨찾기'],
+        '常用设置' => ['en' => 'Favorite settings', 'ja' => 'お気に入り設定', 'ko' => '즐겨찾기 설정'],
+        '还没有收藏。先在上方搜索框搜到常用设置，点结果旁边的 ☆，就会收藏到这里，下次点「常用」直达。' => ['en' => 'No favorites yet. Search for a setting above and tap the ☆ next to a result to save it here, then tap “Favorites” to jump straight to it next time.', 'ja' => 'まだお気に入りがありません。上の検索で設定を探し、結果の横の☆をタップするとここに保存され、次回「お気に入り」からすぐ開けます。', 'ko' => '아직 즐겨찾기가 없습니다. 위 검색창에서 설정을 찾아 결과 옆 ☆를 누르면 여기에 저장되고, 다음에는 “즐겨찾기”를 눌러 바로 이동할 수 있습니다.'],
+        '在搜索结果旁点 ☆ 收藏、点 ★ 取消收藏。' => ['en' => 'Tap ☆ next to a search result to favorite it, ★ to remove it.', 'ja' => '検索結果の横の☆でお気に入り登録、★で解除できます。', 'ko' => '검색 결과 옆 ☆를 누르면 즐겨찾기, ★를 누르면 해제됩니다.'],
         '打开链接阅读全文' => ['en' => 'Open link to read the full text', 'ja' => 'リンクを開いて全文を読む', 'ko' => '링크를 열어 전체 읽기'],
         '分享卡片预览' => ['en' => 'Share card preview', 'ja' => '共有カードのプレビュー', 'ko' => '공유 카드 미리보기'],
         '未命名' => ['en' => 'Untitled', 'ja' => '無題', 'ko' => '제목 없음'],
@@ -242,6 +247,25 @@ function i18n_extra_dict(): array {
         '当前曲目没有关联 LRC 歌词' => ['en' => 'No LRC lyrics linked to this track', 'ja' => 'この曲にはLRC歌詞がありません', 'ko' => '이 곡에 연결된 LRC 가사가 없습니다'],
         '歌词加载失败' => ['en' => 'Lyrics failed to load', 'ja' => '歌詞の読み込みに失敗', 'ko' => '가사 로딩 실패'],
         '歌词加载失败，请检查 LRC 文件。' => ['en' => 'Lyrics failed to load. Check the LRC file.', 'ja' => '歌詞の読み込みに失敗しました。LRCファイルを確認してください。', 'ko' => '가사 로딩에 실패했습니다. LRC 파일을 확인하세요.'],
+        '歌词加载失败，请检查 LRC 文件还在不在。' => ['en' => 'Lyrics failed to load. Check the LRC file still exists.', 'ja' => '歌詞の読み込みに失敗しました。LRCファイルがあるか確認してください。', 'ko' => '가사 로딩에 실패했습니다. LRC 파일이 있는지 확인하세요.'],
+        '歌词在站外，对方不允许跨站读取（CORS），浏览器拦下了。把 LRC 文件传到本站（后台音乐里上传歌词）就能正常显示。' => [
+            'en' => 'The lyrics file is on another site that does not allow cross-site reading (CORS), so the browser blocked it. Upload the LRC file to this site to show lyrics.',
+            'ja' => '歌詞ファイルが外部サイトにあり、クロスサイト読み取り（CORS）が許可されていないためブラウザにブロックされました。LRCファイルをこのサイトにアップロードしてください。',
+            'ko' => '가사 파일이 외부 사이트에 있고 교차 사이트 읽기(CORS)가 허용되지 않아 브라우저가 차단했습니다. LRC 파일을 이 사이트에 업로드하세요.',
+        ],
+        '未知歌手' => ['en' => 'Unknown artist', 'ja' => '不明なアーティスト', 'ko' => '알 수 없는 아티스트'],
+        '下载当前歌曲' => ['en' => 'Download current track', 'ja' => '現在の曲をダウンロード', 'ko' => '현재 곡 다운로드'],
+        '打开音频文件（站外链接，可能直接播放）' => ['en' => 'Open audio file (external link, may play directly)', 'ja' => '音声ファイルを開く（外部リンク、直接再生される場合があります）', 'ko' => '오디오 파일 열기(외부 링크, 바로 재생될 수 있음)'],
+        '音乐播放器开着，但歌单是空的：去后台「音乐」添加并启用歌曲后，前台才会出现播放器。' => [
+            'en' => 'The music player is on but the playlist is empty. Add and enable tracks in the admin Music page to show the player.',
+            'ja' => '音楽プレイヤーはオンですが、プレイリストが空です。管理画面の「音楽」で曲を追加・有効化すると表示されます。',
+            'ko' => '음악 플레이어가 켜져 있지만 재생 목록이 비어 있습니다. 관리자 「음악」에서 곡을 추가하고 활성화하면 표시됩니다.',
+        ],
+        '歌单里的歌曲都加载失败，已停止播放，请检查音频链接' => [
+            'en' => 'All tracks failed to load. Playback stopped; please check the audio links.',
+            'ja' => 'すべての曲の読み込みに失敗しました。再生を停止しました。音声リンクを確認してください。',
+            'ko' => '모든 곡을 불러오지 못해 재생을 중지했습니다. 오디오 링크를 확인하세요.',
+        ],
         '正在加载歌词…' => ['en' => 'Loading lyrics…', 'ja' => '歌詞を読み込み中…', 'ko' => '가사 로딩 중…'],
         '等待歌词…' => ['en' => 'Waiting for lyrics…', 'ja' => '歌詞を待機中…', 'ko' => '가사 대기 중…'],
         '没有识别到歌词内容' => ['en' => 'No lyric content recognized', 'ja' => '歌詞内容を認識できませんでした', 'ko' => '가사 내용을 인식하지 못했습니다'],
@@ -333,5 +357,43 @@ function i18n_extra_dict(): array {
         '约 {0} 字 · 读完约 {1} 分钟' => ['en' => 'About {0} characters · {1} min read', 'ja' => '約{0}字・読了約{1}分', 'ko' => '약 {0}자 · 읽는 데 약 {1}분'],
         '没有找到「{0}」' => ['en' => 'No results for “{0}”', 'ja' => '「{0}」は見つかりませんでした', 'ko' => '“{0}” 검색 결과가 없습니다'],
             '{0} 周{1} · {2} 次' => ['en' => '{0} · {2} views', 'ja' => '{0}・{2}回', 'ko' => '{0} · {2}회'],
+
+        // 数据安全修复新增提示（订阅邮件真成功才提示 / 失败可重发）
+        '确认邮件没发出去，订阅还没成功。可能是站长的发信设置有问题，请稍后再试一次，或联系站长。' => [
+            'en' => 'The confirmation email could not be sent, so you are not subscribed yet. The site mail settings may be broken; please try again later or contact the owner.',
+            'ja' => '確認メールを送信できなかったため、購読はまだ完了していません。サイトのメール設定に問題があるかもしれません。後でもう一度試すか、管理者に連絡してください。',
+            'ko' => '확인 메일을 보내지 못해 아직 구독이 완료되지 않았습니다. 사이트 메일 설정에 문제가 있을 수 있으니 잠시 후 다시 시도하거나 운영자에게 문의하세요.',
+        ],
+        '退订邮件没发出去，退订还没成功。可能是站长的发信设置有问题，请稍后再试一次，或点任意一封提醒邮件里的退订链接。' => [
+            'en' => 'The unsubscribe email could not be sent, so you are still subscribed. The site mail settings may be broken; try again later, or use the unsubscribe link in any notification email.',
+            'ja' => '解除メールを送信できなかったため、購読はまだ解除されていません。サイトのメール設定に問題があるかもしれません。後でもう一度試すか、お知らせメール内の解除リンクを使ってください。',
+            'ko' => '해지 메일을 보내지 못해 아직 구독이 해지되지 않았습니다. 사이트 메일 설정에 문제가 있을 수 있으니 잠시 후 다시 시도하거나 알림 메일의 해지 링크를 이용하세요.',
+        ],
+        '订阅暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。' => [
+            'en' => 'Subscription did not go through: there is a problem with the site data. Please try again later or contact the owner.',
+            'ja' => '購読できませんでした：サイトデータに問題があります。後でもう一度試すか、管理者に連絡してください。',
+            'ko' => '구독이 완료되지 않았습니다: 사이트 데이터에 문제가 있습니다. 잠시 후 다시 시도하거나 운영자에게 문의하세요.',
+        ],
+        '退订暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。' => [
+            'en' => 'Unsubscribe did not go through: there is a problem with the site data. Please try again later or contact the owner.',
+            'ja' => '解除できませんでした：サイトデータに問題があります。後でもう一度試すか、管理者に連絡してください。',
+            'ko' => '해지가 완료되지 않았습니다: 사이트 데이터에 문제가 있습니다. 잠시 후 다시 시도하거나 운영자에게 문의하세요.',
+        ],
+        '暂时没成功：站点数据出了点问题，请稍后再点一次链接，或联系站长。' => [
+            'en' => 'That did not go through: there is a problem with the site data. Please click the link again later or contact the owner.',
+            'ja' => '処理できませんでした：サイトデータに問題があります。後でもう一度リンクをクリックするか、管理者に連絡してください。',
+            'ko' => '처리되지 않았습니다: 사이트 데이터에 문제가 있습니다. 잠시 후 링크를 다시 누르거나 운영자에게 문의하세요.',
+        ],
+        '正在发送…' => ['en' => 'Sending…', 'ja' => '送信中…', 'ko' => '보내는 중…'],
+        '提交失败：站点数据出了点问题，请稍后再试，或联系站长。' => [
+            'en' => 'Submission failed: there is a problem with the site data. Please try again later or contact the owner.',
+            'ja' => '送信に失敗しました：サイトデータに問題があります。後でもう一度試すか、管理者に連絡してください。',
+            'ko' => '제출에 실패했습니다: 사이트 데이터에 문제가 있습니다. 잠시 후 다시 시도하거나 운영자에게 문의하세요.',
+        ],
+        '提交失败：服务器无法保存申请，请稍后再试。' => [
+            'en' => 'Submission failed: the server could not save your application. Please try again later.',
+            'ja' => '送信に失敗しました：サーバーに申請を保存できませんでした。後でもう一度試してください。',
+            'ko' => '제출에 실패했습니다: 서버에 신청을 저장하지 못했습니다. 잠시 후 다시 시도하세요.',
+        ],
     ];
 }

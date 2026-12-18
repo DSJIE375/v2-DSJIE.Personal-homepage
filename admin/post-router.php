@@ -43,6 +43,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             exit;
         }
     }
+    // 数组型参数拒绝：除已知多值字段外，任何字段传数组都直接拒，
+    // 避免 (string) 强转把 "Array" 存进数据或触发警告变 500。
+    $arrayOkKeys = ['ids', 'keys', 'tr', 'social_label', 'social_url', 'show_module', 'types', 'seo'];
+    foreach ($_POST as $__k => $__v) {
+        if (!is_array($__v)) continue;
+        $badArray = !in_array($__k, $arrayOkKeys, true);
+        if (!$badArray) {
+            foreach ($__v as $__vv) {
+                if (is_array($__vv)) {
+                    if ($__k !== 'seo') { $badArray = true; break; }
+                    foreach ($__vv as $__vvv) if (is_array($__vvv)) { $badArray = true; break 2; }
+                }
+            }
+        }
+        if ($badArray) {
+            header('Location: index.php?p=overview&msg=' . urlencode('参数格式不对（字段「' . $__k . '」不接受数组），已拒绝保存。'));
+            exit;
+        }
+    }
+    unset($__k, $__v, $__vv, $__vvv);
     $do = (string)($_POST['do'] ?? '');
 
     // CSRF：跨站伪造的后台操作一律拦下。
@@ -132,7 +152,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         echo json_encode(['ok' => true, 'path' => $path], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     } elseif (!empty($_SESSION['admin'])) {
-        $data = load_data();
+        // 主数据损坏时只放行恢复类动作（恢复备份/删备份/退出），其余一律拦下，
+        // 避免拿空数据保存把站点清空；GET 侧 layout.php 会显示恢复页。
+        $dataCorrupt = '';
+        try {
+            $data = load_data();
+        } catch (DsjieStorageException $e) {
+            $dataCorrupt = $e->getMessage();
+            $data = ['site' => [], 'about' => [], 'works' => [], 'essays' => [],
+                     'gallery' => [], 'downloads' => [], 'messages' => [],
+                     'updates' => [], 'friends' => [], '_sort_modes' => []];
+            if (!in_array($do, ['backup_restore', 'backup_delete', 'logout'], true)) {
+                header('Location: index.php?p=backup&msg=' . urlencode('站点数据文件已损坏，已中止本次操作（没有覆盖任何数据）。请在恢复页从备份恢复。'));
+                exit;
+            }
+        }
+        // 本次编辑的基准快照：保存时与最新数据三方合并，期间新到的留言不被盖掉
+        $dataBase = $data;
+        $GLOBALS['admin_data_base'] = $dataBase;
         $p = preg_replace('/[^a-z]/', '', (string)($_POST['p'] ?? 'site'));
         $back = 'index.php?p=' . ($p !== '' ? $p : 'site');
         // 多语言页保存后要留在原来那一页 / 那个语言 / 那个搜索词上，别把人弹回语言列表
@@ -161,8 +198,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         if ($do === 'quick_update') {
             // 概览页快速发动态：一句话直接生成一条已发布动态
             $quickText = clean_text((string)($_POST['quick_text'] ?? ''), 300);
+            // 防双击/重复提交：2 分钟内已有完全相同的一条，就当重复提交忽略
+            $quickDup = false;
+            if ($quickText !== '') {
+                foreach ((array)($data['updates'] ?? []) as $row) {
+                    if (!is_array($row) || (string)($row['title'] ?? '') !== $quickText) continue;
+                    $ts = strtotime((string)($row['created_at'] ?? ''));
+                    if ($ts !== false && time() - $ts < 120) { $quickDup = true; break; }
+                }
+            }
             if ($quickText === '') {
                 $m = '先写一句话，再点发布';
+            } elseif ($quickDup) {
+                $m = '这条动态刚刚已经发布过了，重复提交已忽略，没有建第二条。';
             } else {
                 $quickItem = [
                     'id' => nid(),
@@ -176,7 +224,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 ];
                 $data['updates'] = array_merge([$quickItem], (array)($data['updates'] ?? []));
                 $GLOBALS['feat_notify_queue'][] = ['updates', $quickItem];
-                $m = '动态已发布，刷新前台即可看到';
+                $m = '动态已发布，刷新前台即可看到' . trunc_note_for([['动态内容', $_POST['quick_text'] ?? '', 300]]);
             }
         } elseif ($do === 'save_sort_mode') {
             $t = (string)($_POST['type'] ?? '');
@@ -263,6 +311,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
         } elseif ($do === 'save_settings') {
             $sec = ($p === 'about') ? 'about' : 'site';
+            $dataBeforeSettings = $data;
+            $GLOBALS['fld_errors'] = [];
+            $GLOBALS['fld_truncated'] = [];
             $identityUpdates = [];
             $skipApp = $sec === 'site' && admin_module_hidden($data, 'app');
             foreach ($TYPES[$sec]['fields'] as $f) {
@@ -311,17 +362,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $data[$sec][$f['key']] = fld_post($f);
                 }
             }
-            if ($sec === 'site') {                $tmpsocials = [];
+            if ($sec === 'site' && empty($GLOBALS['fld_errors'])) {                $tmpsocials = [];
                 foreach ((array)($_POST['social_label'] ?? []) as $i => $lv) {
                     $lv = trim((string)$lv);
                     $ur = trim((string)($_POST['social_url'][$i] ?? ''));
                     if ($lv === '') continue;
-                    $tmpsocials[] = ['label' => clean_text($lv, 20), 'url' => clean_text($ur, 200)];
+                    if ($ur !== '' && safe_link_url($ur, true) === '') {
+                        $GLOBALS['fld_errors'][] = '社交账号「' . clean_text($lv, 20) . '」的链接不安全或格式不对：只允许 https://、http://、mailto: 或站内路径，已拒绝保存。';
+                        continue;
+                    }
+                    $tmpsocials[] = ['label' => clean_text($lv, 20), 'url' => $ur === '' ? '' : safe_link_url($ur, true)];
                 }
                 $data['site']['socials'] = $tmpsocials;
-                // 身份配置只保存站长相关字段；内置身份不经后台保存
+                // 身份配置只保存站长相关字段；内置身份不经后台保存（校验没过不落盘）
                 $identityBefore = identity_config();
-                if (!save_identity_config($identityUpdates)) {
+                if (!empty($GLOBALS['fld_errors'])) {
+                    // 下面统一回滚并报错
+                } elseif (!save_identity_config($identityUpdates)) {
                     $m = '身份或 SMTP 配置无效，或 data/identity.php 写入失败';
                 } else {
                     // QQ 与口令缺一不可，缺了明确提示，避免「填了 QQ 却没标签」摸不着头脑
@@ -334,7 +391,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     if ($warn) $m = '已保存，但' . implode('；', $warn) . '，在「留言身份（高级）」里补上口令再保存即可';
                 }
             }
-            if ($m === '') $m = '已保存，刷新前台即可看到新内容';
+            if (!empty($GLOBALS['fld_errors'])) {
+                $data = $dataBeforeSettings;
+                $m = implode(' ', array_values(array_unique((array)$GLOBALS['fld_errors'])));
+            } elseif ($m === '') {
+                $m = '已保存，刷新前台即可看到新内容';
+            }
+            if (empty($GLOBALS['fld_errors']) && fld_truncated_note() !== '') {
+                $m .= ' ' . fld_truncated_note();
+            }
         } elseif ($do === 'save_item') {
             $t = (string)($_POST['type'] ?? '');
             if (isset($TYPES[$t]) && $TYPES[$t]['kind'] === 'list') {
@@ -342,6 +407,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $item = null; $idx = -1; $oldItem = null;
                 foreach ($data[$t] as $k => $it) if (($it['id'] ?? '') === $id) { $item = $it; $oldItem = $it; $idx = $k; break; }
                 if ($item === null) $item = ['id' => nid(), 'created_at' => date('Y-m-d H:i:s')];
+                $GLOBALS['fld_errors'] = [];
+                $GLOBALS['fld_truncated'] = [];
                 foreach ($TYPES[$t]['fields'] as $f) {
                     if (in_array($f['type'], ['heading', 'static'], true)) continue;   // 分组标题/只读展示不入库
                     if ($f['type'] === 'upload') {
@@ -398,6 +465,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         $item[$f['key']] = fld_post($f);
                     }
                 }
+                // 字段校验（日期/定时/链接/数组）没过：拒绝保存，输入原样保留在表单
+                if ($uploadError === '' && !empty($GLOBALS['fld_errors'])) {
+                    $uploadError = implode(' ', array_values(array_unique((array)$GLOBALS['fld_errors'])));
+                }
+                // 友链改了网址：旧检测状态作废，回到「未检测」，避免新地址背旧结论
+                if ($t === 'friends' && is_array($oldItem)
+                    && trim((string)($oldItem['url'] ?? '')) !== trim((string)($item['url'] ?? ''))) {
+                    unset($item['link_status'], $item['last_checked'], $item['http_code'], $item['link_error']);
+                }
                 // 站长编辑保存过 = 不再是原样示例，摘掉示例标记，一键清空不会误伤
                 if ($idx >= 0) unset($item['_sample']);
                 /* 存草稿 / 发布：草稿写 status=draft + publish_at 远未来哨兵，
@@ -431,11 +507,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         unset($item['publish_at_plan']);
                     }
                 }
+                // 防双击/重复提交：新建时 2 分钟内已有标题+正文完全相同的一条，
+                // 当重复提交忽略（不建第二条、不重复发订阅邮件）
+                $dupItem = null;
+                if ($uploadError === '' && $idx < 0) {
+                    $fp = static function (array $row): string {
+                        $parts = [];
+                        foreach (['title', 'caption', 'name', 'content', 'desc', 'text', 'excerpt', 'img', 'file', 'url'] as $k) {
+                            $parts[] = trim((string)($row[$k] ?? ''));
+                        }
+                        return implode("\0", $parts);
+                    };
+                    $myFp = $fp($item);
+                    if (trim(str_replace("\0", '', $myFp)) !== '') {
+                        foreach ((array)$data[$t] as $row) {
+                            if (!is_array($row) || $fp($row) !== $myFp) continue;
+                            $ts = strtotime((string)($row['created_at'] ?? ''));
+                            if ($ts !== false && time() - $ts < 120) { $dupItem = $row; break; }
+                        }
+                    }
+                }
                 if ($uploadError !== '') {
                     $m = $uploadError;
                     // 校验没过：把刚填的内容暂存，回到表单时原样填回，不用重打
                     $_SESSION['admin_old'] = ['type' => $t, 'id' => $id, 'item' => $item];
                     $back = 'index.php?p=' . $t . '&act=' . ($id !== '' ? 'edit&id=' . rawurlencode($id) : 'new');
+                } elseif ($dupItem !== null) {
+                    $item = $dupItem;
+                    $m = '这条内容刚刚已经保存过了，重复提交已忽略，没有建第二条。';
+                    $back .= '&saved=' . $t . ':' . rawurlencode((string)$item['id']);
                 } elseif ($idx >= 0) {
                     if (is_array($oldItem)) feat_version_record($t, $oldItem);
                     $data[$t][$idx] = $item;
@@ -468,16 +568,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         ]], $data['updates']);
                     }
                 }
-                if ($uploadError === '' && $idx < 0 && !$isDraft) {
+                if ($uploadError === '' && $idx < 0 && !$isDraft && $dupItem === null) {
                     $GLOBALS['feat_notify_queue'][] = [$t, $item];
                 }
-                if ($uploadError === '') {
+                if ($uploadError === '' && $dupItem === null) {
                     $stateNow = admin_item_state($item);
                     $m = $isDraft
                         ? '已存草稿，只有后台能看到，前台不会显示'
                         : ($stateNow === 'scheduled'
                             ? '已保存，将于 ' . (string)($item['publish_at'] ?? '') . ' 自动在前台上线'
                             : '已发布，刷新前台即可看到');
+                    if (fld_truncated_note() !== '') $m .= ' ' . fld_truncated_note();
                     $back .= '&saved=' . $t . ':' . rawurlencode((string)$item['id']);
                 }
             }
@@ -485,18 +586,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $t = (string)($_POST['type'] ?? ''); $id = (string)($_POST['id'] ?? '');
             if (isset($TYPES[$t]) && $TYPES[$t]['kind'] === 'list') {
                 $removed = null;
+                $removedIdx = -1;
                 foreach ($data[$t] as $dix => $dx) {
-                    if (($dx["id"] ?? "") === $id) {
-                        admin_remember_undo(["kind" => "item", "type" => $t, "index" => $dix, "item" => $dx]);
-                        $removed = $dx;
-                        break;
-                    }
+                    if (($dx["id"] ?? "") === $id) { $removed = $dx; $removedIdx = $dix; break; }
                 }
-                $data[$t] = array_values(array_filter($data[$t], function ($x) use ($id) { return ($x['id'] ?? '') !== $id; }));
                 if (is_array($removed)) {
                     require_once __DIR__ . '/../inc/trash.php';
-                    trash_add($t, $removed, trash_label($t, $removed));
-                    $m = '已移入回收站，7 天内可在「回收站」里恢复';
+                    // 先确认回收站写成功再删：写失败就保留条目，不报假成功
+                    if (trash_add($t, $removed, trash_label($t, $removed)) === '') {
+                        $m = '删除失败：回收站写入失败（data/trash.json 可能已损坏或目录不可写），条目已保留，没有删除。';
+                    } else {
+                        admin_remember_undo(["kind" => "item", "type" => $t, "index" => $removedIdx, "item" => $removed]);
+                        $data[$t] = array_values(array_filter($data[$t], function ($x) use ($id) { return ($x['id'] ?? '') !== $id; }));
+                        $m = '已移入回收站，7 天内可在「回收站」里恢复';
+                    }
                 } else {
                     $m = '条目不存在，可能已经被删除';
                 }
@@ -538,15 +641,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $m = '已保存模块显示设置，导航已更新（数据未删除，随时可重新打开）';
         } elseif ($do === 'setup_checklist_hide') {
             $data['site']['setup_checklist_hidden'] = '1';
-            $m = '开站清单已关闭，不再显示';
+            $m = '开站清单已关闭，概览页底部可重新打开';
+        } elseif ($do === 'setup_checklist_show') {
+            $data['site']['setup_checklist_hidden'] = '0';
+            $m = '开站清单已重新打开';
         } elseif ($do === 'clear_samples') {
             // 一键清空示例：只删 admin_is_sample_item 命中的原样示例，逐条进回收站可恢复
             require_once __DIR__ . '/../inc/trash.php';
             $cleared = 0;
+            $trashFailed = 0;
             foreach (admin_sample_items($data) as $type => $rows) {
                 $ids = [];
                 foreach ($rows as $row) {
-                    trash_add($type, $row, trash_label($type, $row));
+                    // 回收站写成功才删：写失败的示例原样保留，不报假成功
+                    if (trash_add($type, $row, trash_label($type, $row)) === '') {
+                        $trashFailed++;
+                        continue;
+                    }
                     $ids[(string)($row['id'] ?? '')] = true;
                     $cleared++;
                 }
@@ -554,9 +665,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     return !is_array($x) || !isset($ids[(string)($x['id'] ?? '')]) || !admin_is_sample_item($type, $x);
                 }));
             }
-            $m = $cleared > 0
-                ? '已清空 ' . $cleared . ' 条示例内容，已移入回收站，7 天内可在「回收站」里恢复'
-                : '没有找到示例内容，可能已经清过了';
+            if ($trashFailed > 0) {
+                $m = ($cleared > 0 ? '已清空 ' . $cleared . ' 条示例并移入回收站；' : '')
+                    . '另有 ' . $trashFailed . ' 条回收站写入失败，已保留未删（data/trash.json 可能已损坏或目录不可写），修好后再点一次清空。';
+            } else {
+                $m = $cleared > 0
+                    ? '已清空 ' . $cleared . ' 条示例内容，已移入回收站，7 天内可在「回收站」里恢复'
+                    : '没有找到示例内容，可能已经清过了';
+            }
         } elseif ($do === 'loginlog_clear') {
             $f = admin_login_log_file();
             $m = (!is_file($f) || @unlink($f)) ? '已清空登录日志' : '清空失败：data/ 目录不可写';
@@ -564,17 +680,41 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $m = admin_health_fix((string)($_POST['fix'] ?? ''));
         } else {
             // 新模块（分析 / 装修 / 版本 / 备份）各自的 POST 处理
-            $moduleResult = null;
-            foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music', 'admin_post_v3', 'admin_post_i18n', 'admin_post_features'] as $fn) {
-                if (!function_exists($fn)) continue;
-                $handled = $fn($do, $data, $m);
-                if ($handled !== null) { $moduleResult = $handled; break; }
+            // 辅助数据文件损坏/锁失败时明确报错停手，不拿空数据写回清空
+            try {
+                $moduleResult = null;
+                foreach (['admin_post_insight', 'admin_post_studio', 'admin_post_release', 'admin_post_backup', 'admin_post_music', 'admin_post_v3', 'admin_post_i18n', 'admin_post_features'] as $fn) {
+                    if (!function_exists($fn)) continue;
+                    $handled = $fn($do, $data, $m);
+                    if ($handled !== null) { $moduleResult = $handled; break; }
+                }
+                $m = $moduleResult !== null ? $moduleResult : admin_misc_post($do, $data, $m);
+            } catch (DsjieStorageException $e) {
+                $data = $dataBase; // 本次改动整体放弃，避免半成品落盘
+                $GLOBALS['feat_notify_queue'] = [];
+                $uploadError = 'storage';
+                $m = '操作失败：' . $e->getMessage() . '（原数据已保留，没有被清空，请从备份恢复该文件后再试）';
             }
-            $m = $moduleResult !== null ? $moduleResult : admin_misc_post($do, $data, $m);
         }
-        $dataSaved = ($uploadError !== '' || $do === 'upgrade_run') ? true : save_data($data);
-        if (!$dataSaved) {
+        // 锁内重读 + 三方合并保存：编辑期间新到的留言/回复、另一标签页改动不被旧快照覆盖。
+        // backup_restore 已直接写回数据文件，这里不能再拿旧快照保存盖掉恢复结果。
+        $dataSaved = true;
+        if ($uploadError === '' && !in_array($do, ['upgrade_run', 'backup_restore'], true)) {
+            try {
+                [$dataSaved, $data] = save_data_merged($dataBase, $data);
+            } catch (DsjieStorageException $e) {
+                $dataSaved = false;
+                $m = '保存失败：' . $e->getMessage() . '（没有覆盖现有数据）';
+            }
+        }
+        if (!$dataSaved && strpos($m, '保存失败') !== 0) {
             $m = '保存失败：data/ 目录不可写（文件级问题已自动绕过）。请在站点目录执行 sh fixperm.sh；若仍失败，在宝塔把 data/ 目录属主设为 www、权限 755 后重试。';
+        }
+        // 回收站恢复：内容保存成功后才删回收站记录，保存失败记录保留可重试
+        if ($dataSaved && !empty($GLOBALS['trash_pending_drop'])) {
+            require_once __DIR__ . '/../inc/trash.php';
+            trash_drop((string)$GLOBALS['trash_pending_drop']);
+            unset($GLOBALS['trash_pending_drop']);
         }
         if ($dataSaved && !empty($GLOBALS['feat_notify_queue'])) {
             foreach ($GLOBALS['feat_notify_queue'] as $nq) {
@@ -589,6 +729,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if (seo_base_url() !== '') @seo_generate($data);
             }
         }
+        if ($dataSaved && $do === 'gb_review' && !empty($GLOBALS['gb_approve_mail'])
+            && (string)($data['site']['mail_to_visitor'] ?? '1') === '1') {
+            $am = (array)$GLOBALS['gb_approve_mail'];
+            if (filter_var((string)($am['to'] ?? ''), FILTER_VALIDATE_EMAIL)) {
+                $subject = '你的留言收到回复';
+                $body = "你的留言收到了新回复。\n\n原留言：\n" . (string)$am['original'] . "\n\n回复内容：\n" . (string)$am['reply'] . "\n";
+                $html = notification_email_html($subject, '有人回复了你在网站上的留言。', [
+                    '原留言' => (string)$am['original'], '回复内容' => (string)$am['reply'],
+                ]);
+                if (!send_notification_email((string)$am['to'], $subject, $body, $html)) {
+                    $m .= '（但通知邮件没发出去，去「邮件通知」页看诊断）';
+                }
+            }
+            $GLOBALS['gb_approve_mail'] = null;
+        }
         if ($dataSaved && $do === 'save_reply' && $replyCountBefore !== null) {
             foreach ($data['messages'] as $message) {
                 if (($message['id'] ?? '') !== $replyToId || empty($message['email'])) continue;
@@ -602,8 +757,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         '站长回复' => (string)($reply['text'] ?? ''),
                     ]);
                     if (!send_notification_email((string)$message['email'], $subject, $body, $html)) {
-                        $mailStatus = smtp_notification_status();
-                        $m = '回复已发布，但邮件通知发送失败：' . ($mailStatus !== '' ? $mailStatus : '请检查 SMTP 参数和服务器连接。');
+                        $mailDiag = smtp_last_error_text();
+                        $m = '回复已发布，但邮件通知发送失败：' . ($mailDiag !== '' ? $mailDiag : '请到「邮件通知」页看最近一次发信诊断。');
                     }
                 }
                 break;

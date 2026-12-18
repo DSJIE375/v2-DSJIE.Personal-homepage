@@ -1,7 +1,53 @@
 <?php
 /* ---------- 后台布局与分发：7 组导航 + 全局搜索 + 单页切换 ---------- */
 if (!$logged) { view_login($err); exit; }
-$data = load_data();
+try {
+    $data = load_data();
+} catch (DsjieStorageException $e) {
+    // 主数据损坏恢复页：不进正常后台（避免拿空数据保存清空），
+    // 只提供从备份恢复 / 下载备份 / 退出。原损坏文件与隔离副本都保留。
+    if ((string)($_GET['p'] ?? '') === 'backup' && isset($_GET['download'])) { backup_download(); }
+    require_once __DIR__ . '/../inc/backup.php';
+    $backups = backup_list();
+    $flash = (string)($_GET['msg'] ?? '');
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">'
+        . '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<meta name="referrer" content="never"><title>数据恢复 · 后台</title>'
+        . '<link rel="stylesheet" href="' . asset_url('admin/style.css', '../') . '">'
+        . '<style>body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;padding:32px 16px;background:var(--bg,#fafafa);color:var(--t1,#111)}'
+        . '.rec{max-width:720px;margin:0 auto;background:var(--card,#fff);border:1px solid var(--border,#e5e5e5);border-radius:16px;padding:26px 24px}'
+        . '.rec h1{font-size:21px;margin:0 0 10px}.rec p{line-height:1.8;color:var(--t2,#555);font-size:14px}'
+        . '.rec .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px 0;border-bottom:1px solid var(--border,#eee)}'
+        . '.rec code{word-break:break-all;font-size:12.5px}.rec .meta{color:var(--t3,#888);font-size:12px}'
+        . '.rec button{height:36px;padding:0 16px;border:0;border-radius:9px;background:var(--btnbg,#111);color:var(--btntx,#fff);cursor:pointer;font-size:14px}'
+        . '.rec input[type=password]{height:36px;border:1px solid var(--border,#ddd);border-radius:9px;padding:0 10px;background:var(--card,#fff);color:var(--t1,#111)}'
+        . '.rec .flash{border:1px solid var(--border,#ddd);border-radius:10px;padding:11px 14px;margin:0 0 16px;font-size:14px}</style>'
+        . '</head><body><div class="rec"><h1>站点数据文件已损坏</h1>'
+        . '<p>' . e($e->getMessage()) . '</p>'
+        . '<p>别担心：损坏的原文件还保留着（同目录下还有一份隔离副本和上一版备份 content.json.prev），'
+        . '系统没有拿空数据覆盖它。现在可以从下面的备份恢复，恢复前会自动再存一份当前状态快照。</p>';
+    if ($flash !== '') echo '<div class="flash">' . e($flash) . '</div>';
+    if (!$backups) {
+        echo '<p>data/backups/ 里还没有备份文件。可以把备份文件放回服务器 data/backups/ 后刷新本页；'
+            . '或者检查 data/content.json.prev（上一版）与 content.json.corrupt-*（隔离副本），'
+            . '确认哪份是好的后改名回 content.json。</p>';
+    }
+    foreach ($backups as $b) {
+        echo '<div class="row"><div style="flex:1;min-width:220px"><code>' . e($b['name']) . '</code>'
+            . '<div class="meta">' . e($b['type']) . ($b['encrypted'] ? ' · 加密' : '')
+            . ' · ' . backup_human((int)$b['bytes']) . ' · ' . date('Y-m-d H:i', (int)$b['time']) . '</div></div>'
+            . '<a href="index.php?p=backup&amp;download=' . rawurlencode($b['name']) . '">下载</a>'
+            . '<form method="post" action="index.php?p=backup" data-confirm="恢复这份备份？当前状态会先自动存一份快照。">'
+            . '<input type="hidden" name="do" value="backup_restore"><input type="hidden" name="p" value="backup">'
+            . '<input type="hidden" name="name" value="' . e($b['name']) . '">';
+        if ($b['encrypted']) echo '<input type="password" name="backup_password" placeholder="备份口令" required autocomplete="off"> ';
+        echo '<button type="submit">恢复这份备份</button></form></div>';
+    }
+    echo '<form method="post" style="margin-top:18px"><button name="do" value="logout" type="submit">退出登录</button></form>'
+        . '</div></body></html>';
+    exit;
+}
 $GLOBALS['data'] = $data;
 $kind = $TYPES[$pnow]['kind'];
 
@@ -48,9 +94,15 @@ if ($kind === 'list' && in_array($act, ['edit', 'new', 'preview'], true)) {
 
 $hiddenModules = admin_hidden_modules($data);
 $navGroups = admin_nav_groups();
-$pendingMsgCount = count(array_filter((array)($data['messages'] ?? []), static function ($m) {
-    return is_array($m) && empty($m['replies']);
-}));
+$pendingMsgCount = 0;
+foreach ((array)($data['messages'] ?? []) as $m) {
+    if (!is_array($m)) continue;
+    if ((string)($m['status'] ?? '') === 'pending') { $pendingMsgCount++; continue; }
+    foreach ((array)($m['replies'] ?? []) as $r) {
+        if (is_array($r) && (string)($r['status'] ?? '') === 'pending') $pendingMsgCount++;
+    }
+    if (empty($m['replies'])) $pendingMsgCount++;
+}
 $pendingFriendCount = function_exists('fa_pending_count') ? fa_pending_count() : 0;
 
 $ICONS = [
@@ -132,13 +184,30 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
 
 echo '<div class="stage"><div class="desk"><div class="window">'
    . '<div class="winbar"><div class="dots"><i></i><i></i><i></i></div>'
-   . '<div class="wintitle">' . e($s['name']) . ' 后台</div>'
-   . '<div class="admin-search"><input id="adminSearch" type="search" placeholder="搜设置：邮箱 / 备案 / 背景 / SMTP…" autocomplete="off" aria-label="后台全局搜索">'
+   /* 原最左个人资料栏已去掉：顶栏左侧只留站名小字 + 当前模块 */
+   . '<div class="wintitle">' . e($s['name']) . ' 后台<span class="win-module"> · <strong id="adminCurrentModule">' . e($moduleLabel) . '</strong></span></div>'
+   . '<div class="admin-search"><input id="adminSearch" type="search" placeholder="搜设置…" title="搜设置：邮箱 / 备案 / 背景 / SMTP…" autocomplete="off" aria-label="后台全局搜索">'
    . '<div class="admin-search-pop" id="adminSearchPop" hidden></div></div>'
    . admin_new_menu_html('btn newmenu-top')
+   /* 常用收藏手机入口：桌面收藏在导航列底部，手机导航列隐藏，故顶栏加「常用」钮
+      打开收藏面板（仅手机显示，见 admin/style.css .fav-btn；逻辑在 admin.js） */
+   . '<button type="button" class="fav-btn" id="favBtn" aria-haspopup="true" aria-expanded="false" aria-label="常用设置"><span class="fav-star" aria-hidden="true">★</span>常用</button>'
    . '<button class="theme-btn mmenu" id="mMenuBtn" aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'
    . '<button class="theme-btn font-btn" id="fontBtnDesk" aria-label="外观设置">Aa</button>'
-   . '<button class="theme-btn" id="aTheme" aria-label="切换主题">' . $themetog . '</button></div>';
+   . '<button class="theme-btn" id="aTheme" aria-label="切换主题">' . $themetog . '</button>'
+   /* 查看前台 / 退出登录：原资料栏按钮挪顶栏右侧紧凑小按钮 */
+   . '<a class="win-act" href="../index.php" target="_blank" rel="noopener" title="查看前台" aria-label="查看前台"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4L10 14"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg><span>前台</span></a>'
+   . '<form method="post" class="logoutf"><button name="do" value="logout" class="win-act" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span>退出</span></button></form>'
+   . '</div>';
+
+/* 常用收藏面板（手机顶栏「常用」钮打开；列表由 admin.js 按收藏渲染，
+   空收藏时显示添加方法提示，不让入口点了没反应） */
+echo '<div class="fav-panel" id="favPanel" hidden>'
+   . '<div class="fav-panel-head">常用设置</div>'
+   . '<div class="fav-panel-list" id="favPanelList"></div>'
+   . '<p class="fav-panel-empty" id="favPanelEmpty" hidden>还没有收藏。先在上方搜索框搜到常用设置，点结果旁边的 ☆，就会收藏到这里，下次点「常用」直达。</p>'
+   . '<p class="fav-panel-hint">在搜索结果旁点 ☆ 收藏、点 ★ 取消收藏。</p>'
+   . '</div>';
 
 /* 手机端菜单：与桌面同一套 7 组导航 */
 echo '<div class="mmenu-panel">';
@@ -157,18 +226,9 @@ foreach ($navGroups as $group => $entries) {
 }
 echo '</div>';
 
+/* 竖排导航保留原样；个人资料栏去掉后导航+内容整体左移，内容区变宽。
+   常用收藏（原资料栏里）挪到导航列底部，无收藏时 hidden 不占位。 */
 echo '<div class="winbody">'
-   . '<aside class="side">'
-   . '<div class="avatar">' . avatar_markup($s, '../') . '</div>'
-   . '<div class="dname">' . e(site_nickname($s)) . '</div>'
-   . '<p class="dslogan">个人主页 · 后台管理</p>'
-   . '<div class="btnrow">'
-   . '<a class="contact" href="../index.php" target="_blank" rel="noopener">查看前台 ↗</a>'
-   . '<form method="post" class="logoutf"><button name="do" value="logout" class="contact alt">退出登录</button></form>'
-   . '</div>'
-   . '<div class="fav-box" id="favBox" hidden><h3>常用设置</h3><div class="fav-list" id="favList"></div></div>'
-   . '<div class="online-count">当前模块 <strong id="adminCurrentModule">' . e($moduleLabel) . '</strong></div>'
-   . '</aside>'
    . '<nav class="navcol" aria-label="后台导航"><div class="navlogo">' . logo_markup($s, '../') . '</div><div class="navitems">';
 foreach ($navGroups as $group => $entries) {
     $visible = array_filter($entries, static function ($en) use ($hiddenModules) {
@@ -185,7 +245,9 @@ foreach ($navGroups as $group => $entries) {
            . '<span>' . e($label) . '</span>' . admin_nav_badge($key, $pendingMsgCount, $pendingFriendCount) . '</a>';
     }
 }
-echo '</div></nav>';
+echo '</div>'
+   . '<div class="fav-box" id="favBox" hidden><h3>常用</h3><div class="fav-list" id="favList"></div></div>'
+   . '</nav>';
 
 /* 手机底部胶囊模块栏（与前台 .prog 同款）：复用同一套导航数据，
    只取无锚点的模块入口并按模块去重（锚点项如「社交账号/背景」不单独占位）；
@@ -254,7 +316,7 @@ if ($spa) {
         elseif ($tdef['kind'] === 'overview') view_overview($data);
         elseif ($tdef['kind'] === 'media') view_media($data);
         elseif ($tdef['kind'] === 'data') view_data_center($data);
-        elseif ($tdef['kind'] === 'messages') view_messages($data['messages']);
+        elseif ($tdef['kind'] === 'messages') view_messages($data['messages'], (array)($data['site'] ?? []));
         elseif ($tdef['kind'] === 'account') view_account(admin_creds());
         elseif ($tdef['kind'] === 'perf') view_perf();
         elseif ($tdef['kind'] === 'loginlog') view_loginlog();

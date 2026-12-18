@@ -11,7 +11,7 @@ function render_app(array $d): string {
     $version = trim((string)($site['app_version'] ?? ''));
     $intro = trim((string)($site['app_intro'] ?? ''));
     $usage = preg_split('/\r\n|\r|\n/', trim((string)($site['app_use'] ?? '')));
-    $file = trim((string)($site['app_file'] ?? ''));
+    $file = safe_link_url(trim((string)($site['app_file'] ?? '')));
     $size = trim((string)($site['app_size'] ?? ''));
 
     if (preg_match('#^files/(?!.*(?:^|/)\.\.(?:/|$))[A-Za-z0-9._/-]+$#', $file)) {

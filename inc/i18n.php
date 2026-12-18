@@ -39,7 +39,10 @@ function i18n_store(): array {
     $out = i18n_store_default();
     $file = i18n_store_file();
     if (is_file($file)) {
-        $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($file));
+        $raw = (string)@file_get_contents($file);
+        // 兼容保护前缀与 BOM（手工编辑另存常见）
+        if (!class_exists('DsjieStorage')) require_once __DIR__ . '/../src/Storage.php';
+        $raw = DsjieStorage::stripPrefix($raw);
         $j = json_decode((string)$raw, true);
         if (is_array($j)) {
             if (!empty($j['langs']) && is_array($j['langs'])) $out['langs'] = $j['langs'];
@@ -51,20 +54,19 @@ function i18n_store(): array {
     return $out;
 }
 
-/** 写语言包（原子写，失败返回 false，不破坏原文件） */
+/** 写语言包（存储层原子写；已有文件损坏时拒绝覆盖，失败返回 false，不破坏原文件） */
 function i18n_store_write(array $store): bool {
     $store['version'] = 1;
     $file = i18n_store_file();
-    $dir = dirname($file);
-    if (!is_dir($dir)) @mkdir($dir, 0755, true);
-    $json = json_encode($store, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false) return false;
-    $tmp = $file . '.tmp' . bin2hex(random_bytes(3));
-    if (@file_put_contents($tmp, $json) === false) return false;
-    @chmod($tmp, 0640);
-    if (!@rename($tmp, $file)) { @unlink($tmp); return false; }
-    $GLOBALS['__i18n_store'] = $store;
-    return true;
+    if (!class_exists('DsjieStorage')) require_once __DIR__ . '/../src/Storage.php';
+    try {
+        $ok = DsjieStorage::writeJson($file, $store);
+    } catch (Throwable $e) {
+        error_log('[dsjie] i18n store write refused: ' . $e->getMessage());
+        return false;
+    }
+    if ($ok) $GLOBALS['__i18n_store'] = $store;
+    return $ok;
 }
 
 /** 语言代码：en、fr、pt-BR、zh_TW 这种都行，别塞奇怪字符 */
@@ -138,6 +140,8 @@ function i18n_core_dict(): array {
         '安装到桌面' => ['en'=>'Install app','ja'=>'アプリをインストール','ko'=>'앱 설치'],
         '不再提示安装' => ['en'=>'Dismiss install prompt','ja'=>'インストール案内を閉じる','ko'=>'설치 안내 닫기'],
         '点浏览器「分享」→「添加到主屏幕」，就能像 App 一样打开' => ['en'=>'Tap Share, then “Add to Home Screen” to open it like an app','ja'=>'「共有」→「ホーム画面に追加」でアプリのように開けます','ko'=>'공유 → “홈 화면에 추가”를 누르면 앱처럼 열 수 있습니다'],
+        '统计不含示例内容（前台还能看到的 {0} 条示例没算进来）。' => ['en'=>'Sample content is not counted ({0} sample items still visible on the site are excluded).','ja'=>'サンプルコンテンツは集計に含まれません（サイトで見えるサンプル{0}件を除外）。','ko'=>'샘플 콘텐츠는 집계에서 제외됩니다 (사이트에 보이는 샘플 {0}개 제외).'],
+        '{0} · 还没到' => ['en'=>'{0} · not yet','ja'=>'{0}・まだ先','ko'=>'{0} · 아직 오지 않음'],
         '这一年，一共留下了 {0} 条内容' => ['en'=>'{0} posts and updates this year','ja'=>'今年は合計{0}件の投稿','ko'=>'올해 총 {0}개의 콘텐츠'],
         '{0} 的 {1}' => ['en'=>'{0} in {1}','ja'=>'{0}の{1}年','ko'=>'{0}의 {1}년'],
         '最热闹的一天是 {0}，那天有 {1} 次访问。' => ['en'=>'The busiest day was {0} with {1} visits.','ja'=>'一番賑わった日は{0}で、{1}回のアクセスがありました。','ko'=>'가장 붐빈 날은 {0}로, {1}회 방문이 있었습니다.'],
@@ -149,11 +153,34 @@ function i18n_core_dict(): array {
         '清除本地记录' => ['en'=>'Clear local records','ja'=>'ローカル記録を消去','ko'=>'로컬 기록 지우기'],
         '确认清除' => ['en'=>'Clear now','ja'=>'消去する','ko'=>'지우기'],
         '本地记录已清除，刷新页面后生效' => ['en'=>'Local records cleared. Refresh to apply.','ja'=>'ローカル記録を消去しました。再読み込みで反映されます。','ko'=>'로컬 기록을 지웠습니다. 새로고침하면 적용됩니다.'],
+        // 2026-12-18 第二轮前台体验批新文案
+        '留言已收到，站长审核通过后就会显示' => ['en'=>'Message received — it will appear after the owner approves it','ja'=>'メッセージを受け付けました。承認後に表示されます','ko'=>'메시지를 받았습니다. 승인 후 표시됩니다'],
+        '回复已收到，站长审核通过后就会显示' => ['en'=>'Reply received — it will appear after the owner approves it','ja'=>'返信を受け付けました。承認後に表示されます','ko'=>'답글을 받았습니다. 승인 후 표시됩니다'],
+        '站点有新版本' => ['en'=>'A new version is available','ja'=>'新しいバージョンがあります','ko'=>'새 버전이 있습니다'],
+        '刷新看看' => ['en'=>'Refresh','ja'=>'再読み込み','ko'=>'새로고침'],
+        '稍后再说' => ['en'=>'Later','ja'=>'後で','ko'=>'나중에'],
+        '图片加载失败' => ['en'=>'Image failed to load','ja'=>'画像を読み込めませんでした','ko'=>'이미지를 불러오지 못했습니다'],
+        '关键词太长，只搜了前 50 个字' => ['en'=>'Keyword too long — searched the first 50 characters only','ja'=>'キーワードが長すぎるため、最初の50文字だけ検索しました','ko'=>'검색어가 너무 길어 앞 50자만 검색했습니다'],
+        '共 {0} 条，只显示前 {1} 条，换个更具体的词能找得更准' => ['en'=>'{0} results — showing the first {1}. Try a more specific keyword.','ja'=>'全{0}件中、最初の{1}件を表示しています。もっと具体的な言葉で検索してください','ko'=>'총 {0}개 중 앞 {1}개만 표시합니다. 더 구체적인 검색어를 써보세요'],
+        '内容很多，较早的条目没进搜索范围' => ['en'=>'Lots of content — older items are outside the search range','ja'=>'コンテンツが多いため、古い項目は検索範囲外です','ko'=>'내용이 많아 오래된 항목은 검색 범위에서 제외됐습니다'],
+        '面板越透，壁纸透出越多（最低 35%，保证文字看得清）' => ['en'=>'More transparent panels show more wallpaper (35% minimum keeps text readable)','ja'=>'パネルが透明なほど壁紙が見えます（文字が読めるよう最低35%）','ko'=>'패널이 투명할수록 배경이 더 보입니다 (글자가 보이도록 최소 35%)'],
+        '会清掉：首次访问引导、隐私同意、外观与特效偏好、节日横幅关闭记录、语言与音乐偏好、点赞与留言草稿、后台草稿与后台收藏、PWA 离线缓存等本机记录。主题/字号与后台共用，后台外观也会一起恢复默认。' => ['en'=>'Clears: first-visit guide, privacy consent, appearance and effects preferences, festival banner dismissals, language and music preferences, likes and message drafts, admin drafts and favorites, and the PWA offline cache. Theme/font size are shared with the admin, so admin appearance resets too.','ja'=>'消去対象：初回ガイド、プライバシー同意、表示・エフェクト設定、祝日バナーの非表示記録、言語・音楽設定、いいねとメッセージの下書き、管理画面の下書きとお気に入り、PWAオフラインキャッシュ。テーマ/文字サイズは管理画面と共通のため、管理画面の表示も初期化されます。','ko'=>'지우는 항목: 첫 방문 안내, 개인정보 동의, 화면·효과 설정, 축제 배너 닫기 기록, 언어·음악 설정, 좋아요와 메시지 초안, 관리자 초안과 즐겨찾기, PWA 오프라인 캐시. 테마/글자 크기는 관리자 화면과 공유되어 함께 초기화됩니다.'],
+        '不会清：登录状态（后台登录保持）、隐私统计拒绝选择。' => ['en'=>'Keeps: your login session and your analytics opt-out choice.','ja'=>'保持対象：ログイン状態とアクセス解析の拒否設定。','ko'=>'유지 항목: 로그인 상태와 통계 거부 선택.'],
         '生成分享长图' => ['en'=>'Create share image','ja'=>'シェア画像を作成','ko'=>'공유 이미지 만들기'],
         '把这一年的回顾做成一张图，保存下来发给朋友看。' => ['en'=>'Turn this year in review into one image to save and share.','ja'=>'今年の振り返りを1枚の画像にして保存・シェアできます。','ko'=>'올해의 회고를 한 장의 이미지로 저장해 공유하세요.'],
         '正在生成…' => ['en'=>'Generating…','ja'=>'生成中…','ko'=>'생성 중…'],
         '已保存，去相册/下载里看看' => ['en'=>'Saved — check your photos/downloads','ja'=>'保存しました。写真/ダウンロードを確認してください','ko'=>'저장했습니다. 사진/다운로드를 확인하세요'],
         '生成失败，换个浏览器再试' => ['en'=>'Failed to generate. Try another browser.','ja'=>'生成に失敗しました。別のブラウザでお試しください','ko'=>'생성에 실패했습니다. 다른 브라우저에서 시도하세요'],
+        '图片已生成，长按图片保存到相册' => ['en'=>'Image ready — long-press it to save to your photos','ja'=>'画像ができました。長押しして写真に保存してください','ko'=>'이미지가 완성됐습니다. 길게 눌러 사진에 저장하세요'],
+        '图片已生成，点「保存图片」存下来' => ['en'=>'Image ready — tap “Save image” to keep it','ja'=>'画像ができました。「画像を保存」を押して保存してください','ko'=>'이미지가 완성됐습니다. “이미지 저장”을 눌러 저장하세요'],
+        '保存图片' => ['en'=>'Save image','ja'=>'画像を保存','ko'=>'이미지 저장'],
+        '没找到回顾数据，刷新页面再试' => ['en'=>'Review data not found. Refresh the page and try again.','ja'=>'振り返りデータが見つかりません。再読み込みしてお試しください','ko'=>'회고 데이터를 찾지 못했습니다. 새로고침 후 다시 시도하세요'],
+        '左右滑动查看全年' => ['en'=>'Swipe sideways to see the whole year','ja'=>'左右にスクロールして1年分を表示','ko'=>'좌우로 밀어 한 해 전체 보기'],
+        '点一个格子看那天的访问次数' => ['en'=>'Tap a square to see that day’s visits','ja'=>'マスを押すとその日のアクセス数が見られます','ko'=>'칸을 누르면 그날의 방문 수를 볼 수 있습니다'],
+        '已开始下载，去下载里看看' => ['en'=>'Download started — check your downloads','ja'=>'ダウンロードを開始しました。ダウンロードフォルダを確認してください','ko'=>'다운로드를 시작했습니다. 다운로드 폴더를 확인하세요'],
+        '保存分享长图' => ['en'=>'Save share image','ja'=>'シェア画像を保存','ko'=>'공유 이미지 저장'],
+        '正在加载…' => ['en'=>'Loading…','ja'=>'読み込み中…','ko'=>'불러오는 중…'],
+        '留言加载失败，请重试' => ['en'=>'Could not load messages. Please retry.','ja'=>'メッセージを読み込めませんでした。再試行してください','ko'=>'메시지를 불러오지 못했습니다. 다시 시도하세요'],
         '打开看看' => ['en'=>'Take a look','ja'=>'見てみる','ko'=>'보러 가기'],
         '用 DSJIE 搭建' => ['en'=>'Built with DSJIE','ja'=>'DSJIEで構築','ko'=>'DSJIE로 제작'],
         '本站用 DSJIE 搭建' => ['en'=>'This site is built with DSJIE','ja'=>'このサイトはDSJIEで構築されています','ko'=>'이 사이트는 DSJIE로 만들었습니다'],
@@ -165,7 +192,12 @@ function i18n_core_dict(): array {
         '简约白' => ['en'=>'Minimal white','ja'=>'ミニマルホワイト','ko'=>'미니멀 화이트'],
         '预览效果' => ['en'=>'Preview','ja'=>'プレビュー','ko'=>'미리보기'],
         '当前使用' => ['en'=>'In use','ja'=>'使用中','ko'=>'사용 중'],
-        '空板块自动隐藏（没内容的作品/笔记/图库/动态/友链/下载先不占导航，有内容自动出现）' => ['en'=>'Auto-hide empty sections','ja'=>'空のセクションを自動で隠す','ko'=>'빈 섹션 자동 숨기기'],
+        // 2026-12-18 第三轮主题包双撤销新文案
+        '撤销回上一套外观' => ['en'=>'Undo to previous look','ja'=>'前の見た目に戻す','ko'=>'이전 모습으로 되돌리기'],
+        '撤销到最初外观' => ['en'=>'Undo to original look','ja'=>'最初の見た目に戻す','ko'=>'처음 모습으로 되돌리기'],
+        '撤销回上一套' => ['en'=>'Undo to previous','ja'=>'前に戻す','ko'=>'이전으로 되돌리기'],
+        '撤销到最初' => ['en'=>'Undo to original','ja'=>'最初に戻す','ko'=>'처음으로 되돌리기'],
+        '空板块自动隐藏（没内容的作品/笔记/图库/动态/下载先不占导航，有内容自动出现；友链不隐藏，申请入口一直留着）' => ['en'=>'Auto-hide empty sections','ja'=>'空のセクションを自動で隠す','ko'=>'빈 섹션 자동 숨기기'],
 
         // 侧栏
         '隐私说明' => ['en' => 'Privacy', 'ja' => 'プライバシー', 'ko' => '개인정보'],
@@ -279,6 +311,8 @@ function i18n_core_dict(): array {
         '设计' => ['en'=>'Design','ja'=>'デザイン','ko'=>'디자인'],
         '浏览热力图' => ['en'=>'View heatmap','ja'=>'アクセスヒートマップ','ko'=>'방문 히트맵'],
         '次访问' => ['en'=>'visits','ja'=>'回のアクセス','ko'=>'회 방문'],
+        '{0} 周{1} · {2} 次访问' => ['en'=>'{0} · {2} visits','ja'=>'{0}・アクセス{2}回','ko'=>'{0} · {2}회 방문'],
+        '{0} · {1} 次访问' => ['en'=>'{0} · {1} visits','ja'=>'{0}・アクセス{1}回','ko'=>'{0} · {1}회 방문'],
         '少' => ['en'=>'Less','ja'=>'少ない','ko'=>'적음'],
         '多' => ['en'=>'More','ja'=>'多い','ko'=>'많음'],
         '1月' => ['en'=>'Jan','ja'=>'1月','ko'=>'1월'],
@@ -558,7 +592,11 @@ function i18n_patterns(): array {
         ['re' => '^没有找到「(.+)」$', 'tpl' => '没有找到「{0}」'],
         ['re' => '^Copyright ©\\s*(\\d{4})\\s*(.+?)\\.\\s*保留所有权利。$', 'tpl' => 'Copyright © {0} {1}. 保留所有权利。'],
         ['re' => '^(\\d{2}-\\d{2})\\s*周([日一二三四五六])\\s*[·•]\\s*(\\d+)\\s*次$', 'tpl' => '{0} 周{1} · {2} 次'],
+        ['re' => '^(\\d{4}-\\d{2}-\\d{2})\\s*周([日一二三四五六])\\s*[·•]\\s*(\\d+)\\s*次访问$', 'tpl' => '{0} 周{1} · {2} 次访问'],
+        ['re' => '^(\\d{4}-\\d{2}-\\d{2})\\s*[·•]\\s*(\\d+)\\s*次访问$', 'tpl' => '{0} · {1} 次访问'],
         ['re' => '^这一年，一共留下了\\s*(\\d+)\\s*条内容$', 'tpl' => '这一年，一共留下了 {0} 条内容'],
+        ['re' => '^统计不含示例内容（前台还能看到的\\s*(\\d+)\\s*条示例没算进来）。$', 'tpl' => '统计不含示例内容（前台还能看到的 {0} 条示例没算进来）。'],
+        ['re' => '^(\\d{4}-\\d{2}-\\d{2})\\s*[·•]\\s*还没到$', 'tpl' => '{0} · 还没到'],
         ['re' => '^(.+)\\s*的\\s*(\\d{4})$', 'tpl' => '{0} 的 {1}'],
         ['re' => '^最热闹的一天是\\s*(\\d{4}-\\d{2}-\\d{2})，那天有\\s*(\\d+)\\s*次访问。$', 'tpl' => '最热闹的一天是 {0}，那天有 {1} 次访问。'],
         ['re' => '^(笔记|作品|图库|动态)\\s*[·•]\\s*(\\d+)\\s*赞$', 'tpl' => '{0} · {1} 赞'],

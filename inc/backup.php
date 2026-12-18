@@ -180,7 +180,16 @@ function backup_create(bool $withUploads = false, string $note = '', string $pas
     foreach ($files as $rel) {
         $abs = $root . '/' . $rel;
         if (!is_file($abs)) continue;
-        backup_zip_add($fh, $rel, $abs, $entries);
+        if (!backup_zip_add($fh, $rel, $abs, $entries)) {
+            fclose($fh);
+            @unlink($tmpPath);
+            return ['ok' => false, 'msg' => '备份失败：文件 ' . $rel . ' 没能写进备份包，已中止（没有生成不完整备份）'];
+        }
+    }
+    if (!$entries) {
+        fclose($fh);
+        @unlink($tmpPath);
+        return ['ok' => false, 'msg' => '备份失败：没有可备份的数据文件'];
     }
     // 附一份说明
     $readme = "DSJIE 站点备份\n生成时间：" . date('Y-m-d H:i:s') . "\n类型：" . ($withUploads ? '含上传文件' : '仅数据')
@@ -337,55 +346,110 @@ function backup_restorable(string $name): bool {
  * @return array{ok:bool,msg:string,restored:array<string,int>,snapshot:string}
  */
 function backup_restore(string $name, string $password = ''): array {
+    $fail = static function (string $msg): array {
+        return ['ok' => false, 'msg' => $msg, 'restored' => [], 'failed' => [], 'snapshot' => ''];
+    };
     $path = backup_resolve($name);
-    if ($path === null) return ['ok' => false, 'msg' => '备份文件不存在或名称不合法', 'restored' => [], 'snapshot' => ''];
+    if ($path === null) return $fail('备份文件不存在或名称不合法');
     if (backup_is_encrypted_name($name)) {
-        if ($password === '') {
-            return ['ok' => false, 'msg' => '这是加密备份，请填写备份口令后再恢复', 'restored' => [], 'snapshot' => ''];
-        }
+        if ($password === '') return $fail('这是加密备份，请填写备份口令后再恢复');
         $plain = backup_decrypt_bytes((string)@file_get_contents($path), $password);
-        if ($plain === null) {
-            return ['ok' => false, 'msg' => '备份口令不正确或文件已损坏', 'restored' => [], 'snapshot' => ''];
-        }
+        if ($plain === null) return $fail('备份口令不正确或文件已损坏');
         $zip = backup_read_zip_bytes($plain);
     } else {
         $zip = backup_read_zip($path);
     }
     if (!$zip || !isset($zip['data/content.json'])) {
-        return ['ok' => false, 'msg' => '这个备份里没有找到内容数据，无法恢复', 'restored' => [], 'snapshot' => ''];
+        return $fail('这个备份里没有找到内容数据，无法恢复');
     }
     // 恢复前先校验关键文件可解析，避免把站点恢复成打不开的状态
     $contentJson = trim(DsjieStorage::stripPrefix((string)$zip['data/content.json']));
-    if (!is_array(json_decode($contentJson, true))) {
-        return ['ok' => false, 'msg' => '备份中的 content.json 已损坏，已中止恢复', 'restored' => [], 'snapshot' => ''];
+    $contentData = json_decode($contentJson, true);
+    if (!is_array($contentData)) {
+        return $fail('备份中的 content.json 已损坏，已中止恢复');
+    }
+    // 空备份拒绝：内容为空壳（没站点名、各类内容全空）恢复只会把站点清成空站
+    $hasContent = trim((string)($contentData['site']['name'] ?? '')) !== ''
+        || trim((string)($contentData['about']['intro'] ?? '')) !== '';
+    if (!$hasContent) {
+        foreach (['works', 'essays', 'gallery', 'downloads', 'messages', 'updates', 'friends'] as $k) {
+            if (!empty($contentData[$k]) && is_array($contentData[$k])) { $hasContent = true; break; }
+        }
+    }
+    if (!$hasContent) {
+        return $fail('这份备份的内容是空的（没有站点信息和任何内容），已拒绝恢复，以免把站点清成空站');
     }
     if (isset($zip['data/admin.json'])) {
         $adminJson = trim(DsjieStorage::stripPrefix((string)$zip['data/admin.json']));
         if (!is_array(json_decode($adminJson, true))) {
-            return ['ok' => false, 'msg' => '备份中的 admin.json 已损坏，已中止恢复', 'restored' => [], 'snapshot' => ''];
+            return $fail('备份中的 admin.json 已损坏，已中止恢复');
         }
     }
     if (isset($zip['data/identity.php'])
         && strpos(ltrim((string)$zip['data/identity.php']), '<?php') !== 0) {
-        return ['ok' => false, 'msg' => '备份中的 identity.php 格式异常，已中止恢复', 'restored' => [], 'snapshot' => ''];
+        return $fail('备份中的 identity.php 格式异常，已中止恢复');
     }
-    // 恢复前快照
-    $snap = backup_create(false, '恢复前自动快照');
-    $root = dirname(DATA_FILE) . '/..';
-    $restored = [];
+    // 其余数据 JSON 先逐个校验：损坏的列入失败名单跳过，不写坏文件进站点
+    $invalid = [];
     foreach ($zip as $rel => $content) {
         if (!backup_restorable($rel)) continue;
+        if (preg_match('#^data/[A-Za-z0-9_.\-]+\.json$#', $rel)) {
+            $j = trim(DsjieStorage::stripPrefix((string)$content));
+            if (!is_array(json_decode($j, true))) $invalid[$rel] = true;
+        }
+    }
+    // 恢复前快照：快照做不出来就中止，没有退路不冒险覆盖
+    $snap = backup_create(false, '恢复前自动快照');
+    if (empty($snap['ok'])) {
+        return $fail('恢复前快照没能生成（' . (string)($snap['msg'] ?? '未知原因') . '），已中止恢复，当前数据没有被改动');
+    }
+    $root = dirname(DATA_FILE) . '/..';
+    // 写入顺序：上传文件 → 辅助数据 → 账号/身份 → 主内容最后，
+    // 中途失败时站点仍是旧内容，不会出现新旧混杂的半恢复状态（失败会逐个列明）。
+    $order = static function (string $rel): int {
+        if ($rel === 'data/content.json') return 3;
+        if ($rel === 'data/admin.json' || $rel === 'data/identity.php') return 2;
+        if (strpos($rel, 'data/') === 0) return 1;
+        return 0;
+    };
+    $rels = array_keys($zip);
+    usort($rels, static function ($a, $b) use ($order) { return $order($a) <=> $order($b); });
+    $restored = [];
+    $failed = [];
+    foreach ($rels as $rel) {
+        if (!backup_restorable($rel)) continue;
+        if (isset($invalid[$rel])) { $failed[] = $rel . '（备份内已损坏，未写入）'; continue; }
+        $content = $zip[$rel];
         $abs = $root . '/' . $rel;
         $mode = strpos($rel, 'data/') === 0 ? 0640 : 0644;
         if ($rel === 'data/identity.php') $mode = 0600;
-        if (!DsjieStorage::writeAtomic($abs, $content, $mode)) continue;
+        // 逐文件加锁 + 原子写；恢复是明确替换，允许覆盖已损坏的现文件（force）
+        try {
+            $okWrite = DsjieStorage::withLock($abs, static function () use ($abs, $content, $mode) {
+                return DsjieStorage::writeAtomic($abs, $content, $mode, true);
+            });
+        } catch (Throwable $e) {
+            $okWrite = false;
+        }
+        if (!$okWrite) { $failed[] = $rel; continue; }
         $restored[$rel] = strlen($content);
+    }
+    $snapshotName = (string)($snap['file'] ?? '');
+    if ($failed) {
+        $shown = array_slice($failed, 0, 10);
+        $msg = '恢复部分完成：已恢复 ' . count($restored) . ' 个文件，以下 ' . count($failed)
+            . ' 个没恢复成功：' . implode('、', $shown)
+            . (count($failed) > 10 ? ' 等' : '')
+            . '。当前数据已部分更新；如需退回，用恢复前快照 ' . $snapshotName . ' 再恢复一次。';
+        return ['ok' => false, 'msg' => $msg, 'restored' => $restored,
+                'failed' => $failed, 'snapshot' => $snapshotName];
     }
     return [
         'ok' => count($restored) > 0,
         'msg' => count($restored) > 0 ? '已恢复 ' . count($restored) . ' 个文件' : '恢复失败：没有可写入的文件（检查目录权限）',
         'restored' => $restored,
-        'snapshot' => (string)($snap['file'] ?? ''),
+        'failed' => [],
+        'snapshot' => $snapshotName,
     ];
 }
 

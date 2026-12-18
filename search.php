@@ -6,7 +6,8 @@ require_once __DIR__ . '/boot.php';
  * GET search.php?q=关键词[&limit=20]
  * 返回 JSON：{ ok, q, total, groups:[ {id,label,items:[{title,sub,sec,anchor,score}]} ] }
  * 说明：
- *   - 索引直接由 content.json 现场构建（个人站数据量小，无需额外索引文件）
+ *   - 索引直接由 content.json 现场构建；每类最多索引最新 500 条、正文截 2000 字，
+ *     数据涨再大搜索也不会全量建索引拖慢（超限时响应带 index_truncated 标记）
  *   - 中文按整串匹配，空格分词后多词取「全部命中」（AND）
  *   - 只返回公开内容；留言仅返回正文与昵称，不含邮箱
  */
@@ -21,7 +22,8 @@ $q = trim((string)($_GET['q'] ?? ''));
 $limit = (int)($_GET['limit'] ?? 20);
 $limit = max(5, min(40, $limit > 0 ? $limit : 20));
 
-if (mb_strlen($q, 'UTF-8') > 50) $q = mb_substr($q, 0, 50, 'UTF-8');
+$GLOBALS['s_q_truncated'] = mb_strlen($q, 'UTF-8') > 50;
+if ($GLOBALS['s_q_truncated']) $q = mb_substr($q, 0, 50, 'UTF-8');
 
 // 简单频率限制：同一 IP 每分钟最多 120 次搜索
 $rl = sec_rate_hit('search', sec_client_ip(), 120, 60);
@@ -56,17 +58,42 @@ function s_snippet(string $text, string $needle, int $len = 90): string {
     return ($start > 0 ? '…' : '') . $out . (mb_strlen($text, 'UTF-8') > $start + $len ? '…' : '');
 }
 
-/** 构造索引 */
+/** 板块是否被站长隐藏（ui_hide 与装修中心同一口径；about 永不隐藏） */
+function s_hidden_sections(array $d): array {
+    $hide = array_values(array_filter(array_map('trim', explode(',', (string)($d['site']['ui_hide'] ?? '')))));
+    if ((string)($d['site']['year_review_enabled'] ?? '1') === '0') $hide[] = 'year';
+    return array_values(array_diff($hide, ['about']));
+}
+/** 条目是否未发布：草稿 / 定时未到 / 留言待审核（与前台渲染同一口径） */
+function s_unpublished(array $item): bool {
+    $st = strtolower(trim((string)($item['status'] ?? '')));
+    if ($st === 'draft' || $st === 'pending') return true;
+    $at = trim((string)($item['publish_at'] ?? ''));
+    if ($at !== '') {
+        $ts = strtotime(str_replace(['/', '.'], '-', $at));
+        if ($ts !== false && $ts > time()) return true;
+    }
+    return false;
+}
+
+/** 构造索引（只索引前台真正看得见的内容：隐藏板块、草稿、定时、待审核一律不进） */
 function s_index(array $d): array {
+    $hidden = s_hidden_sections($d);
     $out = [];
-    $push = static function (string $sec, string $secLabel, string $id, string $title, string $sub, string $body) use (&$out) {
+    $counts = [];
+    $GLOBALS['s_index_truncated'] = false;
+    // 限量：每类最多 500 条（数据按新到旧存，截掉的是最旧的），
+    // 标题/摘要/正文都截长，索引体积有上限
+    $push = static function (string $sec, string $secLabel, string $id, string $title, string $sub, string $body) use (&$out, &$counts) {
+        $counts[$sec] = ($counts[$sec] ?? 0) + 1;
+        if ($counts[$sec] > 500) { $GLOBALS['s_index_truncated'] = true; return; }
         $out[] = [
             'sec' => $sec,
             'secLabel' => $secLabel,
             'id' => $id,
-            'title' => s_plain($title),
-            'sub' => s_plain($sub),
-            'body' => s_plain($body),
+            'title' => mb_substr(s_plain($title), 0, 200, 'UTF-8'),
+            'sub' => mb_substr(s_plain($sub), 0, 200, 'UTF-8'),
+            'body' => mb_substr(s_plain(mb_substr($body, 0, 4000, 'UTF-8')), 0, 2000, 'UTF-8'),
         ];
     };
 
@@ -77,33 +104,41 @@ function s_index(array $d): array {
         (string)($d['about']['intro'] ?? '') . ' ' . (string)($d['about']['skills'] ?? '') . ' ' . (string)($d['about']['radar'] ?? ''));
 
     foreach ((array)($d['works'] ?? []) as $w) {
+        if (in_array('works', $hidden, true) || !is_array($w) || s_unpublished($w)) continue;
         $push('works', '作品', (string)($w['id'] ?? ''), (string)($w['title'] ?? ''), (string)($w['tech'] ?? ''), (string)($w['desc'] ?? ''));
     }
     foreach ((array)($d['essays'] ?? []) as $e) {
+        if (in_array('essays', $hidden, true) || !is_array($e) || s_unpublished($e)) continue;
         $push('essays', '笔记', (string)($e['id'] ?? ''), (string)($e['title'] ?? ''), (string)($e['date'] ?? ''), (string)($e['excerpt'] ?? '') . ' ' . (string)($e['content'] ?? ''));
     }
     foreach ((array)($d['gallery'] ?? []) as $g) {
+        if (in_array('gallery', $hidden, true) || !is_array($g) || s_unpublished($g)) continue;
         $push('gallery', '图库', (string)($g['id'] ?? ''), (string)($g['caption'] ?? '图片'), (string)($g['date'] ?? ''), '');
     }
     foreach ((array)($d['updates'] ?? []) as $u) {
+        if (in_array('updates', $hidden, true) || !is_array($u) || s_unpublished($u)) continue;
         $push('updates', '动态', (string)($u['id'] ?? ''), (string)($u['title'] ?? ''), (string)($u['date'] ?? ''), (string)($u['text'] ?? ''));
     }
     foreach ((array)($d['friends'] ?? []) as $f) {
+        if (in_array('friends', $hidden, true) || !is_array($f) || s_unpublished($f)) continue;
         $push('friends', '友链', (string)($f['id'] ?? ''), (string)($f['name'] ?? ''), (string)($f['url'] ?? ''), (string)($f['desc'] ?? ''));
     }
     foreach ((array)($d['downloads'] ?? []) as $f) {
+        if (in_array('downloads', $hidden, true) || !is_array($f) || s_unpublished($f)) continue;
         $push('downloads', '下载', (string)($f['id'] ?? ''), (string)($f['title'] ?? ''), (string)($f['note'] ?? ''), (string)($f['file'] ?? ''));
     }
     foreach ((array)($d['messages'] ?? []) as $m) {
+        if (in_array('guestbook', $hidden, true) || !is_array($m) || s_unpublished($m)) continue;
         $body = (string)($m['text'] ?? '');
         foreach ((array)($m['replies'] ?? []) as $r) {
+            if (!is_array($r) || s_unpublished($r)) continue;
             $body .= ' ' . (string)($r['text'] ?? '');
         }
         // 前台留言板块 id 是 guestbook：这里必须用同一个 id，点结果才会跳过去
         $push('guestbook', '留言', (string)($m['id'] ?? ''), '留言 · ' . (string)($m['qq'] ?? '匿名'), (string)($m['time'] ?? ''), $body);
     }
     // App 模块
-    if (trim((string)($site['app_title'] ?? '')) !== '') {
+    if (!in_array('app', $hidden, true) && trim((string)($site['app_title'] ?? '')) !== '') {
         $push('app', 'App', 'app-main', (string)$site['app_title'],
             'v' . (string)($site['app_version'] ?? ''),
             (string)($site['app_intro'] ?? '') . ' ' . (string)($site['app_use'] ?? ''));
@@ -126,10 +161,17 @@ function s_section_jump(array $d, string $q): array {
         'year' => ['回顾', '年度回顾', 'year', '这一年'],
         'copyright' => ['版权', 'copyright', '声明'],
     ];
+    $hidden = s_hidden_sections($d);
     $hits = [];
     foreach ($labels as $sec => $words) {
+        if ($sec !== 'about' && in_array($sec, $hidden, true)) continue;
         foreach ($words as $w) {
-            if (mb_stripos($q, $w, 0, 'UTF-8') !== false || mb_stripos($w, $q, 0, 'UTF-8') !== false) {
+            // 单字词（如「我」）只在整词就是它时才跳板块，长句里带个「我」不算想去关于页；
+            // 多字词允许包含匹配（「我想看图库」也能跳）
+            $hit = mb_strlen($w, 'UTF-8') <= 1
+                ? mb_strtolower($q, 'UTF-8') === mb_strtolower($w, 'UTF-8')
+                : (mb_stripos($q, $w, 0, 'UTF-8') !== false || mb_stripos($w, $q, 0, 'UTF-8') !== false);
+            if ($hit) {
                 $hits[] = ['sec' => $sec, 'label' => $words[0], 'word' => $w];
                 break;
             }
@@ -219,9 +261,17 @@ foreach ($bySection as $sec => $items) {
     ];
 }
 
+$shown = 0;
+foreach ($groups as $g) {
+    if (($g['id'] ?? '') === 'jump') continue;
+    $shown += count((array)($g['items'] ?? []));
+}
 echo json_encode([
     'ok' => true,
     'q' => $q,
     'total' => $total,
+    'shown' => $shown,
+    'q_truncated' => !empty($GLOBALS['s_q_truncated']),
     'groups' => $groups,
+    'index_truncated' => !empty($GLOBALS['s_index_truncated']),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -72,10 +72,10 @@ function theme_palette_css(string $hex): string {
     }
     $lightT1 = _contrast_tone('#000000', $hex, $lightTint, 7.0);
     $lightT2 = _contrast_tone($lightT1, $lightTint, $lightTint, 4.5);
-    $lightT3 = _contrast_tone($lightT1, $lightTint, $lightTint, 3.0);
+    $lightT3 = _contrast_tone($lightT1, $lightTint, $lightTint, 4.5); // 三级文字也达 4.5:1
     $darkT1 = _contrast_tone('#ffffff', $hex, $darkTextBg, 7.0);
     $darkT2 = _contrast_tone($darkT1, $darkTextBg, $darkTextBg, 4.5);
-    $darkT3 = _contrast_tone($darkT1, $darkTextBg, $darkTextBg, 3.0);
+    $darkT3 = _contrast_tone($darkT1, $darkTextBg, $darkTextBg, 4.5);
     $overlayT1 = _contrast_tone('#ffffff', $hex, '#404040', 7.0);
     $overlayT2 = _contrast_tone($overlayT1, '#404040', '#404040', 4.5);
 
@@ -152,6 +152,28 @@ function site_theme_hex(array $site): string {
         return '#' . $raw[0] . $raw[0] . $raw[1] . $raw[1] . $raw[2] . $raw[2];
     }
     return '#111827';
+}
+
+/** 站长默认主题（装修中心 ui_default_theme）：dark / light / system */
+function site_default_theme(array $site): string {
+    $v = strtolower(trim((string)($site['ui_default_theme'] ?? 'system')));
+    return in_array($v, ['dark', 'light', 'system'], true) ? $v : 'system';
+}
+
+/**
+ * 独立页主题初始化脚本：访客自己的选择优先，没选过跟站长默认（再没设跟系统），
+ * 同时把浏览器栏 theme-color 同步成实际明暗（手动切深色时浏览器栏不再是白的）。
+ * 放在 <head> 里、样式之后同步执行，避免闪烁。
+ */
+function theme_init_script(array $site): string {
+    $def = site_default_theme($site);
+    return '<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}'
+        . 'var mode=(m==="dark"||m==="light")?m:' . json_encode($def) . ';'
+        . 'var d=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);'
+        . 'document.documentElement.setAttribute("data-theme",d?"dark":"light");'
+        . 'var meta=document.querySelector("meta[name=\"theme-color\"]");'
+        . 'if(!meta){meta=document.createElement("meta");meta.setAttribute("name","theme-color");document.head.appendChild(meta);}'
+        . 'meta.removeAttribute("media");meta.setAttribute("content",d?"#0a0a0a":"#ffffff");})();</script>';
 }
 
 /** 站点整套色板 CSS（任何页面都该输出这一份，不要各页各写一遍） */

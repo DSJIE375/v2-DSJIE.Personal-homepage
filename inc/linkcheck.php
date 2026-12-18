@@ -5,7 +5,9 @@
  * - 只允许 http / https；拒绝 localhost、内网 / 保留 IP、单标签内网名（SSRF 防护）
  * - 先解析域名并校验每一个 IP 都是公网地址，再直连校验过的 IP 发请求
  *   （HTTPS 用原域名做 SNI 与证书校验），域名解析结果和实际连接不会对不上
- * - 串行逐个检测，单条总超时 3 秒（含跳转）；先 HEAD，被拒（403/405/501）再试 GET
+ * - 串行逐个检测（后台逐条请求、带进度、每条结果立即保存）；单次尝试最多 8 秒
+ *   （含跳转），超时/连不上/5xx 自动重试一次（第二次 10 秒），慢站不误判失效；
+ *   先 HEAD，被拒（403/405/501）再试 GET
  * - 结果写回友链条目：link_status(ok/down) / last_checked / http_code / link_error
  * - 失效的可一键隐藏：走后台草稿约定（status=draft + publish_at 远未来哨兵），
  *   前台定时过滤会把它挡住，数据不删，随时可恢复显示
@@ -16,7 +18,8 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
     exit('Forbidden');
 }
 
-const LINKCHECK_TIMEOUT = 3.0;      // 单条友链总超时（秒）
+const LINKCHECK_TIMEOUT = 8.0;      // 单次尝试总超时（秒，含跳转）
+const LINKCHECK_RETRY_TIMEOUT = 10.0; // 重试一次的超时（秒）
 const LINKCHECK_MAX_REDIRECTS = 3;  // 最多跟几次跳转
 
 /** IP 是否为公网地址（内网 / 环回 / 链路本地 / 保留 / 组播一律不是） */
@@ -137,7 +140,7 @@ function linkcheck_request_once(array $v, string $method, float $deadline): arra
     $lastErr = '连不上对方服务器';
     foreach (array_slice($v['ips'], 0, 3) as $ip) {
         $remain = $deadline - microtime(true);
-        if ($remain <= 0.05) return ['code' => 0, 'location' => '', 'error' => '连接超时（3 秒没回应）'];
+        if ($remain <= 0.05) return ['code' => 0, 'location' => '', 'error' => '连接超时（等了很久没回应）'];
         $isV6 = strpos($ip, ':') !== false;
         $remote = ($v['scheme'] === 'https' ? 'ssl' : 'tcp') . '://'
             . ($isV6 ? '[' . $ip . ']' : $ip) . ':' . $v['port'];
@@ -185,7 +188,7 @@ function linkcheck_request_once(array $v, string $method, float $deadline): arra
         fclose($sock);
         if (!preg_match('#^HTTP/\d(?:\.\d)?\s+(\d{3})#', $buf, $m)) {
             return ['code' => 0, 'location' => '',
-                    'error' => microtime(true) >= $deadline ? '连接超时（3 秒没回应）' : '对方没有正常回应'];
+                    'error' => microtime(true) >= $deadline ? '连接超时（等了很久没回应）' : '对方没有正常回应'];
         }
         $location = '';
         if (preg_match('/^Location:\s*(.+)$/im', $buf, $lm)) $location = trim($lm[1]);
@@ -216,8 +219,8 @@ function linkcheck_resolve_location(array $v, string $location): string {
  * 404/410/其它 4xx/5xx、解析失败、连不上、超时、内网地址 = 失效。
  * @return array{status:string,code:int,error:string}
  */
-function linkcheck_probe(string $url): array {
-    $deadline = microtime(true) + LINKCHECK_TIMEOUT;
+function linkcheck_probe_once(string $url, float $timeout): array {
+    $deadline = microtime(true) + $timeout;
     $method = 'HEAD';
     $triedGet = false;
     for ($hop = 0; $hop <= LINKCHECK_MAX_REDIRECTS; $hop++) {
@@ -252,7 +255,51 @@ function linkcheck_probe(string $url): array {
 }
 
 /**
+ * 探测一个网址（带重试）：超时/连不上/5xx 这类「可能只是慢或抖一下」的
+ * 失败自动再试一次（更长超时），两次都失败才判失效；404 这类明确结论不重试。
+ * @return array{status:string,code:int,error:string,attempts:int}
+ */
+function linkcheck_probe(string $url): array {
+    $r = linkcheck_probe_once($url, LINKCHECK_TIMEOUT);
+    $r['attempts'] = 1;
+    if ($r['status'] === 'ok') return $r;
+    $retryable = $r['code'] === 0 || $r['code'] >= 500;
+    // 地址本身不合法/内网/解析不到：重试也不会变，不浪费时间
+    if (preg_match('/没填网址|格式不对|只检测|账号密码|内网|不是公开|中文域名|端口不对|域名解析不到/', $r['error'])) {
+        $retryable = false;
+    }
+    if (!$retryable) return $r;
+    $r2 = linkcheck_probe_once($url, LINKCHECK_RETRY_TIMEOUT);
+    $r2['attempts'] = 2;
+    if ($r2['status'] === 'down' && $r2['error'] !== '') {
+        $r2['error'] .= '（已重试一次仍失败）';
+    }
+    return $r2;
+}
+
+/** 把一次检测结果写回友链条目 */
+function linkcheck_apply_result(array &$data, $index, array $r): void {
+    $data['friends'][$index]['link_status'] = $r['status'];
+    $data['friends'][$index]['last_checked'] = date('Y-m-d H:i:s');
+    $data['friends'][$index]['http_code'] = $r['code'];
+    $data['friends'][$index]['link_error'] = $r['error'];
+}
+
+/** 检测单条友链（后台逐条进度请求用）；条目不存在返回 null */
+function linkcheck_one(array &$data, string $id): ?array {
+    if (!isset($data['friends']) || !is_array($data['friends'])) return null;
+    foreach ($data['friends'] as $i => $row) {
+        if (!is_array($row) || (string)($row['id'] ?? '') !== $id) continue;
+        $r = linkcheck_probe((string)($row['url'] ?? ''));
+        linkcheck_apply_result($data, $i, $r);
+        return $r + ['id' => $id, 'name' => (string)($row['name'] ?? '')];
+    }
+    return null;
+}
+
+/**
  * 串行检测全部友链，结果写回 $data['friends'] 对应条目
+ * （无 JS 时的兜底路径；正常后台走逐条 linkcheck_one 带进度）
  * @return array{total:int,ok:int,down:int}
  */
 function linkcheck_all(array &$data): array {
@@ -262,10 +309,7 @@ function linkcheck_all(array &$data): array {
         if (!is_array($row)) continue;
         $summary['total']++;
         $r = linkcheck_probe((string)($row['url'] ?? ''));
-        $data['friends'][$i]['link_status'] = $r['status'];
-        $data['friends'][$i]['last_checked'] = date('Y-m-d H:i:s');
-        $data['friends'][$i]['http_code'] = $r['code'];
-        $data['friends'][$i]['link_error'] = $r['error'];
+        linkcheck_apply_result($data, $i, $r);
         $summary[$r['status']]++;
     }
     return $summary;

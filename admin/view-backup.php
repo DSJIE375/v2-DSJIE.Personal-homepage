@@ -22,7 +22,7 @@ function admin_post_backup(string $do, array &$data, string $m): ?string {
     if ($do === 'backup_restore') {
         $name = (string)($_POST['name'] ?? '');
         $r = backup_restore($name, (string)($_POST['backup_password'] ?? ''));
-        if ($r['ok'] && !empty($r['snapshot'])) {
+        if (!empty($r['snapshot']) && strpos($r['msg'], (string)$r['snapshot']) === false) {
             return $r['msg'] . '（恢复前快照：' . $r['snapshot'] . '）';
         }
         return $r['msg'];

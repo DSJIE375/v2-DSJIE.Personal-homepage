@@ -15,7 +15,7 @@ function render_essays(array $d): string {
         $solo = $eid !== ''
             ? "<a class='esolo' href='item.php?type=essays&amp;id=" . e($eid) . "' onclick='event.stopPropagation()' title='独立页面（可分享、能被搜索引擎单独收录）'>↗ 独立页</a>"
             : '';
-        $h .= "<div class='ecard brand-watermark'>" . $solo . "<h3>" . $pin . e($es['title'] ?? '') . "</h3>"
+        $h .= "<div class='ecard brand-watermark' data-id='" . e($eid) . "'>" . $solo . "<h3>" . $pin . e($es['title'] ?? '') . "</h3>"
             . "<p>" . e($es['excerpt'] ?? '') . "</p>"
             . "<span class='edate'>" . e($es['date'] ?? '') . "</span>"
             . "<span class='emore'>阅读全文 ›</span>"

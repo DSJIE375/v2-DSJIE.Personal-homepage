@@ -158,9 +158,10 @@ function admin_health_checks(): array {
         ? ['warn', '错误信息显示（display_errors）', '当前开启：程序出错时会把服务器路径等信息显示给访客。正式站点建议在 PHP 设置里关闭 display_errors，错误改记日志。', '']
         : ['ok', '错误信息显示（display_errors）', '已关闭，访客看不到服务器内部路径。', ''];
 
-    // install.php
-    $rows[] = is_file($root . '/install.php')
-        ? ['warn', '安装向导 install.php', '文件还在。站点已安装完成时它不会开放重装，但删掉更干净；以后要重装再从程序包里放回即可。', '']
+    // install.php（改名也算还在：按向导特征扫描根目录 php 文件）
+    $wizardFiles = admin_install_wizard_files($root);
+    $rows[] = $wizardFiles
+        ? ['warn', '安装向导 install.php', '安装向导文件还在（' . implode('、', $wizardFiles) . '，改名也算）。站点已安装完成时它不会开放重装，但删掉更干净；以后要重装再从程序包里放回即可。', '']
         : ['ok', '安装向导 install.php', '已删除，安装入口不存在。', ''];
 
     // robots 是否泄露后台名（robots.txt 或 inc/seo 生成逻辑不在本域，这里只查现存文件）
@@ -196,14 +197,14 @@ function admin_health_checks(): array {
     $htOk = strpos($rootHt, 'ErrorDocument 404') !== false && strpos($rootHt, 'ErrorDocument 403') !== false;
     // Nginx 推荐指向静态 .html：状态码由 error_page 保留，且不受 fastcgi 错误拦截
     // 影响（拦截开启时 PHP 错误页正文会被默认页替换）。已指向 .php 的也兼容：
-    // 403.php 等在 Nginx 下会直接输出同名静态页内容（状态码 200，软 404）。
+    // 403.php 等在 Nginx 下会直接输出同名静态页内容并返回真实状态码。
     $nginxSnippet = 'error_page 403 /403.html; error_page 404 /404.html; error_page 500 502 503 504 /500.html;';
     if (!$errFiles) {
         $rows[] = ['warn', '自定义错误页（403/404/500）', '根目录缺少错误页文件（403/404/500 的 .php 或 .html），访客打开不存在的地址只能看到服务器默认报错页。请从程序包补回这六个文件。', ''];
     } elseif ($htOk) {
-        $rows[] = ['ok', '自定义错误页（403/404/500）', '错误页文件齐全，根目录 .htaccess 已写 ErrorDocument（Apache 生效）。若服务器是 Nginx（如宝塔默认），.htaccess 不起作用，还需在宝塔「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页，状态码最正确）：' . $nginxSnippet . ' 保存后重载 Nginx；已有 error_page 行请替换掉（已指向 .php 的也能显示，但状态码会变成 200，不如指向 .html 正确）。加好后访问一个不存在的地址，应看到本站的 404 页。', ''];
+        $rows[] = ['ok', '自定义错误页（403/404/500）', '错误页文件齐全，根目录 .htaccess 已写 ErrorDocument（Apache 生效）。若服务器是 Nginx（如宝塔默认），.htaccess 不起作用，还需在宝塔「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页，状态码最正确）：' . $nginxSnippet . ' 保存后重载 Nginx；已有 error_page 行请替换掉（已指向 .php 的也能显示且状态码真实，但开了 fastcgi 错误拦截时正文可能被默认页替换，指向 .html 最稳）。加好后访问一个不存在的地址，应看到本站的 404 页。', ''];
     } else {
-        $rows[] = ['warn', '自定义错误页（403/404/500）', '错误页文件齐全，但根目录 .htaccess 没有 ErrorDocument 规则，Apache 下不会显示自带错误页；Nginx 则完全不读 .htaccess。Apache：在根目录 .htaccess 加 ErrorDocument 403 /403.php、ErrorDocument 404 /404.php、ErrorDocument 500 /500.php。Nginx（宝塔）：在「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页）：' . $nginxSnippet . ' 保存后重载 Nginx，已有 error_page 行请替换（已指向 .php 的也能显示，但状态码会变成 200，不如指向 .html 正确）。', ''];
+        $rows[] = ['warn', '自定义错误页（403/404/500）', '错误页文件齐全，但根目录 .htaccess 没有 ErrorDocument 规则，Apache 下不会显示自带错误页；Nginx 则完全不读 .htaccess。Apache：在根目录 .htaccess 加 ErrorDocument 403 /403.php、ErrorDocument 404 /404.php、ErrorDocument 500 /500.php。Nginx（宝塔）：在「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页）：' . $nginxSnippet . ' 保存后重载 Nginx，已有 error_page 行请替换（已指向 .php 的也能显示且状态码真实，但开了 fastcgi 错误拦截时正文可能被默认页替换，指向 .html 最稳）。', ''];
     }
 
     // PHP 版本
@@ -442,14 +443,38 @@ function admin_sample_count(array $data): int {
 }
 
 /**
+ * 站点根目录里还留着的安装向导文件（改名也算）：
+ * 扫描根目录 *.php 的文件头特征，只读前 8KB，不执行。
+ * @return string[] 文件名列表
+ */
+function admin_install_wizard_files(?string $root = null): array {
+    $root = $root ?? dirname(__DIR__);
+    $found = [];
+    foreach ((array)@glob(rtrim($root, '/') . '/*.php') as $file) {
+        if (!is_file($file)) continue;
+        $head = (string)@file_get_contents($file, false, null, 0, 8192);
+        if (strpos($head, 'DSJIE_INSTALL_STATE') !== false
+            || strpos($head, '安装向导 install.php') !== false) {
+            $found[] = basename($file);
+        }
+    }
+    sort($found);
+    return $found;
+}
+
+/**
  * 开站清单五项的完成检测（自动打勾，站长不用手动勾）
  * 返回 [['key','label','hint','href','done'], ...]
  */
 function admin_setup_checklist(array $data): array {
     $site = (array)($data['site'] ?? []);
     $nickname = trim((string)($site['nickname'] ?? ''));
+    $siteName = trim((string)($site['name'] ?? ''));
+    // 昵称留空会用站点名，所以「站点名已改成自己的」也算完成，不强迫填昵称
+    $nameIsOwn = $siteName !== '' && strpos($siteName, 'DSJIE') === false;
     $avatarImg = trim((string)($site['avatar_img'] ?? ''));
     $avatarText = trim((string)($site['avatar'] ?? ''));
+    // 文字头像在前台优先于示例默认 logo（setup/avatar_markup 已对齐），可放心打勾
     $customAvatar = ($avatarImg !== '' && strpos($avatarImg, 'dsjie-logo') === false) || $avatarText !== '';
 
     $intro = trim(strip_tags((string)($data['about']['intro'] ?? '')));
@@ -457,8 +482,9 @@ function admin_setup_checklist(array $data): array {
         || strpos($intro, '欢迎来到 DSJIE') !== false
         || strpos($intro, '你可以在后台「关于我」中修改') !== false;
 
+    // 「发第一篇」只算自己发布的内容，友链不算发文
     $hasOwn = false;
-    foreach (['works', 'essays', 'gallery', 'updates', 'downloads', 'friends'] as $type) {
+    foreach (['works', 'essays', 'gallery', 'updates', 'downloads'] as $type) {
         foreach ((array)($data[$type] ?? []) as $item) {
             if (!is_array($item) || admin_is_sample_item($type, $item)) continue;
             if (admin_item_state($item) === 'live') { $hasOwn = true; break 2; }
@@ -466,13 +492,14 @@ function admin_setup_checklist(array $data): array {
     }
 
     $samples = admin_sample_count($data);
-    $installGone = !is_file(dirname(__DIR__) . '/install.php');
+    $wizardFiles = admin_install_wizard_files();
+    $installGone = $wizardFiles === [];
 
     return [
-        ['key' => 'profile', 'label' => '换上自己的头像和昵称',
-         'hint' => '昵称显示在头像下方，头像可以贴图片链接或用文字',
+        ['key' => 'profile', 'label' => '换上自己的头像和名字',
+         'hint' => '昵称显示在头像下方（留空就用站点名，不用强填）；头像可以贴图片链接或用文字',
          'href' => 'index.php?p=site#set-nickname',
-         'done' => $nickname !== '' && $customAvatar],
+         'done' => ($nickname !== '' || $nameIsOwn) && $customAvatar],
         ['key' => 'about', 'label' => '改「关于我」介绍',
          'hint' => '把示例介绍换成你自己的几句话',
          'href' => 'index.php?p=about',
@@ -486,7 +513,9 @@ function admin_setup_checklist(array $data): array {
          'href' => '',
          'done' => $samples === 0],
         ['key' => 'install', 'label' => '删掉 install.php 安装向导',
-         'hint' => '在服务器文件管理里删掉站点根目录的 install.php，更干净安全',
+         'hint' => $installGone
+             ? '安装向导已删除'
+             : '在服务器文件管理里删掉站点根目录的 ' . implode('、', $wizardFiles) . '（改名不算删掉），更干净安全',
          'href' => 'index.php?p=perf',
          'done' => $installGone],
     ];

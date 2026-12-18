@@ -29,14 +29,25 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         $rows = array_values((array)$data[$type]);
         $hit = 0;
         if ($act === 'delete') {
+            $trashedIds = [];
+            $trashFailed = 0;
             foreach ($rows as $row) {
                 if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
-                trash_add($type, $row, trash_label($type, $row));
+                // 回收站写成功才删：写失败的条目保留，不报假成功
+                if (trash_add($type, $row, trash_label($type, $row)) === '') {
+                    $trashFailed++;
+                    continue;
+                }
+                $trashedIds[(string)($row['id'] ?? '')] = true;
                 $hit++;
             }
-            $data[$type] = array_values(array_filter($rows, static function ($row) use ($ids) {
-                return !in_array((string)($row['id'] ?? ''), $ids, true);
+            $data[$type] = array_values(array_filter($rows, static function ($row) use ($trashedIds) {
+                return !isset($trashedIds[(string)($row['id'] ?? '')]);
             }));
+            if ($trashFailed > 0) {
+                return ($hit > 0 ? '已把 ' . $hit . ' 条移入回收站；' : '')
+                    . '另有 ' . $trashFailed . ' 条回收站写入失败，已保留未删（data/trash.json 可能已损坏或目录不可写）。';
+            }
             return '已把 ' . $hit . ' 条移入回收站（7 天内可恢复）';
         }
         if ($act === 'cat' || $act === 'tags') {
@@ -71,8 +82,8 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             return ($act === 'pin' ? '已置顶 ' : '已取消置顶 ') . $hit . ' 条';
         }
         if ($act === 'publish') {
-            $when = trim((string)($_POST['publish_at'] ?? ''));
-            if ($when !== '' && sched_time($when) === 0) return '定时发布时间格式不对，用 2026-01-01 09:00';
+            $when = sched_normalize((string)($_POST['publish_at'] ?? ''));
+            if ($when === null) return '定时发布时间不对：请填真实存在的日期时间（例如 2026-01-01 09:00，2 月 30 日这类不存在的日期会被拒绝），没有改动任何条目。';
             foreach ($rows as $i => $row) {
                 if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
                 $rows[$i]['publish_at'] = $when;
@@ -95,6 +106,25 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         $type = (string)($row['type'] ?? '');
         $item = (array)($row['item'] ?? []);
         if ($type === 'messages') {
+            // 原 id 还在（撤销删除后又恢复等）→ 换新 id，留言与回复都不与现有串条
+            $existingIds = [];
+            foreach ((array)$data['messages'] as $it) {
+                if (!is_array($it)) continue;
+                if (isset($it['id'])) $existingIds[(string)$it['id']] = true;
+                foreach ((array)($it['replies'] ?? []) as $r) {
+                    if (is_array($r) && isset($r['id'])) $existingIds[(string)$r['id']] = true;
+                }
+            }
+            if (empty($item['id']) || isset($existingIds[(string)$item['id']])) $item['id'] = nid();
+            if (isset($item['replies']) && is_array($item['replies'])) {
+                foreach ($item['replies'] as $ri => $r) {
+                    if (!is_array($r)) continue;
+                    if (empty($r['id']) || isset($existingIds[(string)$r['id']])) {
+                        $item['replies'][$ri]['id'] = nid();
+                    }
+                    $existingIds[(string)$item['replies'][$ri]['id']] = true;
+                }
+            }
             $data['messages'] = array_merge([$item], (array)$data['messages']);
         } elseif (isset($TYPES[$type]) && $TYPES[$type]['kind'] === 'list') {
             // 原 id 还在 → 换个新 id 追加，不覆盖现有内容
@@ -107,7 +137,9 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         } else {
             return '这条内容无法恢复（类型未知）';
         }
-        trash_drop($tid);
+        // 内容保存成功后才删回收站记录（post-router 保存后处理），
+        // 保存失败时记录保留、可重试，不会两头都丢。
+        $GLOBALS['trash_pending_drop'] = $tid;
         return '已恢复，回到对应的内容列表里了' . (isset($item['id']) ? '' : '');
     }
     if ($do === 'trash_drop') {
@@ -144,7 +176,11 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         $site['seo_pages'] = $pages;
         $data['site'] = $site;
         $gen = seo_generate($data);
-        return $gen['error'] !== '' ? '设置已保存，但静态文件生成失败：' . $gen['error'] : 'SEO 设置已保存，已生成 ' . $gen['urls'] . ' 条 sitemap 链接';
+        $note = trunc_note_for([
+            ['站点地址', $_POST['site_url'] ?? '', 200], ['首页标题', $_POST['seo_title'] ?? '', 120],
+            ['首页关键词', $_POST['seo_keywords'] ?? '', 200], ['首页描述', $_POST['seo_desc'] ?? '', 300],
+        ]);
+        return ($gen['error'] !== '' ? '设置已保存，但静态文件生成失败：' . $gen['error'] : 'SEO 设置已保存，已生成 ' . $gen['urls'] . ' 条 sitemap 链接') . $note;
     }
     if ($do === 'seo_generate_now') {
         $gen = seo_generate($data);
@@ -171,7 +207,9 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             '时间' => now_str(),
         ]);
         $ok = send_notification_email($to, '测试邮件', "这是一封测试邮件，收到即表示 SMTP 配置正常。\n时间：" . now_str(), $html);
-        return $ok ? '测试邮件已发送到 ' . $to . '，去收件箱看看（也翻一下垃圾箱）' : '发送失败：请检查授权码、端口和发件邮箱是否与 SMTP 账号一致';
+        if ($ok) return '测试邮件已发送到 ' . $to . '，去收件箱看看（也翻一下垃圾箱）';
+        $diag = smtp_last_error_text();
+        return '发送失败：' . ($diag !== '' ? $diag : '请检查授权码、端口和发件邮箱是否与 SMTP 账号一致') . '（诊断也记在「邮件通知」页顶部）';
     }
 
     /* ---------- 友链审核 ---------- */
@@ -201,10 +239,16 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
                     'text' => '通过了新的友链申请，欢迎互访。',
                 ]], (array)($data['updates'] ?? []));
             }
-            fa_update($id, 'approved');
+            if (!fa_update($id, 'approved')) {
+                // 申请记录没写成功就整体放弃，友链也不要先加进去报假成功
+                $data = $GLOBALS['admin_data_base'] ?? $data;
+                return '审核失败：友链申请数据写入失败（data/friend_apps.json 可能已损坏或目录不可写），没有改动。';
+            }
             return $exists ? '这个网址已经在友链里了，已标记为通过' : '已通过，友链列表里已经能看到它了';
         }
-        fa_update($id, $status === 'rejected' ? 'rejected' : 'pending');
+        if (!fa_update($id, $status === 'rejected' ? 'rejected' : 'pending')) {
+            return '审核失败：友链申请数据写入失败（data/friend_apps.json 可能已损坏或目录不可写），没有改动。';
+        }
         return $status === 'rejected' ? '已拒绝这条申请' : '已重置为待审核';
     }
     if ($do === 'fa_delete') {
@@ -233,11 +277,38 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
     }
 
     /* ---------- 友链失效检测（友链申请页下方「友链检测」） ---------- */
+    if ($do === 'linkcheck_one') {
+        // 逐条检测：前端一条一条发请求显示进度，每条结果立即保存，
+        // 中途超时/关页面，已测完的不丢。返回 JSON 后直接结束。
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, private');
+        @set_time_limit(60);
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $r = linkcheck_one($data, (string)($_POST['id'] ?? ''));
+        if ($r === null) {
+            echo json_encode(['ok' => false, 'msg' => '这条友链不存在，可能已经被删除'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        // 探测期间新到的留言不能被旧快照盖掉：与最新数据三方合并保存
+        try {
+            [$saved, $data] = save_data_merged((array)($GLOBALS['admin_data_base'] ?? $data), $data);
+        } catch (DsjieStorageException $e) {
+            $saved = false;
+        }
+        echo json_encode([
+            'ok' => $saved,
+            'id' => $r['id'], 'name' => $r['name'],
+            'status' => $r['status'], 'code' => $r['code'],
+            'error' => $r['error'], 'attempts' => (int)($r['attempts'] ?? 1),
+            'msg' => $saved ? '' : '检测完成但保存失败：data/ 目录不可写',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     if ($do === 'linkcheck_all') {
         $total = count(array_filter((array)($data['friends'] ?? []), 'is_array'));
         if ($total === 0) return '还没有友链，先新增一条再检测';
-        // 串行逐个探测，每条最多 3 秒：放宽时限，并释放会话锁免得后台其它页面被堵住
-        @set_time_limit(min(900, 60 + $total * 5));
+        // 无 JS 兜底：串行逐个探测（单条含重试最长约 18 秒），放宽时限并释放会话锁
+        @set_time_limit(min(1800, 60 + $total * 20));
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         $s = linkcheck_all($data);
         return '友链检测完成：共 ' . $s['total'] . ' 条，正常 ' . $s['ok'] . ' 条，失效 ' . $s['down'] . ' 条'
@@ -248,14 +319,16 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         return $msg !== '' ? $msg : '这条友链不存在，可能已经被删除';
     }
     if ($do === 'linkcheck_hide_down') {
-        $n = 0;
+        $names = [];
         foreach ((array)($data['friends'] ?? []) as $fr) {
             if (!is_array($fr) || (string)($fr['link_status'] ?? '') !== 'down'
                 || linkcheck_is_hidden($fr)) continue;
-            if (linkcheck_set_hidden($data, (string)($fr['id'] ?? ''), true) !== '') $n++;
+            if (linkcheck_set_hidden($data, (string)($fr['id'] ?? ''), true) !== '') {
+                $names[] = '「' . (string)($fr['name'] ?? '未命名') . '」';
+            }
         }
-        return $n > 0
-            ? '已隐藏 ' . $n . ' 条失效友链，前台不再显示（数据没删，随时可恢复）'
+        return $names
+            ? '已隐藏 ' . count($names) . ' 条失效友链：' . implode('、', $names) . '。前台不再显示（数据没删，随时可恢复）'
             : '没有需要隐藏的失效友链';
     }
 

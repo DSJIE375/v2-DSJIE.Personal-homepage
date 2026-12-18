@@ -10,7 +10,7 @@ function render_copyright(array $d): string {
     $privacyTitle = trim((string)($site['privacy_footer_title'] ?? '')) ?: '隐私说明与数据使用';
     $privacyDesc = array_key_exists('privacy_footer_desc', $site)
         ? trim((string)$site['privacy_footer_desc'])
-        : '可查看本站记录了哪些匿名数据、保存多久、如何退出统计';
+        : (string)site_defaults()['privacy_footer_desc'];
     $boxes = '';
     if ($footer !== '') {
         $items = preg_split('/\R/u', $footer, -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -19,7 +19,7 @@ function render_copyright(array $d): string {
         }));
         $items = array_reverse($items);
         foreach ($items as $item) {
-            $item = strip_tags($item, '<strong><em><br><a><code>');
+            $item = sanitize_simple_html($item);
             $boxes .= "<div class='copybox brand-watermark'><p>" . $item . '</p></div>';
         }
     } else {

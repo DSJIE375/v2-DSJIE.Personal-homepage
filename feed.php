@@ -30,8 +30,9 @@ $xe     = static function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES,
 
 header('Content-Type: application/rss+xml; charset=utf-8');
 
-$title = (string)($site['seo_title'] ?? ($site['name'] ?? 'DSJIE'));
-$desc  = (string)($site['seo_desc'] ?? 'DSJIE 的笔记与作品更新');
+$title = trim((string)($site['seo_title'] ?? ''));
+if ($title === '') $title = trim((string)($site['name'] ?? '')) ?: '我的主页';
+$desc  = trim((string)($site['seo_desc'] ?? '')) ?: '笔记与作品更新';
 
 echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 echo '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">' . "\n<channel>\n";

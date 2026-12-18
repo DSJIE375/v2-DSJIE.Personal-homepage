@@ -22,6 +22,10 @@ $rawIn = (string)file_get_contents('php://input');
 if (strlen($rawIn) > 8192) out(['ok' => 0, 'msg' => '请求内容过大']);
 $in = json_decode($rawIn, true);
 if (!is_array($in)) out(['ok' => 0, 'msg' => '请求格式错误']);
+// 极端输入：字段传数组/对象直接拒绝，避免 (string) 强转成 "Array" 或警告刷屏
+foreach ($in as $k => $v) {
+    if ($v !== null && !is_scalar($v)) out(['ok' => 0, 'msg' => '字段「' . $k . '」格式错误']);
+}
 
 // 点赞：独立限流，不占留言配额；内容必须真实存在，避免刷不存在的条目
 if ((string)($in['action'] ?? '') === 'like') {
@@ -55,6 +59,19 @@ if ($act === 'check_identity') {
     out(['ok' => 1, 'required' => (bool)$required]);
 }
 
+// 留言分页（首页只嵌入第一页，点「查看更多」再来拉）：单独限流，不占提交配额
+if ($act === 'list_msgs') {
+    $listLimit = sec_rate_hit('gb_list', sec_client_ip(), 60, 60);
+    if (!$listLimit['ok']) out(['ok' => 0, 'msg' => '操作太频繁了，请过一会儿再试']);
+    $offset = max(0, (int)($in['offset'] ?? 0));
+    $limit = max(1, min(50, (int)($in['limit'] ?? 20)));
+    $all = array_values(array_filter((array)(load_data()['messages'] ?? []), static function ($m) {
+        return is_array($m) && (string)($m['status'] ?? '') !== 'pending';
+    }));
+    $page = public_messages(['messages' => array_slice($all, $offset, $limit)]);
+    out(['ok' => 1, 'messages' => $page, 'total' => count($all), 'offset' => $offset]);
+}
+
 // 全局限流：同一 IP 每分钟最多 30 次留言提交接口调用
 $global = sec_rate_hit('gb_api', sec_client_ip(), 30, 60);
 if (!$global['ok']) out(['ok' => 0, 'msg' => '操作太频繁了，请过一会儿再试']);
@@ -74,23 +91,42 @@ if ($act === 'add_msg' || $act === 'add_reply') {
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) out(['ok' => 0, 'msg' => '邮箱格式不正确']);
     if ($text === '')                               out(['ok' => 0, 'msg' => '内容不能为空']);
 
-    // 反垃圾：蜜罐 + 提交耗时 + 关键词 / 链接 / 重复率 / 灌水频率
-    $hp = spam_honeypot_reject($in);
-    if ($hp !== '') {
-        spam_log_block('honeypot', mb_substr($text, 0, 60, 'UTF-8'));
-        out(['ok' => 0, 'msg' => $hp]);
-    }
-    $spam = spam_check($text, $data, ['ip' => sec_client_ip(), 'max_per_10min' => 5]);
-    if (!$spam['ok']) {
-        spam_log_block('content', mb_substr($text, 0, 60, 'UTF-8'));
-        out(['ok' => 0, 'msg' => $spam['reason']]);
-    }
-    // 身份标签：QQ 与口令同时匹配才授予（dev=内置开发者身份，哈希未填时不生效 / master=站长）
+    // 身份标签先判定：QQ 与口令同时匹配才授予（dev=内置开发者身份，哈希未填时
+    // 不生效 / master=站长），校验沿用 auth_role 的哈希比对，伪造不了。
     $role = auth_role($data, $qq, $pass);
 
     // 特权 QQ（站长/开发者）发言必须校验通过，口令为空或错误一律拒绝（防顶号冒充）
     if ($role === '' && is_priv_qq($data, $qq)) {
         out(['ok' => 0, 'msg' => '身份口令校验未通过，该 QQ 发言必须填写正确口令']);
+    }
+
+    // 反垃圾：蜜罐 + 提交耗时 + 关键词 / 链接 / 重复率 / 灌水频率。
+    // 已验证的站长/开发者跳过整套拦截（不然含敏感词、多链接、重复内容或
+    // 提交太快/页面开太久都会被自己站的防垃圾挡下）；普通访客逻辑不变。
+    $spam = ['ok' => true, 'reason' => '', 'score' => 0, 'score_no_link' => 0, 'links' => 0];
+    if ($role === '') {
+        $hp = spam_honeypot_reject($in);
+        if ($hp !== '') {
+            spam_log_block('honeypot', text_truncate($text, 60));
+            out(['ok' => 0, 'msg' => $hp]);
+        }
+        $spam = spam_check($text, $data, ['ip' => sec_client_ip(), 'max_per_10min' => 5, 'qq' => $qq, 'email' => $email]);
+        if (!$spam['ok']) {
+            spam_log_block('content', text_truncate($text, 60));
+            out(['ok' => 0, 'msg' => $spam['reason']]);
+        }
+    }
+
+    // 待审核判定：带链接（后台开关默认开）或垃圾评分偏高（40-69，>=70 已在上面拦截）
+    // 先进审核队列，站长在后台留言页通过后才公开；站长/开发者本人发言免审
+    $linkReview = (string)($data['site']['guestbook_link_review'] ?? '1') !== '0';
+    $pendingReview = false; $reviewReason = '';
+    if ($role === '') {
+        if ($linkReview && (int)($spam['links'] ?? 0) > 0) {
+            $pendingReview = true; $reviewReason = '带链接';
+        } elseif ((int)($spam['score_no_link'] ?? $spam['score'] ?? 0) >= 40) {
+            $pendingReview = true; $reviewReason = '垃圾评分 ' . (int)$spam['score'];
+        }
     }
 
     // 提交计数（用于同一 IP 短时间灌水判定）：校验都通过后才计，
@@ -99,21 +135,32 @@ if ($act === 'add_msg' || $act === 'add_reply') {
 
     // 锁内读-改-写：并发留言互不覆盖；回复目标在锁内再确认一次
     $replyNotification = null;
+    $affectedId = '';
     $savedData = null;
     $saveError = '';
     try {
-        $savedData = update_data(static function (array $data) use ($act, $in, $qq, $email, $text, $role, &$replyNotification, &$saveError) {
+        $savedData = update_data(static function (array $data) use ($act, $in, $qq, $email, $text, $role, $pendingReview, $reviewReason, $spam, &$replyNotification, &$saveError, &$affectedId) {
             if ($act === 'add_msg') {
                 $message = [
                     'id' => nid(), 'qq' => $qq, 'email' => $email,
                     'text' => $text, 'time' => now_str(), 'role' => $role, 'replies' => [],
                 ];
+                if ($pendingReview) {
+                    $message['status'] = 'pending';
+                    $message['review_reason'] = $reviewReason;
+                    $message['spam_score'] = (int)($spam['score'] ?? 0);
+                }
+                $affectedId = (string)$message['id'];
                 array_unshift($data['messages'], set_guestbook_role($message, $role));
                 return [$data, $data];
             }
             $mid = (string)($in['id'] ?? '');
             foreach ($data['messages'] as $k => $m) {
                 if (($m['id'] ?? '') === $mid) {
+                    if ((string)($m['status'] ?? '') === 'pending') {
+                        $saveError = '留言不存在或已被删除';
+                        return [null, null];
+                    }
                     $replyNotification = [
                         'to' => (string)($m['email'] ?? ''),
                         'original' => (string)($m['text'] ?? ''),
@@ -126,6 +173,12 @@ if ($act === 'add_msg' || $act === 'add_reply') {
                         'id' => nid(), 'qq' => $qq, 'email' => $email,
                         'text' => $text, 'time' => now_str(), 'role' => $role,
                     ];
+                    if ($pendingReview) {
+                        $reply['status'] = 'pending';
+                        $reply['review_reason'] = $reviewReason;
+                        $reply['spam_score'] = (int)($spam['score'] ?? 0);
+                    }
+                    $affectedId = $mid;
                     $data['messages'][$k]['replies'][] = set_guestbook_role($reply, $role);
                     return [$data, $data];
                 }
@@ -140,6 +193,10 @@ if ($act === 'add_msg' || $act === 'add_reply') {
     if ($saveError !== '') out(['ok' => 0, 'msg' => $saveError]);
     if (is_array($savedData)) $data = $savedData;
 
+    // 邮件延后发：先把成功结果回给访客，再发通知信。
+    // PHP-FPM 下 fastcgi_finish_request 后访客立刻拿到响应，慢 SMTP 不拖提交；
+    // 非 FPM 环境则每封信最多等 5 秒（超时上限），也不会卡几十秒。
+    $mailJobs = [];
     // 邮件通知限流：全局 + 收件人级，防止被用来轰炸邮箱/消耗 SMTP 配额
     $mailAllowed = static function (string $to): bool {
         $global = sec_rate_hit('mail_notify_global', 'all', 30, 3600);
@@ -151,20 +208,22 @@ if ($act === 'add_msg' || $act === 'add_reply') {
         $notifyTo = trim((string)(identity_config()['mail_notify_to'] ?? ''));
         $mailOn = (string)($data['site']['mail_on_message'] ?? '1') === '1';
         if ($notifyTo !== '' && $mailOn && $mailAllowed($notifyTo)) {
-            $subject = '新留言通知';
-            $body = "网站收到一条新留言。\n\nQQ：{$qq}\n邮箱：{$email}\n时间：" . now_str() . "\n\n留言内容：\n{$text}\n";
+            $subject = $pendingReview ? '新留言待审核' : '新留言通知';
+            $body = "网站收到一条新留言。" . ($pendingReview ? "（{$reviewReason}，已进审核队列，去后台留言页通过后才公开）" : '') . "\n\nQQ：{$qq}\n邮箱：{$email}\n时间：" . now_str() . "\n\n留言内容：\n{$text}\n";
             $html = notification_email_html($subject, '访客刚刚在你的网站发表了留言。', [
                 '留言内容' => $text,
                 '访客邮箱' => $email,
                 'QQ' => $qq,
                 '时间' => now_str(),
             ]);
-            send_notification_email($notifyTo, $subject, $body, $html);
+            $mailJobs[] = static function () use ($notifyTo, $subject, $body, $html) {
+                send_notification_email($notifyTo, $subject, $body, $html, [], 5);
+            };
         }
     } elseif (is_array($replyNotification)) {
-        // 给原留言者：mail_to_visitor 开关
+        // 给原留言者：mail_to_visitor 开关。待审核回复先不发，通过后再发（防借回复给别人塞广告）
         $visitorMailed = false;
-        if (filter_var($replyNotification['to'], FILTER_VALIDATE_EMAIL)
+        if (!$pendingReview && filter_var($replyNotification['to'], FILTER_VALIDATE_EMAIL)
             && (string)($data['site']['mail_to_visitor'] ?? '1') === '1'
             && $mailAllowed($replyNotification['to'])) {
             $subject = '你的留言收到新回复';
@@ -173,21 +232,22 @@ if ($act === 'add_msg' || $act === 'add_reply') {
                 '原留言' => $replyNotification['original'],
                 '回复内容' => $replyNotification['reply'],
             ]);
-            $visitorMailed = send_notification_email($replyNotification['to'], $subject, $body, $html);
-            if (!$visitorMailed) {
-                error_log('Guestbook reply notification could not be sent.');
-            }
+            $mailJobs[] = static function () use ($replyNotification, $subject, $body, $html, &$visitorMailed) {
+                $visitorMailed = send_notification_email($replyNotification['to'], $subject, $body, $html, [], 5);
+                if (!$visitorMailed) {
+                    error_log('Guestbook reply notification could not be sent.');
+                }
+            };
         }
         // 给站长：mail_on_reply 开关。站长/开发者自己回复不发；
         // 与原留言者是同一邮箱且刚发过通知时不重复发。
         $notifyTo = trim((string)(identity_config()['mail_notify_to'] ?? ''));
         $mailOnReply = (string)($data['site']['mail_on_reply'] ?? '1') === '1';
         if ($notifyTo !== '' && $mailOnReply && $role === ''
-            && !($visitorMailed && strcasecmp($notifyTo, $replyNotification['to']) === 0)
             && strcasecmp($notifyTo, $email) !== 0
             && $mailAllowed($notifyTo)) {
-            $subject = '留言收到新回复';
-            $body = "网站留言收到一条新回复。\n\n原留言：\n" . $replyNotification['original']
+            $subject = $pendingReview ? '留言回复待审核' : '留言收到新回复';
+            $body = "网站留言收到一条新回复。" . ($pendingReview ? "（{$reviewReason}，已进审核队列，去后台留言页通过后才公开）" : '') . "\n\n原留言：\n" . $replyNotification['original']
                 . "\n\n回复内容：\n" . $replyNotification['reply']
                 . "\n\n回复者 QQ：{$qq}\n回复者邮箱：{$email}\n时间：" . now_str() . "\n";
             $html = notification_email_html($subject, '访客刚刚回复了网站上的一条留言。', [
@@ -197,13 +257,40 @@ if ($act === 'add_msg' || $act === 'add_reply') {
                 'QQ' => $qq,
                 '时间' => now_str(),
             ]);
-            if (!send_notification_email($notifyTo, $subject, $body, $html)) {
-                error_log('Guestbook reply owner notification could not be sent.');
-            }
+            $mailJobs[] = static function () use ($notifyTo, $subject, $body, $html, $replyNotification, &$visitorMailed) {
+                // 与原留言者同一邮箱且刚发过通知就不重复发（运行时判断）
+                if ($visitorMailed && strcasecmp($notifyTo, $replyNotification['to']) === 0) return;
+                if (!send_notification_email($notifyTo, $subject, $body, $html, [], 5)) {
+                    error_log('Guestbook reply owner notification could not be sent.');
+                }
+            };
         }
     }
     $_SESSION['gb_last'] = time();
-    out(['ok' => 1, 'messages' => public_messages($data)]);
+    // 只回第一页 + 总数 + 刚动过的那一条，前端合并进已加载列表，不回全量（待审核的不进公开列表/总数）
+    $allMsgs = array_values(array_filter((array)($data['messages'] ?? []), static function ($m) {
+        return is_array($m) && (string)($m['status'] ?? '') !== 'pending';
+    }));
+    $one = null;
+    foreach ($allMsgs as $m) {
+        if ((string)($m['id'] ?? '') === $affectedId) {
+            $one = public_messages(['messages' => [$m]])[0] ?? null;
+            break;
+        }
+    }
+    echo json_encode(['ok' => 1,
+         'pending' => $pendingReview ? 1 : 0,
+         'msg' => $pendingReview ? '留言已收到，站长审核通过后就会显示' : '',
+         'messages' => public_messages(['messages' => array_slice($allMsgs, 0, 20)]),
+         'total' => count($allMsgs),
+         'message' => $pendingReview ? null : $one], JSON_UNESCAPED_UNICODE);
+    // 响应先送出（关 session 锁 + FPM 提前结束请求），邮件在后台慢慢发
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    foreach ($mailJobs as $job) {
+        try { $job(); } catch (Throwable $e) { error_log('[dsjie] guestbook mail failed: ' . $e->getMessage()); }
+    }
+    exit;
 }
 
 out(['ok' => 0, 'msg' => '未知操作']);

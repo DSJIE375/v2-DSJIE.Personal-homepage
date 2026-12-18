@@ -7,6 +7,17 @@
   var dark=mode==='dark'||(mode==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-theme', dark?'dark':'light');
   window.__themeMode=mode;
+  /* 浏览器栏颜色跟实际明暗走：手动切深色时不再是白栏（layout 里两条 media meta 合并成一条） */
+  window.__dsjieSyncThemeColor=function(){
+    var isDark=document.documentElement.getAttribute('data-theme')==='dark';
+    var metas=document.querySelectorAll('meta[name="theme-color"]');
+    var meta=metas[0];
+    if(!meta){meta=document.createElement('meta');meta.setAttribute('name','theme-color');document.head.appendChild(meta);}
+    for(var i=1;i<metas.length;i++) metas[i].remove();
+    meta.removeAttribute('media');
+    meta.setAttribute('content',isDark?'#0a0a0a':'#ffffff');
+  };
+  window.__dsjieSyncThemeColor();
 })();
 /*DSJIE-LOOK*/(function(){
 /* 访客外观偏好：与后台「装修中心」的站点默认值叠加，只存在访客自己的浏览器里 */
@@ -48,7 +59,7 @@ function applyAccent(hex){
   if(dark&&luminance(darkTint)>luminance(textBg))textBg=darkTint;
   if(dark&&luminance(darkCard)>luminance(textBg))textBg=darkCard;
   var safeText=dark?'#ffffff':'#000000';
-  var t1=contrastTone(safeText,hex,textBg,7),t2=contrastTone(t1,textBg,textBg,4.5),t3=contrastTone(t1,textBg,textBg,3);
+  var t1=contrastTone(safeText,hex,textBg,7),t2=contrastTone(t1,textBg,textBg,4.5),t3=contrastTone(t1,textBg,textBg,4.5);
   var overlayT1=contrastTone('#ffffff',hex,'#404040',7),overlayT2=contrastTone(overlayT1,'#404040','#404040',4.5);
   var tx=contrastText(hex);
   var accentHex=dark?mix(hex,'#ffffff',.70):hex;

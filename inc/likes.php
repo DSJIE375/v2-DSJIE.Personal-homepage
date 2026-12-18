@@ -112,10 +112,17 @@ function like_toggle(string $type, string $id, string $visitor): array {
         return ['ok' => false, 'count' => 0, 'liked' => false];
     }
     $result = ['ok' => false, 'count' => 0, 'liked' => false];
-    // 两份文件在同一把锁内读-改-写，并发点赞不丢数、不重复
+    // 两份文件在同一把锁内读-改-写，并发点赞不丢数、不重复。
+    // 写路径严格读：任一文件损坏就报错停手，不把空数据写回清空点赞数。
+    try {
     DsjieStorage::withLock(likes_file(), static function () use ($type, $id, $visitor, &$result) {
-        $all = likes_all();
-        $votes = like_votes_load();
+        $all = DsjieStorage::readJson(likes_file(), []);
+        if (!is_array($all)) $all = [];
+        foreach (likes_types() as $t) {
+            if (!isset($all[$t]) || !is_array($all[$t])) $all[$t] = [];
+        }
+        $votes = DsjieStorage::readJson(like_votes_file(), []);
+        if (!is_array($votes)) $votes = [];
         $voter = like_voter_key($visitor);
         $key = $type . ':' . $id;
         $mine = array_values(array_unique(array_merge(
@@ -147,6 +154,10 @@ function like_toggle(string $type, string $id, string $visitor): array {
         $ok = likes_save($all) && like_votes_save($votes);
         $result = ['ok' => $ok, 'count' => $count, 'liked' => $liked];
     });
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] like toggle refused: ' . $e->getMessage());
+        return ['ok' => false, 'count' => like_count($type, $id), 'liked' => false];
+    }
     return $result;
 }
 

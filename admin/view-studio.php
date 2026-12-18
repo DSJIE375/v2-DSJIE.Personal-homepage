@@ -9,21 +9,22 @@
  */
 require_once __DIR__ . '/../inc/ui.php';
 
-/** 装修项默认值 */
+/** 装修项默认值（统一取 site_defaults，老站缺字段时与前台表现一致，如侧栏含备案入口） */
 function studio_defaults(): array {
+    $d = site_defaults();
     return [
-        'ui_radius' => '20',
-        'ui_density' => 'cozy',
-        'ui_motion' => 'on',
-        'ui_default_theme' => 'system',
-        'ui_font_scale' => '100',
-        'ui_hide' => '',
-        'ui_sidebar' => 'online,socials',
-        'theme_color' => '',
-        'bg_image' => '',
-        'bg_blur' => '0',
-        'bg_opacity' => '40',
-        'festival_theme' => '1',
+        'ui_radius' => $d['ui_radius'],
+        'ui_density' => $d['ui_density'],
+        'ui_motion' => $d['ui_motion'],
+        'ui_default_theme' => $d['ui_default_theme'],
+        'ui_font_scale' => $d['ui_font_scale'],
+        'ui_hide' => $d['ui_hide'],
+        'ui_sidebar' => $d['ui_sidebar'],
+        'theme_color' => $d['theme_color'],
+        'bg_image' => $d['bg_image'],
+        'bg_blur' => $d['bg_blur'],
+        'bg_opacity' => $d['bg_opacity'],
+        'festival_theme' => $d['festival_theme'],
     ];
 }
 
@@ -48,7 +49,9 @@ function studio_sections(): array {
  * 主题包一键换装（A3）：配色 + 圆角 + 默认主题 + 背景模糊/实底建议值
  * + 特效默认（site.fx_defaults，逗号分隔的特效 key；'none' = 全关，
  *   未设置/空 = 程序默认）。背景图本身不动，只给建议，避免覆盖站长自己的图。
- * 应用前把当前外观存进 site.theme_pack_prev 快照，可一键撤销。
+ * 两份快照：site.theme_pack_prev = 第一次应用前的最初外观（只存第一次，
+ * 连换几个包也不覆盖，撤销回最初）；site.theme_pack_last = 最近一次应用前
+ * 的上一套外观（每次应用都更新，撤销回上一套，含在上一包基础上手动调的）。
  */
 function studio_theme_packs(): array {
     return [
@@ -97,27 +100,45 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
         if (!isset($packs[$key])) return '主题包不存在，未应用';
         $pack = $packs[$key];
         if (!isset($data['site']) || !is_array($data['site'])) $data['site'] = [];
-        // 应用前快照：只存上一次，撤销就回到应用前
+        // 两份快照互不覆盖：最初快照只存第一次（连点两次/先 A 后 B 都不覆盖，
+        // 撤销回最初永远是那份）；上一套快照每次应用都更新为应用前的当前外观
+        // （含在上一包基础上手动调的），撤销回上一套用它。
         $snapshot = [];
         foreach (studio_theme_pack_fields() as $f) {
             $snapshot[$f] = $data['site'][$f] ?? null;
         }
-        $data['site']['theme_pack_prev'] = $snapshot;
+        if (!is_array($data['site']['theme_pack_prev'] ?? null)) {
+            $data['site']['theme_pack_prev'] = $snapshot;
+        }
+        $data['site']['theme_pack_last'] = $snapshot;
         foreach (['theme_color', 'bg_blur', 'bg_opacity', 'ui_radius', 'ui_density', 'ui_default_theme', 'fx_defaults'] as $f) {
             $data['site'][$f] = $pack[$f];
         }
         $data['site']['theme_pack'] = $key;
-        return '已应用主题包「' . $pack['name'] . '」，刷新前台即可看到；不满意可在装修中心撤销到应用前';
+        return '已应用主题包「' . $pack['name'] . '」，刷新前台即可看到；不满意可在装修中心撤销回上一套外观，或撤销到最初外观。你这台浏览器里自己调过的主色/明暗/背景模糊实底/特效偏好已清掉，免得盖住主题包（只清这台，访客和其它设备不受影响）';
     }
-    if ($do === 'undo_theme_pack') {
-        $prev = $data['site']['theme_pack_prev'] ?? null;
+    if ($do === 'undo_theme_pack' || $do === 'undo_theme_pack_last') {
+        $toLast = $do === 'undo_theme_pack_last';
+        $prev = $data['site'][$toLast ? 'theme_pack_last' : 'theme_pack_prev'] ?? null;
         if (!is_array($prev)) return '没有可撤销的主题包记录';
         foreach (studio_theme_pack_fields() as $f) {
             if (!array_key_exists($f, $prev) || $prev[$f] === null) unset($data['site'][$f]);
             else $data['site'][$f] = $prev[$f];
         }
-        unset($data['site']['theme_pack_prev']);
-        return '已撤销主题包，恢复到应用前的外观';
+        if (!$toLast) {
+            // 回最初：两份快照一起清，下一次应用再重新存当时的外观。
+            unset($data['site']['theme_pack_prev'], $data['site']['theme_pack_last']);
+            return '已撤销主题包，恢复到最初外观';
+        }
+        // 回上一套：上一套快照用完即清（想再往前退还有最初快照）；
+        // 若上一套就是最初外观（只应用过一次），等同回最初，两份一起清。
+        $original = $data['site']['theme_pack_prev'] ?? null;
+        unset($data['site']['theme_pack_last']);
+        if (is_array($original) && $original === $prev) {
+            unset($data['site']['theme_pack_prev']);
+            return '已撤销主题包，恢复到最初外观';
+        }
+        return '已撤销回上一套外观（最初外观的快照还在，还可撤销到最初）';
     }
     if ($do !== 'save_studio') return null;
     $s = &$data['site'];
@@ -146,14 +167,21 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     }
     $s['ui_sidebar'] = implode(',', $side);
 
-    // 板块标题（中英分开存，英文空则自动使用默认大小写）
+    // 板块标题（中英分开存，英文空则自动使用默认大小写；超长截断会提示）
     $titles = [];
     $entitles = [];
+    $truncatedTitles = [];
     foreach (studio_sections() as $key => $label) {
-        $zh = trim(strip_tags((string)($_POST['t_' . $key] ?? '')));
-        if ($zh !== '' && $zh !== $label) $titles[$key] = mb_substr($zh, 0, 12, 'UTF-8');
-        $en = trim(strip_tags((string)($_POST['e_' . $key] ?? '')));
-        if ($en !== '') $entitles[$key] = mb_substr($en, 0, 16, 'UTF-8');
+        $zh = trim(strip_text_tags((string)($_POST['t_' . $key] ?? '')));
+        if ($zh !== '' && $zh !== $label) {
+            $titles[$key] = text_truncate($zh, 12);
+            if (text_grapheme_len($zh) > 12) $truncatedTitles[] = $label . '中文标题（最多 12 字）';
+        }
+        $en = trim(strip_text_tags((string)($_POST['e_' . $key] ?? '')));
+        if ($en !== '') {
+            $entitles[$key] = text_truncate($en, 16);
+            if (text_grapheme_len($en) > 16) $truncatedTitles[] = $label . '英文标题（最多 16 字）';
+        }
     }
     $s['section_titles'] = $titles;
     $s['section_entitles'] = $entitles;
@@ -164,15 +192,22 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
         $s['theme_color'] = $tc;
     }
     $bg = trim((string)($_POST['bg_image'] ?? ''));
-    if ($bg === '' || valid_resource_url($bg)) {
+    if ($bg === '' || valid_resource_url($bg) || safe_link_url($bg) !== '') {
         $s['bg_image'] = $bg;
     }
-    // 背景模糊/面板实底（setup.php 生成 --bg-blur/--bg-panel，访客可在外观面板本地覆盖）
-    $s['bg_blur'] = (string)max(0, min(20, (int)($_POST['bg_blur'] ?? 0)));
-    $s['bg_opacity'] = (string)max(0, min(90, (int)($_POST['bg_opacity'] ?? 40)));
+    // 背景模糊/面板实底：没填背景图时滑杆是禁用状态、不会提交这两个字段，
+    // 此时必须保留原值（主题包给的建议值不能被一次无背景保存悄悄重置）。
+    if (isset($_POST['bg_blur'])) {
+        $s['bg_blur'] = (string)max(0, min(20, (int)$_POST['bg_blur']));
+    }
+    if (isset($_POST['bg_opacity'])) {
+        $s['bg_opacity'] = (string)max(35, min(90, (int)$_POST['bg_opacity'])); // 下限35%保文字可读
+    }
     // 节日主题：春节/中秋/国庆/圣诞/元旦按日期自动装饰，访客可自行关掉
     $s['festival_theme'] = !empty($_POST['festival_theme']) ? '1' : '0';
-    return '装修设置已保存';
+    $msg = '装修设置已保存';
+    if ($truncatedTitles) $msg .= '。注意：以下标题太长，已截断保存：' . implode('、', $truncatedTitles) . '。';
+    return $msg;
 }
 
 /** 主视图 */
@@ -187,7 +222,7 @@ function view_studio(): void {
     $entitles = (array)($s['section_entitles'] ?? []);
     $useDefaultColor = trim((string)($s['theme_color'] ?? '')) === '';
     $bgBlur = max(0, min(20, (int)($s['bg_blur'] ?? 0)));
-    $bgOpacity = max(0, min(90, (int)($s['bg_opacity'] ?? 40)));
+    $bgOpacity = max(35, min(90, (int)($s['bg_opacity'] ?? 40)));
     $hasBg = trim((string)($s['bg_image'] ?? '')) !== '';
 
     echo '<style>
@@ -292,17 +327,29 @@ function view_studio(): void {
     $curPack = (string)($s['theme_pack'] ?? '');
     $packs = studio_theme_packs();
     echo '<div class="stg-sec" style="margin-bottom:14px"><h3>主题包一键换装</h3>'
-        . '<p class="stg-pack-note">点「预览效果」先在下面预览里看（不保存）；点「应用」一次换好配色、圆角、默认主题和特效默认，应用前的外观会自动存一份，不满意可撤销。背景图不会被动，只给搭配建议。</p>';
-    if (is_array($s['theme_pack_prev'] ?? null)) {
-        echo '<form method="post" data-confirm="撤销主题包，恢复到应用前的外观？" data-confirm-ok="撤销" style="margin-bottom:10px">'
-            . '<input type="hidden" name="do" value="undo_theme_pack"><input type="hidden" name="p" value="studio">'
-            . '<button class="mini">↩ 撤销到应用前</button></form>';
+        . '<p class="stg-pack-note">点「预览效果」先在下面预览里看（不保存，预览按新访客看到的样子，不受你浏览器里的本地外观偏好影响）；点「应用」一次换好配色、圆角、默认主题和特效默认。应用前会自动存两份：最初外观（只存第一次，连换几个包也不覆盖）和上一套外观（每次应用都更新，含你在上一包基础上手动调的），不满意可分别撤销回上一套或最初。应用/撤销时，你这台浏览器里自己调过的主色、明暗、背景模糊/实底、特效偏好会清掉，免得盖住主题包以为没生效（只清这台，访客和其它设备保留各自偏好）。背景图不会被动，只给搭配建议。</p>';
+    $packPrev = $s['theme_pack_prev'] ?? null;
+    $packLast = $s['theme_pack_last'] ?? null;
+    if (is_array($packPrev) || is_array($packLast)) {
+        echo '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">';
+        // 上一套与最初是同一份（只应用过一次）时只显示回最初，避免两个按钮做同一件事
+        if (is_array($packLast) && $packLast !== $packPrev) {
+            echo '<form method="post" data-clear-look="1" data-confirm="撤销回上一套外观？当前这套（含应用后手动调的）会被上一套替换；最初外观的快照还在，之后还能撤销到最初。你这台浏览器里的本地外观偏好也会清掉，免得盖住恢复后的外观。" data-confirm-ok="撤销回上一套">'
+                . '<input type="hidden" name="do" value="undo_theme_pack_last"><input type="hidden" name="p" value="studio">'
+                . '<button class="mini">↩ 撤销回上一套外观</button></form>';
+        }
+        if (is_array($packPrev)) {
+            echo '<form method="post" data-clear-look="1" data-confirm="撤销主题包，恢复到最初外观？两份快照都会清掉。你这台浏览器里的本地外观偏好也会清掉，免得盖住恢复后的外观。" data-confirm-ok="撤销到最初">'
+                . '<input type="hidden" name="do" value="undo_theme_pack"><input type="hidden" name="p" value="studio">'
+                . '<button class="mini">↩ 撤销到最初外观</button></form>';
+        }
+        echo '</div>';
     }
     echo '<div class="stg-packs">';
     $themeLabels = ['light' => '始终浅色', 'dark' => '始终深色', 'system' => '跟随系统'];
     foreach ($packs as $key => $pack) {
         $swatch = $pack['theme_color'] !== '' ? $pack['theme_color'] : '#ffffff';
-        $confirm = '应用主题包「' . $pack['name'] . '」？配色、圆角、默认主题、特效默认会一次换好，应用前的外观会存一份，可撤销。背景图不会被动。';
+        $confirm = '应用主题包「' . $pack['name'] . '」？配色、圆角、默认主题、特效默认会一次换好。应用前的当前外观会存为「上一套」，最初外观只存第一次，之后可分别撤销回上一套或最初。你这台浏览器里自己调过的主色/明暗/背景模糊实底/特效偏好会清掉，免得盖住主题包（只清这台，不影响访客）。背景图不会被动。';
         echo '<div class="stg-pack' . ($curPack === $key ? ' on' : '') . '">'
             . '<h4><i style="background:' . e($swatch) . '"></i>' . e($pack['name'])
             . ($curPack === $key ? '<em>当前使用</em>' : '') . '</h4>'
@@ -314,8 +361,10 @@ function view_studio(): void {
             . '<div class="pk-btns">'
             . '<button type="button" class="mini stg-pack-preview" data-pack-name="' . e($pack['name'])
             . '" data-color="' . e($pack['theme_color']) . '" data-radius="' . e($pack['ui_radius'])
-            . '" data-theme="' . e($pack['ui_default_theme']) . '">预览效果</button>'
-            . '<form method="post" data-confirm="' . e($confirm) . '" data-confirm-ok="应用主题包" style="flex:1;display:flex">'
+            . '" data-theme="' . e($pack['ui_default_theme']) . '" data-density="' . e($pack['ui_density'])
+            . '" data-bg-blur="' . e($pack['bg_blur']) . '" data-bg-opacity="' . e($pack['bg_opacity'])
+            . '">预览效果</button>'
+            . '<form method="post" data-clear-look="1" data-confirm="' . e($confirm) . '" data-confirm-ok="应用主题包" style="flex:1;display:flex">'
             . '<input type="hidden" name="do" value="apply_theme_pack"><input type="hidden" name="p" value="studio">'
             . '<input type="hidden" name="pack" value="' . e($key) . '">'
             . '<button class="mini primary" style="flex:1;min-height:38px">应用</button></form>'
@@ -342,8 +391,8 @@ function view_studio(): void {
         . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
         . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
         . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
-        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" min="0" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
-        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '背景模糊是面板的毛玻璃程度；面板实底越小，壁纸透出越多、越大文字越清楚。访客也能在前台外观设置里自己调（只影响他自己）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '勾选“默认配色”即留空并使用默认黑白灰。背景图建议用 1920×1080 以上的浅色图。</p>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" min="35" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
+        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '背景模糊是面板的毛玻璃程度；面板实底越小，壁纸透出越多、越大文字越清楚（最低 35%，再透文字就看不清了）。访客也能在前台外观设置里自己调（只影响他自己）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '勾选“默认配色”即留空并使用默认黑白灰。背景图建议用 1920×1080 以上的浅色图。</p>'
         . '</div>';
 
     $festivalOn = (string)($s['festival_theme'] ?? '1') !== '0';
@@ -390,7 +439,7 @@ function view_studio(): void {
     }
     $autoHideEmpty = (string)($s['auto_hide_empty'] ?? '1') !== '0';
     echo '</div><p class="stg-tip">想让某个板块不在前台出现，就勾选它；取消勾选就会重新显示。「关于我」是首页，固定显示，不能隐藏。</p>'
-        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（没内容的作品/笔记/图库/动态/友链/下载先不占导航，有内容自动出现）</label></div>';
+        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（没内容的作品/笔记/图库/动态/下载先不占导航，有内容自动出现；友链不隐藏，申请入口一直留着）</label></div>';
 
     echo '<div class="stg-sec"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
@@ -417,6 +466,21 @@ function view_studio(): void {
     echo <<<'HTML'
 <script>
 (function(){
+  /* 主题包应用/撤销（data-clear-look 表单）真正提交时，清掉这台浏览器里会盖住
+     主题包的本地偏好：主色 dsjie_accent（theme-init.js 套用）、明暗 dsjie_theme、
+     背景模糊/面板实底 dsjie_bg_blur/dsjie_bg_panel（appearance.js 套用）、特效
+     dsjie_fx（effects.js 套用）；字号/字重/行距主题包不管，不清。清完前台与预览
+     iframe 刷新后就按站点（主题包）默认值显示。只清站长这台，访客偏好不动。
+     绑冒泡阶段：确认弹窗在捕获阶段拦下未确认的提交并 stopPropagation，
+     点「取消」不会走到这里，确认后的第二次提交才清。 */
+  document.addEventListener('submit',function(e){
+    var f=e.target;
+    if(!f||f.tagName!=='FORM'||!f.hasAttribute('data-clear-look')) return;
+    try{
+      ['dsjie_accent','dsjie_theme','dsjie_bg_blur','dsjie_bg_panel','dsjie_fx']
+        .forEach(function(k){ localStorage.removeItem(k); });
+    }catch(err){}
+  });
   var frame=document.getElementById('studioFrame');
   var form=document.getElementById('studioForm');
   var box=document.getElementById('stgBox');
@@ -458,7 +522,7 @@ function view_studio(): void {
       var row=document.getElementById(id); if(row) row.classList.toggle('off',!hasBg);
     });
     var blurV=blurIn?parseInt(blurIn.value,10)||0:4;
-    var opV=opIn?parseInt(opIn.value,10)||0:45;
+    var opV=opIn?Math.max(35,parseInt(opIn.value,10)||40):45;
     var vb=document.getElementById('vBgBlur'); if(vb) vb.textContent=blurV+'px';
     var vo=document.getElementById('vBgOpacity'); if(vo) vo.textContent=opV+'%';
     // 预览 iframe 里设变量（已保存背景图时 setup.php 的规则直接吃变量）
@@ -585,7 +649,11 @@ function view_studio(): void {
   });
 
 
-  /* 主题包预览：只改预览 iframe 的主色/圆角/明暗，不动表单、不保存 */
+  /* 主题包预览：与「应用」同一套字段（主色/圆角/明暗/密度/背景模糊/面板实底），
+     不动表单、不保存。预览按新访客的样子：先清掉本地外观偏好在预览页留下的
+     内联变量（字号/字重/行高/本地主色），简约白这类无主色包还要停用站点
+     原主色样式，否则预览仍偏原主色、与应用后对不上。特效默认无法在预览里
+     即时切换，应用后刷新前台可见。 */
   document.querySelectorAll('.stg-pack-preview').forEach(function(btn){
     btn.addEventListener('click',function(){
       ensureSrc();
@@ -596,15 +664,22 @@ function view_studio(): void {
         return;
       }
       var r=d.documentElement;
+      ['--fw','--fws','--fz','--lhs'].forEach(function(v){ r.style.removeProperty(v); });
       r.style.setProperty('--ui-radius',(btn.getAttribute('data-radius')||'20')+'px');
+      r.setAttribute('data-density',btn.getAttribute('data-density')||'cozy');
+      r.style.setProperty('--bg-blur',(btn.getAttribute('data-bg-blur')||'0')+'px');
+      r.style.setProperty('--bg-panel',Math.max(35,parseInt(btn.getAttribute('data-bg-opacity'),10)||40)+'%');
       var theme=btn.getAttribute('data-theme')||'system';
       if(theme==='system'){
         theme=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
       }
       r.setAttribute('data-theme',theme);
+      var color=btn.getAttribute('data-color')||'';
       var applyAccent=frame.contentWindow&&frame.contentWindow.__dsjieApplyAccent;
-      if(typeof applyAccent==='function') applyAccent(btn.getAttribute('data-color')||'');
-      if(note) note.textContent='正在预览「'+(btn.getAttribute('data-pack-name')||'')+'」：只是左边预览变了，还没保存。满意就点该主题包的「应用」；想恢复预览，刷新页面即可。';
+      /* 无主色包（简约白）应用后是中性深灰蓝 #111827 派生色板，预览同样按它派生，
+         不能只清内联变量——那会露出站点原主色，预览偏色 */
+      if(typeof applyAccent==='function') applyAccent(color||'#111827');
+      if(note) note.textContent='正在预览「'+(btn.getAttribute('data-pack-name')||'')+'」：配色、圆角、明暗、密度和背景模糊/实底都与应用后一致（特效默认应用后刷新前台可见）。只是预览变了，还没保存；满意就点该主题包的「应用」，想恢复预览刷新页面即可。';
       box.scrollIntoView({behavior:'smooth',block:'center'});
     });
   });

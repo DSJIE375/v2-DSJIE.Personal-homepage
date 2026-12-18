@@ -55,7 +55,7 @@ function trash_save(array $rows): bool {
     return DsjieStorage::writeJson(trash_file(), array_values($rows));
 }
 
-/** 放进回收站，返回 tid（锁内读-改-写） */
+/** 放进回收站，成功返回 tid，失败返回 ''（调用方据此不删原条目、不报成功） */
 function trash_add(string $type, array $item, string $label = ''): string {
     $tid = 't' . bin2hex(random_bytes(9));
     $row = [
@@ -75,6 +75,7 @@ function trash_add(string $type, array $item, string $label = ''): string {
         }, []);
     } catch (DsjieStorageException $e) {
         error_log('[dsjie] trash_add failed: ' . $e->getMessage());
+        return '';
     }
     return $tid;
 }
@@ -104,6 +105,13 @@ function trash_drop(string $tid): bool {
 }
 
 function trash_empty(): bool {
+    // 文件已损坏时不清空覆盖（保留隔离副本供恢复），明确报失败
+    try {
+        DsjieStorage::readJson(trash_file(), []);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] trash_empty refused: ' . $e->getMessage());
+        return false;
+    }
     return trash_save([]);
 }
 
@@ -150,7 +158,13 @@ function trash_restore_item(string $tid, array &$data): array {
     } else {
         $next[$type][] = $item;
     }
-    if (!save_data($next)) {
+    // 与最新数据三方合并保存，期间新到的留言不被旧快照盖掉
+    try {
+        [$savedOk, $next] = save_data_merged($data, $next);
+    } catch (DsjieStorageException $e) {
+        $savedOk = false;
+    }
+    if (!$savedOk) {
         return ['ok' => false, 'msg' => '恢复保存失败，回收站记录已保留，请检查 data/ 权限后重试', 'type' => $type, 'id' => ''];
     }
     $data = $next;

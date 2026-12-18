@@ -30,18 +30,23 @@ $form = ['name' => '', 'url' => '', 'desc' => '', 'avatar' => '', 'email' => '']
 $ts = time();
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    $form['name'] = clean_text((string)($_POST['name'] ?? ''), 40);
-    $form['url'] = trim((string)($_POST['url'] ?? ''));
-    $form['desc'] = clean_text((string)($_POST['desc'] ?? ''), 120);
-    $form['avatar'] = trim((string)($_POST['avatar'] ?? ''));
-    $form['email'] = trim((string)($_POST['email'] ?? ''));
-    $ts = (int)($_POST['ts'] ?? 0);
+    // 极端输入：数组参数当空处理并在下面被校验拦下，不强转成 "Array"
+    $postStr = static function (string $k): string {
+        $v = input_scalar_str($_POST[$k] ?? '');
+        return $v === null ? '' : $v;
+    };
+    $form['name'] = clean_text($postStr('name'), 40);
+    $form['url'] = trim($postStr('url'));
+    $form['desc'] = clean_text($postStr('desc'), 120);
+    $form['avatar'] = trim($postStr('avatar'));
+    $form['email'] = trim($postStr('email'));
+    $ts = is_scalar($_POST['ts'] ?? 0) ? (int)$_POST['ts'] : 0;
 
     $ip = sec_client_ip();
     if (!sec_csrf_valid()) {
         $msg = '页面已过期，请刷新后重新提交。';
         $msgType = 'err';
-    } elseif (($hpErr = spam_honeypot_reject(['hp' => $_POST['site_hp'] ?? '', 'ts' => $ts])) !== '') {
+    } elseif (($hpErr = spam_honeypot_reject(['hp' => input_scalar_str($_POST['site_hp'] ?? '') ?? 'x', 'ts' => $ts])) !== '') {
         // 蜜罐 + 提交耗时（缺失/未来时间戳同样拒绝）
         $msg = $hpErr === '提交太快了，请稍后再试' ? '提交太快了，确认一下内容再点提交。' : '提交失败，请刷新页面后重试。';
         $msgType = 'err';
@@ -82,7 +87,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                             '时间' => now_str(),
                         ]);
                         $body = "新的友链申请\n\n站点：{$form['name']}\n网址：{$form['url']}\n简介：{$form['desc']}\n邮箱：{$form['email']}\n时间：" . now_str() . "\n\n去后台「友链申请」审核。";
-                        @send_notification_email($notifyTo, '新的友链申请', $body, $html);
+                        @send_notification_email($notifyTo, '新的友链申请', $body, $html, [], 5);
                     }
                     $form = ['name' => '', 'url' => '', 'desc' => '', 'avatar' => '', 'email' => ''];
                 }
@@ -108,13 +113,7 @@ $friends = array_slice((array)($data['friends'] ?? []), 0, 30);
 <link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
 <script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script>
-(function(){
-  var m=null; try{m=localStorage.getItem('dsjie_theme')}catch(e){}
-  var d=m==='dark'||((!m||m==='system')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.setAttribute('data-theme', d?'dark':'light');
-})();
-</script>
+<?= theme_init_script($site) ?>
 <style>
 body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 .top{max-width:640px;margin:0 auto;padding:22px 20px 0;display:flex;justify-content:space-between;gap:10px;font-size:14px;flex-wrap:wrap}

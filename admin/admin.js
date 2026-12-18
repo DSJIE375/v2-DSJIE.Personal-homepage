@@ -281,7 +281,7 @@
   });
   var gestureCoolingUntil = 0;
   function gestureOverlayOpen() {
-    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden]), .admin-confirm-mask')
+    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden]), .admin-confirm-mask, .fav-panel:not([hidden])')
       || (searchPop && !searchPop.hidden)
       || (searchInput && document.activeElement === searchInput);
   }
@@ -520,11 +520,12 @@
     themeBtn.classList.toggle('turn');
   });
 
-  /* 顶栏浮层互斥：搜索下拉 / +新增菜单 / Aa 面板同时只开一个 */
+  /* 顶栏浮层互斥：搜索下拉 / +新增菜单 / Aa 面板 / 常用面板同时只开一个 */
   function closeTopPops(except) {
     if (except !== 'font') { var fp = $('.font-pop'); if (fp) fp.classList.remove('show'); }
     if (except !== 'new') $$('.newmenu.open').forEach(function (m) { m.classList.remove('open'); });
     if (except !== 'search') { var sp = $('#adminSearchPop'); if (sp) sp.hidden = true; }
+    if (except !== 'fav') closeFavPanel();
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closeTopPops('');
@@ -597,22 +598,68 @@
     renderFavBox();
   }
   function renderFavBox() {
-    var box = $('#favBox'), listEl = $('#favList');
-    if (!box || !listEl) return;
     var list = favs();
-    box.hidden = !list.length;
-    listEl.innerHTML = '';
-    list.forEach(function (f) {
-      var a = document.createElement('a');
-      a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
-      a.textContent = '★ ' + f.t;
-      a.addEventListener('click', function (e) {
-        if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
+    /* 桌面：导航列底部收藏盒 */
+    var box = $('#favBox'), listEl = $('#favList');
+    if (box && listEl) {
+      box.hidden = !list.length;
+      listEl.innerHTML = '';
+      list.forEach(function (f) {
+        var a = document.createElement('a');
+        a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
+        a.textContent = '★ ' + f.t;
+        a.title = f.t;
+        a.addEventListener('click', function (e) {
+          if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
+        });
+        listEl.appendChild(a);
       });
-      listEl.appendChild(a);
-    });
+    }
+    /* 手机：顶栏「常用」面板（同一份收藏数据；空收藏显示添加方法，不点了没反应） */
+    var panelList = $('#favPanelList'), panelEmpty = $('#favPanelEmpty');
+    if (panelList) {
+      panelList.innerHTML = '';
+      list.forEach(function (f) {
+        var a = document.createElement('a');
+        a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
+        a.textContent = '★ ' + f.t;
+        a.title = f.t;
+        a.addEventListener('click', function (e) {
+          closeFavPanel();
+          if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
+        });
+        panelList.appendChild(a);
+      });
+      if (panelEmpty) panelEmpty.hidden = !!list.length;
+    }
+  }
+  function closeFavPanel() {
+    var panel = $('#favPanel'), btn = $('#favBtn');
+    if (panel) panel.hidden = true;
+    if (btn) { btn.classList.remove('on'); btn.setAttribute('aria-expanded', 'false'); }
   }
   renderFavBox();
+  /* 手机「常用」钮开关面板；与搜索/新增/Aa 浮层互斥，点外面/Esc 关闭 */
+  (function favPanelToggle() {
+    var btn = $('#favBtn'), panel = $('#favPanel');
+    if (!btn || !panel) return;
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = panel.hidden;
+      closeTopPops('fav');
+      if (open) {
+        renderFavBox();
+        panel.hidden = false;
+        btn.classList.add('on');
+        btn.setAttribute('aria-expanded', 'true');
+      } else {
+        closeFavPanel();
+      }
+    });
+    document.addEventListener('click', function (e) {
+      if (!panel.hidden && !panel.contains(e.target)) closeFavPanel();
+    });
+  })();
 
   var searchInput = $('#adminSearch'), searchPop = $('#adminSearchPop');
   if (searchInput && searchPop) {
@@ -722,6 +769,24 @@
       form.submit();
     });
   }, true);
+
+  /* 防双击重复提交：表单提交后立刻禁用提交按钮，二次提交直接拦下。
+     上面的确认弹窗在捕获阶段拦截未确认的提交（stopPropagation），
+     所以这里只会处理真正要发出的提交。服务端另有内容指纹去重兜底。 */
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    if (form.dataset.submitting === '1') {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    form.dataset.submitting = '1';
+    form.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (b) {
+      b.disabled = true;
+    });
+  });
 
   /* 保存反馈关闭 */
   $$('.flash-close').forEach(function (b) {

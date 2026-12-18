@@ -120,6 +120,19 @@ function view_mail(array $data): void {
         ? '发信邮箱已配置好，通知发到：' . e($to !== '' ? $to : '未填写')
         : '发信邮箱还没配好：' . e($status)) . '</p>';
     echo '<p class="hint">发信服务器、账号、授权码在「站点设置 → 邮件通知（高级）」里填（顶部搜索「SMTP」直达）。这里只控制哪些事要发邮件提醒。</p>';
+    $lastMail = smtp_last_result();
+    if ($lastMail) {
+        $catLabels = ['ok' => '成功', 'config' => '配置问题', 'connect' => '连不上服务器', 'tls' => '加密连接失败',
+            'timeout' => '超时', 'auth' => '认证失败', 'sender' => '发件人被拒', 'recipient' => '收件人被拒',
+            'rejected' => '内容被拒收', 'protocol' => '服务器回应异常'];
+        echo '<p class="hint">最近一次发信：' . e((string)($lastMail['at'] ?? ''))
+            . ' · ' . (!empty($lastMail['ok']) ? '✅ 成功' : '❌ 失败（' . e($catLabels[(string)($lastMail['category'] ?? '')] ?? '未知原因') . '）')
+            . ' · 发给 ' . e((string)($lastMail['to'] ?? ''))
+            . (!empty($lastMail['subject']) ? ' · 《' . e((string)$lastMail['subject']) . '》' : '')
+            . (empty($lastMail['ok']) && !empty($lastMail['message']) ? '<br>诊断：' . e((string)$lastMail['message']) : '')
+            . (!empty($lastMail['response']) ? '<br>服务器原话：' . e((string)$lastMail['response']) : '')
+            . '</p>';
+    }
 
     echo '<form method="post" class="fbox"><input type="hidden" name="do" value="mail_save"><input type="hidden" name="p" value="mail">';
     $events = [
@@ -489,11 +502,21 @@ function view_linkcheck_panel(): void {
     ));
     $counts = ['ok' => 0, 'down' => 0, 'none' => 0];
     $downVisible = 0;
+    $downList = [];
     foreach ($friends as $fr) {
         $st = (string)($fr['link_status'] ?? '');
         $counts[isset($counts[$st]) ? $st : 'none']++;
-        if ($st === 'down' && !linkcheck_is_hidden($fr)) $downVisible++;
+        if ($st === 'down' && !linkcheck_is_hidden($fr)) {
+            $downVisible++;
+            $downList[] = '· ' . (string)($fr['name'] ?? '未命名') . '（' . (string)($fr['url'] ?? '') . '）'
+                . (trim((string)($fr['link_error'] ?? '')) !== '' ? ' — ' . trim((string)$fr['link_error']) : '');
+        }
     }
+    // 批量隐藏二次确认必须列明将隐藏哪些（最多列 20 条，其余计数说明）
+    $hideConfirm = '把下面 ' . $downVisible . " 条失效友链在前台隐藏？\n"
+        . implode("\n", array_slice($downList, 0, 20))
+        . ($downVisible > 20 ? "\n· …另外 " . ($downVisible - 20) . ' 条（见下方列表中标「失效」的）' : '')
+        . "\n数据不删，随时可恢复。";
 
     echo '<style>.lc-down{background:#fee2e2;color:#991b1b;}'
         . 'html[data-theme="dark"] .lc-down{background:#7f1d1d;color:#fecaca;}</style>';
@@ -502,19 +525,24 @@ function view_linkcheck_panel(): void {
         . ' · 未检测 ' . $counts['none'] . '</span></h2>'
         . '<span style="display:flex;gap:8px;flex-wrap:wrap">'
         . ($downVisible > 0
-            ? '<form method="post" data-confirm="把 ' . $downVisible . ' 条失效友链在前台隐藏？数据不删，随时可恢复。">'
+            ? '<form method="post" data-confirm="' . e($hideConfirm) . '" data-confirm-ok="确认隐藏">'
                 . '<input type="hidden" name="do" value="linkcheck_hide_down"><input type="hidden" name="p" value="friendapps">'
                 . '<button class="btn ghost">隐藏全部失效（' . $downVisible . '）</button></form>'
             : '')
         . ($friends
-            ? '<form method="post"><input type="hidden" name="do" value="linkcheck_all">'
+            ? '<form method="post" id="linkcheckAllForm"><input type="hidden" name="do" value="linkcheck_all">'
                 . '<input type="hidden" name="p" value="friendapps">'
-                . '<button class="btn">检测全部</button></form>'
+                . '<button class="btn" id="linkcheckAllBtn">检测全部</button></form>'
             : '')
         . '</span></div>'
-        . '<p class="hint">点「检测全部」会逐个访问友链网址看还活不活，每条最多等 3 秒，友链多时要等一会儿，不要重复点。'
+        . '<div id="linkcheckProgress" hidden style="margin:10px 0">'
+        . '<div style="height:8px;border-radius:99px;background:var(--tint);overflow:hidden">'
+        . '<div id="linkcheckBar" style="height:100%;width:0;background:var(--t1);transition:width .3s"></div></div>'
+        . '<p class="hint" id="linkcheckText" role="status" aria-live="polite" style="margin-top:6px"></p></div>'
+        . '<p class="hint">点「检测全部」会一条一条访问友链网址看还活不活，进度会实时显示，每条结果立即保存（中途关页面，已测完的不丢）。'
+        . '慢站会多等一会儿，超时/连不上还会自动重试一次，两次都失败才判失效。'
         . '对方返回 403 这类拦截（站点还在、只是不让检测）会算正常；打不开、域名没了、页面不存在算失效。'
-        . '失效的可以一键隐藏：前台不再显示，数据不删，对方恢复后点「恢复显示」即可。友链的新增和编辑在「内容 → 友链」。</p>';
+        . '失效的可以一键隐藏：前台不再显示，数据不删，对方恢复后点「恢复显示」即可。改过网址的友链会自动回到「未检测」。友链的新增和编辑在「内容 → 友链」。</p>';
 
     if (!$friends) {
         echo ui_empty_block('还没有友链', '先到「内容 → 友链」新增，或通过上面的申请审核，之后就能在这里检测了。', 'empty',
@@ -530,13 +558,13 @@ function view_linkcheck_panel(): void {
         $url = (string)($fr['url'] ?? '');
         $hidden = linkcheck_is_hidden($fr);
         $err = trim((string)($fr['link_error'] ?? ''));
-        echo '<tr>'
+        echo '<tr data-linkcheck-id="' . e($id) . '" data-linkcheck-name="' . e((string)($fr['name'] ?? '未命名')) . '">'
             . '<td data-label="站点">' . e((string)($fr['name'] ?? '未命名'))
             . ($hidden ? ' <span class="status-badge st-draft">已隐藏</span>' : '') . '</td>'
             . '<td data-label="网址">' . (preg_match('#^https?://#i', $url)
                 ? '<a href="' . e($url) . '" target="_blank" rel="noopener noreferrer">' . e(mb_substr($url, 0, 48, 'UTF-8')) . '</a>'
                 : e(mb_substr($url, 0, 48, 'UTF-8'))) . '</td>'
-            . '<td data-label="状态">' . linkcheck_badge($fr)
+            . '<td data-label="状态" data-linkcheck-status>' . linkcheck_badge($fr)
             . ($err !== '' ? '<div class="hint">' . e($err) . '</div>' : '') . '</td>'
             . '<td data-label="上次检测">' . e((string)($fr['last_checked'] ?? '') !== '' ? (string)$fr['last_checked'] : '—') . '</td>'
             . '<td class="ops">';
@@ -552,7 +580,71 @@ function view_linkcheck_panel(): void {
         echo '<a class="mini" href="index.php?p=friends&amp;act=edit&amp;id=' . e($id) . '">编辑</a>'
             . '</td></tr>';
     }
-    echo '</tbody></table></div></div>';
+    echo '</tbody></table></div>';
+    // 逐条检测 + 进度（无 JS 时表单走 linkcheck_all 兜底）
+    echo <<<'HTML'
+<script>
+(function(){
+  var form=document.getElementById('linkcheckAllForm');
+  if(!form||!window.fetch) return;
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var rows=[].slice.call(document.querySelectorAll('[data-linkcheck-id]'));
+    if(!rows.length) return;
+    var btn=document.getElementById('linkcheckAllBtn');
+    var box=document.getElementById('linkcheckProgress');
+    var bar=document.getElementById('linkcheckBar');
+    var text=document.getElementById('linkcheckText');
+    var csrf=form.querySelector('input[name="csrf"]');
+    btn.disabled=true; btn.textContent='检测中…';
+    box.hidden=false;
+    var done=0, ok=0, down=0, failed=0;
+    function progress(name){
+      bar.style.width=Math.round(done/rows.length*100)+'%';
+      text.textContent='正在检测 '+done+' / '+rows.length+(name?'：'+name:'')+'（正常 '+ok+' · 失效 '+down+(failed?' · 请求失败 '+failed:'')+'）';
+    }
+    progress(rows[0].getAttribute('data-linkcheck-name'));
+    function step(i){
+      if(i>=rows.length){
+        bar.style.width='100%';
+        text.textContent='检测完成：共 '+rows.length+' 条，正常 '+ok+' 条，失效 '+down+' 条'+(failed?'，'+failed+' 条请求失败（结果未更新）':'')+'。正在刷新列表…';
+        setTimeout(function(){ location.href='index.php?p=friendapps'; },900);
+        return;
+      }
+      var row=rows[i];
+      var fd=new FormData();
+      fd.append('do','linkcheck_one'); fd.append('p','friendapps');
+      fd.append('id',row.getAttribute('data-linkcheck-id'));
+      if(csrf) fd.append('csrf',csrf.value);
+      fetch('index.php',{method:'POST',body:fd,credentials:'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          done++;
+          if(j&&j.ok){
+            if(j.status==='ok') ok++; else down++;
+            var cell=row.querySelector('[data-linkcheck-status]');
+            if(cell){
+              cell.innerHTML='<span class="status-badge '+(j.status==='ok'?'st-live':'lc-down')+'">'
+                +(j.status==='ok'?'正常':'失效')+(j.code?' · '+j.code:'')+'</span>'
+                +(j.error?'<div class="hint"></div>':'');
+              if(j.error) cell.querySelector('.hint').textContent=j.error;
+            }
+          } else { failed++; }
+          progress(i+1<rows.length?rows[i+1].getAttribute('data-linkcheck-name'):'');
+          step(i+1);
+        })
+        .catch(function(){
+          done++; failed++;
+          progress(i+1<rows.length?rows[i+1].getAttribute('data-linkcheck-name'):'');
+          step(i+1);
+        });
+    }
+    step(0);
+  });
+})();
+</script>
+HTML;
+    echo '</div>';
 }
 
 /* ---------------- 后台入口（2.8.2：并入「站点设置」，不再单开模块） ---------------- */

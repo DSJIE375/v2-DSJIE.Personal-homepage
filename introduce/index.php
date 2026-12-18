@@ -734,7 +734,8 @@ html.intro-root[data-intro-theme="dark"]{
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.13</b><small>最新版</small></div><p>开站清单、四个一键主题包、订阅邮件摘要封面、年度回顾分享长图、清除本地记录，介绍页与安装完成页焕新，并集中修复缓存、图片占位、留言计数、删除确认、SEO、空板块、备份预览与隐私说明等细节。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.14</b><small>最新版</small></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.13</b></div><p>开站清单、四个一键主题包、订阅邮件摘要封面、年度回顾分享长图、清除本地记录，介绍页与安装完成页焕新，并集中修复缓存、图片占位、留言计数、删除确认、SEO、空板块、备份预览与隐私说明等细节。</p></article>
         <article class="intro-log-item"><div><b>V2.8.12</b></div><p>PWA 优化（装到桌面、离线提示）、相册拍摄信息、年度回顾板块、媒体库老素材自动补录、背景模糊/透明度调节，后台设置去重。</p></article>
         <article class="intro-log-item"><div><b>V2.8.11</b></div><p>昵称与站点名分开、生日生肖小动物、11 个 JS 视觉特效、订阅退订入口、小米橙配色。</p></article>
         <article class="intro-log-item"><div><b>V2.8.10</b></div><p>后台切换更顺滑、导航水滴滑块、全站细节打磨、多语言补齐英日韩。</p></article>

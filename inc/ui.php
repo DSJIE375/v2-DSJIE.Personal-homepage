@@ -98,7 +98,10 @@ function ui_section_empty(string $section): string {
     ];
     $m = $map[$section] ?? ['暂无内容', ''];
     $icon = $section === 'search' ? 'search' : 'empty';
-    return ui_empty_block($m[0], $m[1], $icon);
+    // 结构化空标记：空板块自动隐藏只认这个属性，不扫正文找词（笔记摘要里写了 st-empty 也不误伤）
+    return str_replace('<div class="stbox st-empty"',
+        '<div class="stbox st-empty" data-dsjie-empty="' . e($section) . '"',
+        ui_empty_block($m[0], $m[1], $icon));
 }
 
 /** 前台骨架屏容器（供 JS 切换板块时短暂占位） */

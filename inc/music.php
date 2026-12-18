@@ -59,7 +59,7 @@ function music_load(): array {
     $file = music_file();
     if (!is_file($file)) return $data;
     $raw = (string)@file_get_contents($file);
-    $raw = preg_replace('/^<\?php exit;\/\//', '', $raw);
+    $raw = DsjieStorage::stripPrefix($raw); // 兼容保护前缀与 BOM
     $saved = json_decode((string)$raw, true);
     if (!is_array($saved)) return $data;
     if (isset($saved['settings']) && is_array($saved['settings'])) {
@@ -85,16 +85,20 @@ function music_load(): array {
 
 /** 单曲字段归一化 */
 function music_track_normalize(array $row): array {
+    $str = static function ($v): string {
+        $s = input_scalar_str($v);
+        return $s === null ? '' : trim($s);
+    };
     return [
-        'id'      => (string)($row['id'] ?? '') !== '' ? (string)$row['id'] : music_new_id(),
-        'title'   => mb_substr(trim((string)($row['title'] ?? '')), 0, 80, 'UTF-8'),
-        'artist'  => mb_substr(trim((string)($row['artist'] ?? '')), 0, 60, 'UTF-8'),
-        'file'    => trim((string)($row['file'] ?? '')),
-        'cover'   => trim((string)($row['cover'] ?? '')),
-        'lyrics'  => trim((string)($row['lyrics'] ?? '')),
-        'enabled' => (int)($row['enabled'] ?? 1) === 0 ? 0 : 1,
-        'size'    => max(0, (int)($row['size'] ?? 0)),
-        'added'   => (string)($row['added'] ?? now_str()),
+        'id'      => $str($row['id'] ?? '') !== '' ? $str($row['id']) : music_new_id(),
+        'title'   => text_truncate($str($row['title'] ?? ''), 80),
+        'artist'  => text_truncate($str($row['artist'] ?? ''), 60),
+        'file'    => $str($row['file'] ?? ''),
+        'cover'   => $str($row['cover'] ?? ''),
+        'lyrics'  => $str($row['lyrics'] ?? ''),
+        'enabled' => is_scalar($row['enabled'] ?? 1) && (int)($row['enabled'] ?? 1) === 0 ? 0 : 1,
+        'size'    => max(0, is_scalar($row['size'] ?? 0) ? (int)$row['size'] : 0),
+        'added'   => $str($row['added'] ?? '') !== '' ? $str($row['added']) : now_str(),
     ];
 }
 
@@ -120,21 +124,23 @@ function music_save(array $data): bool {
         if ($track['file'] === '') continue;
         $out['tracks'][] = $track;
     }
-    $json = json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-    if (!is_string($json)) return false;
+    // 走存储层原子写：music.json 已损坏时拒绝覆盖（返回 false），不把歌单清空
     $file = music_file();
     ensure_writable($file);
-    $ok = @file_put_contents($file, '<?php exit;//' . $json, LOCK_EX);
-    if ($ok === false) return write_auto($file, '<?php exit;//' . $json);
-    @chmod($file, 0640);
-    return true;
+    try {
+        return DsjieStorage::writeJson($file, $out);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] music save refused: ' . $e->getMessage());
+        return false;
+    }
 }
 
 /** 音频地址归一化：站外地址原样，站内相对路径去掉多余前缀 */
 function music_src(string $file): string {
     $file = trim($file);
     if ($file === '') return '';
-    if (preg_match('#^https?://#i', $file)) return $file;
+    if (preg_match('#^https?://#i', $file)) return safe_link_url($file);
+    if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $file)) return ''; // javascript:/data: 等拒绝
     if (strpos($file, '..') !== false) return '';
     return ltrim(str_replace('\\', '/', $file), '/');
 }
@@ -160,6 +166,8 @@ function music_public(): array {
     }
     return [
         'enabled'  => (int)$settings['enabled'] === 1 && count($tracks) > 0,
+        // 开着但没歌：前台正常不显示，装修预览里给站长一个空状态提示
+        'empty'    => (int)$settings['enabled'] === 1 && count($tracks) === 0,
         'title'    => (string)$settings['title'],
         'volume'   => (int)$settings['volume'],
         'mode'     => (string)$settings['mode'],

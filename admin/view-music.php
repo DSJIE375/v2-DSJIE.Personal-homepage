@@ -15,6 +15,14 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
     $music = music_load();
     $back = 'index.php?p=music';
 
+    $truncNote = static function (array $pairs): string {
+        $cut = [];
+        foreach ($pairs as [$label, $raw, $limit]) {
+            if (text_grapheme_len(trim(strip_text_tags((string)$raw))) > $limit) $cut[] = $label . '（最多 ' . $limit . ' 字）';
+        }
+        return $cut ? '。注意：' . implode('、', $cut) . ' 太长，已截断保存' : '';
+    };
+
     if ($do === 'music_settings') {
         $music['settings']['enabled']       = !empty($_POST['enabled']) ? 1 : 0;
         $music['settings']['title']         = clean_text((string)($_POST['title'] ?? ''), 40);
@@ -26,13 +34,14 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
         $music['settings']['allow_download']= !empty($_POST['allow_download']) ? 1 : 0;
         $music['settings']['autoplay']      = !empty($_POST['autoplay']) ? 1 : 0;
         if ($music['settings']['title'] === '') $music['settings']['title'] = '站点音乐';
-        return music_save($music) ? '播放器设置已保存' : '保存失败：data/ 目录不可写，请执行 sh fixperm.sh';
+        return music_save($music) ? '播放器设置已保存' . $truncNote([['播放器标题', $_POST['title'] ?? '', 40]]) : '保存失败：data/ 目录不可写，请执行 sh fixperm.sh';
     }
 
     if ($do === 'music_add') {
         $title   = clean_text((string)($_POST['title'] ?? ''), 80);
         $artist  = clean_text((string)($_POST['artist'] ?? ''), 60);
-        $cover   = trim((string)($_POST['cover'] ?? ''));
+        $coverRaw = trim((string)($_POST['cover'] ?? ''));
+        $cover   = $coverRaw === '' ? '' : (safe_link_url($coverRaw) !== '' ? safe_link_url($coverRaw) : music_src($coverRaw));
         $url     = trim((string)($_POST['url'] ?? ''));
         $added   = 0;
         $errors  = [];
@@ -86,8 +95,9 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
 
         if ($added === 0 && !$errors) return '没有选择音频文件，也没有填外部地址';
         if (!music_save($music)) return '保存失败：data/ 目录不可写，请执行 sh fixperm.sh';
-        if ($errors) return '已添加 ' . $added . ' 首；有 ' . count($errors) . ' 个失败：' . implode('；', array_slice($errors, 0, 2));
-        return '已添加 ' . $added . ' 首曲目';
+        $note = $truncNote([['歌名', $_POST['title'] ?? '', 80], ['歌手', $_POST['artist'] ?? '', 60]]);
+        if ($errors) return '已添加 ' . $added . ' 首；有 ' . count($errors) . ' 个失败：' . implode('；', array_slice($errors, 0, 2)) . $note;
+        return '已添加 ' . $added . ' 首曲目' . $note;
     }
 
     if ($do === 'music_update') {
@@ -129,7 +139,8 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
 
             $music['tracks'][$i]['title'] = clean_text((string)($_POST['title'] ?? ''), 80);
             $music['tracks'][$i]['artist'] = clean_text((string)($_POST['artist'] ?? ''), 60);
-            $music['tracks'][$i]['cover'] = trim((string)($_POST['cover'] ?? ''));
+            $coverRaw = trim((string)($_POST['cover'] ?? ''));
+            $music['tracks'][$i]['cover'] = $coverRaw === '' ? '' : (safe_link_url($coverRaw) !== '' ? safe_link_url($coverRaw) : music_src($coverRaw));
             $music['tracks'][$i]['file'] = $newFile;
             $music['tracks'][$i]['lyrics'] = $newLyrics;
             if ($newAudioUpload !== '') $music['tracks'][$i]['size'] = (int)$file['size'];
@@ -142,7 +153,7 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
             }
             if ($newFile !== $oldFile) music_delete_file($oldFile);
             if ($newLyrics !== $oldLyrics) music_delete_file($oldLyrics);
-            return '曲目已更新';
+            return '曲目已更新' . $truncNote([['歌名', $_POST['title'] ?? '', 80], ['歌手', $_POST['artist'] ?? '', 60]]);
         }
         return '曲目不存在';
     }

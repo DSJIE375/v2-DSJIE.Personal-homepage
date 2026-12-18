@@ -6,8 +6,10 @@
 /** 作品（卡片可跳转；封面：图片链接显示图，未填时显示标题首字） */
 function render_works(array $d): string {
     $h = "<section class='sect'>" . sect_head('作品', 'WORKS');
+    $hasItems = false;
     foreach (ordered_content_items($d, 'works') as $w) {
-        $link = trim((string)($w['link'] ?? ''));
+        $hasItems = true;
+        $link = safe_link_url((string)($w['link'] ?? ''), true);
         $tag = $link !== '' ? 'a' : 'div';
         $attr = $link !== '' ? " href='" . e($link) . "' target='_blank' rel='noopener'" : '';
         $title = (string)($w['title'] ?? '');
@@ -19,12 +21,12 @@ function render_works(array $d): string {
         }
         $pin = content_badges_html($w);
         $meta = meta_line_html($w, 'works', 'works');
-        $h .= "<{$tag} class='wcard'{$attr}><div class='wthumb'>" . $thumb . "</div>"
+        $h .= "<{$tag} class='wcard' data-id='" . e((string)($w['id'] ?? '')) . "'{$attr}><div class='wthumb'>" . $thumb . "</div>"
             . "<div class='winfo'><h3>" . $pin . e($title) . "</h3>"
             . "<p>" . e($w['desc'] ?? '') . "</p>"
             . "<span class='wtag'>" . e($w['tech'] ?? '') . "</span>" . $meta . "</div></{$tag}>";
     }
-    if (strpos($h, "class='wcard'") === false) $h .= ui_section_empty('works');
+    if (!$hasItems) $h .= ui_section_empty('works');
     $h = fold_apply($h, 'wcard', 3);
     return $h . '</section>';
 }

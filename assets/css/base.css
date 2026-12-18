@@ -9,13 +9,23 @@ body{
 }
 body *{transition:background .3s, border-color .3s, color .3s, box-shadow .3s;}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
+/* 原生控件（日期/下拉/滚动条/复选框）跟随明暗：color-scheme 在 tokens 按 data-theme 给 */
+input,select,textarea{color-scheme:inherit;accent-color:var(--accent,var(--t1));}
 a{text-decoration:none;color:inherit;}
 svg{display:block;}
 .loader{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;}
 .ring{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--t1);animation:spin .7s linear infinite;}
 @keyframes spin{to{transform:rotate(360deg);}}
 .stage{opacity:0;}
-html[data-loaded] .loader{opacity:0;pointer-events:none;transition:opacity .5s;}
+/* 首屏揭幕兜底（纯 CSS，不依赖 JS）：正常时 home.js 在 DOM ready 后立刻加
+   data-loaded 揭幕（下方规则覆盖本动画）；万一 home.js 加载失败/被拦/无 JS，
+   2.5 秒后本动画自动把内容淡入、loader 淡出，绝不永久白屏转圈。
+   只作用于前台（body 非 .apage），后台 .stage 不受影响。 */
+body:not(.apage) .stage{animation:stage-failsafe .6s ease 2.5s both;}
+body:not(.apage) .loader{animation:loader-failsafe .5s ease 2.5s both;}
+@keyframes stage-failsafe{from{opacity:0;}to{opacity:1;}}
+@keyframes loader-failsafe{to{opacity:0;visibility:hidden;pointer-events:none;}}
+html[data-loaded] .loader{opacity:0;pointer-events:none;transition:opacity .5s;animation:none;}
 html[data-loaded] .stage{opacity:1;animation:fadeup .6s ease;}
 @keyframes fadeup{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
 body{font-weight:var(--fw,700);-webkit-text-stroke:var(--fws,0px) currentColor;}

@@ -19,14 +19,23 @@ $msg = '';
 $ok = false;
 
 $action = (string)($_GET['action'] ?? '');
-if ($action === 'confirm') {
-    $ok = feat_subscribe_confirm((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
-    $msg = $ok ? '订阅成功！之后站长发新笔记、新动态时会邮件提醒你。'
-               : '这个确认链接无效或已经用过了。回到下面重新提交一次邮箱吧。';
-} elseif ($action === 'unsubscribe') {
-    $ok = feat_subscribe_unsubscribe((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
-    $msg = $ok ? '已退订，不会再收到更新提醒邮件了。想回来随时可以重新订阅。'
-               : '这个退订链接无效，可能已经退订过了。';
+if ($action === 'confirm' || $action === 'unsubscribe') {
+    try {
+        if ($action === 'confirm') {
+            $ok = feat_subscribe_confirm((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
+            $msg = $ok ? '订阅成功！之后站长发新笔记、新动态时会邮件提醒你。'
+                       : '这个确认链接无效或已经用过了。回到下面重新提交一次邮箱吧。';
+        } else {
+            $ok = feat_subscribe_unsubscribe((string)($_GET['email'] ?? ''), (string)($_GET['token'] ?? ''));
+            $msg = $ok ? '已退订，不会再收到更新提醒邮件了。想回来随时可以重新订阅。'
+                       : '这个退订链接无效，可能已经退订过了。';
+        }
+    } catch (Throwable $e) {
+        // 订阅数据文件损坏等：如实报错，不假装链接无效
+        error_log('[dsjie] subscribe action failed: ' . $e->getMessage());
+        $ok = false;
+        $msg = '暂时没成功：站点数据出了点问题，请稍后再点一次链接，或联系站长。';
+    }
 } elseif (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (trim((string)($_POST['hp'] ?? '')) !== '') {
         $msg = '提交失败，请刷新页面重试。';
@@ -48,8 +57,13 @@ if ($action === 'confirm') {
                 sec_rate_hit($ipKey, $ip, 1000, 3600);
                 sec_rate_hit($mailKey, $email, 1000, 3600);
             }
-            $msg = $isUnsub ? feat_subscribe_request_unsubscribe($email) : feat_subscribe($email);
-            $ok = true;
+            // 邮件真发出去才提示成功；发送失败如实提示，且不计邮箱限流，可立即重发
+            [$ok, $msg] = $isUnsub
+                ? feat_subscribe_request_unsubscribe_result($email)
+                : feat_subscribe_result($email);
+            if (!$ok && function_exists('sec_rate_reset')) {
+                sec_rate_reset($mailKey, $email);
+            }
         }
     }
 }
@@ -65,13 +79,7 @@ if ($action === 'confirm') {
 <link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
 <link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
-<script>
-(function(){
-  var m=null; try{m=localStorage.getItem('dsjie_theme')}catch(e){}
-  var d=m==='dark'||((!m||m==='system')&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.setAttribute('data-theme', d?'dark':'light');
-})();
-</script>
+<?= theme_init_script($site) ?>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.75}
@@ -126,6 +134,15 @@ html[data-theme="dark"] .sb-card{background:var(--card,#161616);border-color:var
 <script>
 /* 带 #unsubscribe 打开时定位到退订卡（字体加载后位置会变，load 后再对一次） */
 (function(){function go(){if(location.hash==='#unsubscribe'){var el=document.getElementById('unsubscribe');if(el)el.scrollIntoView({block:'start'});}}go();window.addEventListener('load',function(){setTimeout(go,60);});})();
+/* 防双击：提交后立刻禁用按钮，避免重复发确认邮件 */
+document.querySelectorAll('.sb-form').forEach(function(f){
+  f.addEventListener('submit',function(){
+    if(f.dataset.sending==='1')return;
+    f.dataset.sending='1';
+    var b=f.querySelector('button[type=submit]');
+    if(b){b.disabled=true;b.textContent='正在发送…';}
+  });
+});
 </script>
 </body>
 </html>

@@ -46,8 +46,11 @@ function geo_cache_load(): array {
 
 function geo_cache_save(array $cache): void {
     if (count($cache) > 20000) $cache = array_slice($cache, -20000, null, true);
-    DsjieStorage::writeJson(geo_cache_file(), $cache,
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // 地区缓存可丢弃重建，旧缓存损坏直接覆盖
+    try {
+        DsjieStorage::writeJson(geo_cache_file(), $cache,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES, true);
+    } catch (DsjieStorageException $e) { /* 缓存写失败不影响页面 */ }
 }
 
 /** 在线地区解析是否启用（默认关闭，config.php 的 GEOIP_REMOTE_ENABLED） */

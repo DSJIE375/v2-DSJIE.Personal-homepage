@@ -2,7 +2,11 @@
 /** 后台整站配色 <style>：读站点 theme_color（空/非法返回空串 = 默认黑白灰） */
 function admin_palette(): string {
     if (!function_exists('load_data') || !function_exists('theme_palette_css')) return '';
-    $tc = trim((string)(load_data()['site']['theme_color'] ?? ''));
+    try {
+        $tc = trim((string)(load_data()['site']['theme_color'] ?? ''));
+    } catch (Throwable $e) {
+        return ''; // 主数据损坏时登录/恢复页照常打开，不在这里打挂
+    }
     if (!preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $tc)) return '';
     $hex = strlen($tc) === 4 ? '#' . $tc[1] . $tc[1] . $tc[2] . $tc[2] . $tc[3] . $tc[3] : $tc;
     return theme_palette_css($hex);
@@ -13,9 +17,14 @@ function view_login(string $err): void {
     $siteName = '';
     $site = [];
     if (function_exists('load_data')) {
-        $sd = load_data();
-        $site = (array)($sd['site'] ?? []);
-        $siteName = trim((string)($site['name'] ?? ''));
+        try {
+            $sd = load_data();
+            $site = (array)($sd['site'] ?? []);
+            $siteName = trim((string)($site['name'] ?? ''));
+        } catch (Throwable $e) {
+            // 主数据损坏也要能登录，登录后进恢复页从备份恢复
+            if ($err === '') $err = '站点数据文件已损坏：先登录，登录后会进入恢复页，可从备份恢复（原文件已保留，不会被清空）。';
+        }
     }
     if ($siteName === '') $siteName = '站点';
     if (trim((string)($site['name'] ?? '')) === '') $site['name'] = $siteName;
@@ -146,6 +155,10 @@ function field_input(array $f, string $v, array $ctx = []): void {
         }
     }
     if (!empty($f['help'])) echo '<small class="hint">' . e($f['help']) . '</small>';
+    // 字数上限明示（不加 maxlength 静默截断粘贴；超了保存时会明确提醒并截断）
+    if (in_array($t, ['text', 'textarea', 'html', 'big', 'md'], true) && function_exists('fld_limit')) {
+        echo '<small class="hint">最多 ' . fld_limit($f) . ' 字，超了保存时会提醒并截断</small>';
+    }
     // 分类/标签常用项点选
     if (!empty($ctx['chips']) && is_array($ctx['chips'])) {
         echo '<span class="chips" data-chip-for="' . e($key) . '" data-chip-mode="' . e($ctx['chip_mode'] ?? 'single') . '">';

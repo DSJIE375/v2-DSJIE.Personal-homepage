@@ -13,19 +13,35 @@ require_once __DIR__ . '/inc/i18n.php';
 require_once __DIR__ . '/inc/markdown.php';
 require_once __DIR__ . '/inc/features.php';
 require_once __DIR__ . '/theme.php';
-$data = load_data();
+try {
+    $data = load_data();
+} catch (DsjieStorageException $e) {
+    // 主数据损坏：后台要能打开登录/恢复页，先给空骨架（layout 会拦截进恢复页，
+    // post-router 只放行恢复类动作，不会拿空骨架保存）；前台保持报错，不装成空站。
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_FILENAME'] ?? ''));
+    if (strpos($script, '/admin/') === false) throw $e;
+    $GLOBALS['dsjie_data_corrupt'] = $e->getMessage();
+    $data = ['site' => [], 'about' => [], 'works' => [], 'essays' => [],
+             'gallery' => [], 'downloads' => [], 'messages' => [],
+             'updates' => [], 'friends' => [], '_sort_modes' => []];
+}
 // 自动备份到期检查（没到期几乎无开销；失败不影响打开页面）
 feat_autobackup_maybe();
 // 定时发布：还没到点的内容前台一律不出现（后台照常可见）
 $data = sched_filter_data($data);
 // 草稿兜底：status=draft / 未来 publish_at 的条目首页不渲染（helpers.php，覆盖全部内容类型）
 $data = home_filter_unpublished($data);
+// 老站缺字段按统一默认值表补齐（只补缺失，已有设置原样保留）
+$data['site'] = site_with_defaults((array)($data['site'] ?? []));
 $s = $data['site'];
+// 旧数据里可能存过 javascript: 等危险链接，展示前统一过协议白名单
+$s['contact_url'] = safe_link_url((string)$s['contact_url'], true);
+$data['site']['contact_url'] = $s['contact_url'];
 
 /* ---------- 可视化装修：先解析设置，再装配板块（板块显隐要用到） ---------- */
 require_once __DIR__ . '/inc/ui.php';
 $ui_hide = array_values(array_filter(array_map('trim', explode(',', (string)($s['ui_hide'] ?? '')))));
-$ui_sidebar = array_values(array_filter(array_map('trim', explode(',', (string)($s['ui_sidebar'] ?? 'online,socials,icp')))));
+$ui_sidebar = array_values(array_filter(array_map('trim', explode(',', (string)$s['ui_sidebar']))));
 $ui = [
     'hide' => $ui_hide,
     'sidebar' => $ui_sidebar,
@@ -46,23 +62,28 @@ $site_version = hash('sha256', (string)json_encode($s, JSON_UNESCAPED_UNICODE | 
 $about_html = $sections[0]['html'];
 $enc = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
-// 头像：优先显示上传的图片，未上传则显示文字
+// 头像：优先显示上传的图片，未上传则显示文字。
+// 例外：头像图还是示例默认 logo、站长又填了文字头像时，文字优先——
+// 否则清单打了勾，前台却一直是默认 logo。
 $avimg = trim((string)($s['avatar_img'] ?? ''));
+$avtext = trim((string)($s['avatar'] ?? ''));
+if ($avtext !== '' && strpos($avimg, 'assets/brand/dsjie-logo') !== false) $avimg = '';
+if ($avimg !== '' && safe_link_url($avimg) === '') $avimg = '';
 $avatar_html = $avimg !== ''
     ? "<img src='" . e($avimg) . "' alt='" . e($s['name']) . "'>"
-    : e((string)($s['avatar'] ?? ''));
+    : e($avtext);
 
 // 口号（打字机两句）/ 欢迎语 / 博客按钮 / ICP + 公安备案
 $sl1 = trim((string)($s['slogan1'] ?? ($s['slogan'] ?? '')));
 $sl2 = trim((string)($s['slogan2'] ?? ''));
 $welcome = trim((string)($s['welcome'] ?? ''));
 $blog_text = trim((string)($s['blog_text'] ?? ''));
-$blog_url = trim((string)($s['blog_url'] ?? ''));
+$blog_url = safe_link_url((string)($s['blog_url'] ?? ''), true);
 $icp_t = trim((string)($s['icp_text'] ?? ''));
-$icp_u = trim((string)($s['icp_url'] ?? ''));
+$icp_u = safe_link_url((string)($s['icp_url'] ?? ''), true);
 if ($icp_u === '') $icp_u = 'https://beian.miit.gov.cn/';
 $gp_t = trim((string)($s['gp_text'] ?? ''));
-$gp_u = trim((string)($s['gp_url'] ?? ''));
+$gp_u = safe_link_url((string)($s['gp_url'] ?? ''), true);
 if ($gp_u === '') $gp_u = 'https://beian.mps.gov.cn/#/query/webSearch/';
 
 $icp_links = [];
@@ -108,10 +129,11 @@ if ($bg !== '' && !preg_match('/[\x00-\x1f\'"\\\\]/', $bg)) {
         $bg = substr($bg, 1);
     }
     /* 背景调节（装修中心站长默认，访客可在外观面板本地覆盖）：
-       bg_blur = 毛玻璃模糊 0-20px（默认 0）；bg_opacity = 面板实底程度 0-90%（默认 40，越小壁纸透出越多）。
-       遮罩随面板联动：桌面 45→30、手机 45→32，面板调透遮罩同步减淡。 */
+       bg_blur = 毛玻璃模糊 0-20px（默认 0）；bg_opacity = 面板实底程度 35-90%（默认 40，越小壁纸透出越多）。
+       下限 35%：再透文字就直接压在图上，亮图/暗图都可能读不了（老数据存的更低值也按 35 渲染）。
+       遮罩随面板联动，面板调透遮罩同步减淡。 */
     $bgBlur = isset($s['bg_blur']) && is_numeric($s['bg_blur']) ? max(0, min(20, (int)$s['bg_blur'])) : 0;
-    $bgPanel = isset($s['bg_opacity']) && is_numeric($s['bg_opacity']) ? max(0, min(90, (int)$s['bg_opacity'])) : 40;
+    $bgPanel = isset($s['bg_opacity']) && is_numeric($s['bg_opacity']) ? max(35, min(90, (int)$s['bg_opacity'])) : 40;
     $bgVars = ':root{--bg-blur:' . $bgBlur . 'px;--bg-panel:' . $bgPanel . '%;'
             . '--bg-mask:calc(var(--bg-panel)*0.67);--bg-mask-m:calc(var(--bg-panel)*0.71);'
             . '--bg-panel-strong:calc(var(--bg-panel) + 10%);}';
@@ -168,7 +190,8 @@ $svgmap = [
 */
 $socials_html = '';
 foreach ((array)($s['socials'] ?? []) as $it) {
-  $url = trim((string)($it['url'] ?? ''));
+  if (!is_array($it)) continue;
+  $url = safe_link_url((string)($it['url'] ?? ''), true);
   $lb  = trim((string)($it['label'] ?? ''));
   if ($lb === '') continue;
   if ($url === '') $url = '#';

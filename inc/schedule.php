@@ -12,13 +12,33 @@ function sched_types(): array {
     return ['works', 'essays', 'gallery', 'updates', 'downloads', 'friends'];
 }
 
-/** 解析发布时间；空或非法返回 0 */
+/**
+ * 解析发布时间；空或非法返回 0。
+ * 严格校验：2026-02-30、2026-13-01、25:00 这类不存在的日期/时间直接判非法，
+ * 不再被 strtotime 悄悄滚到下个月（填错就该报错，而不是变成立即/错时发布）。
+ * 接受 YYYY-MM-DD[ HH:MM[:SS]]（分隔符 - / . 与 T 都认）。
+ */
 function sched_time($value): int {
+    if (!is_string($value) && !is_int($value)) return 0;
     $v = trim((string)$value);
     if ($v === '') return 0;
-    $v = str_replace(['/', '.'], '-', $v);
-    $ts = strtotime($v);
+    $v = str_replace(['/', '.', 'T'], ['-', '-', ' '], $v);
+    if (!preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/', $v, $m)) return 0;
+    $y = (int)$m[1]; $mo = (int)$m[2]; $d = (int)$m[3];
+    $h = isset($m[4]) && $m[4] !== '' ? (int)$m[4] : 0;
+    $mi = isset($m[5]) && $m[5] !== '' ? (int)$m[5] : 0;
+    $se = isset($m[6]) && $m[6] !== '' ? (int)$m[6] : 0;
+    if (!checkdate($mo, $d, $y) || $h > 23 || $mi > 59 || $se > 59) return 0;
+    $ts = mktime($h, $mi, $se, $mo, $d, $y);
     return $ts === false ? 0 : $ts;
+}
+
+/** 归一化发布时间字符串；非法返回 null（空串返回空串 = 立即发布） */
+function sched_normalize($value): ?string {
+    if (!is_string($value) && !is_int($value)) return null;
+    if (trim((string)$value) === '') return '';
+    $ts = sched_time($value);
+    return $ts > 0 ? date('Y-m-d H:i', $ts) : null;
 }
 
 /** live=已发布 / scheduled=待发布 */

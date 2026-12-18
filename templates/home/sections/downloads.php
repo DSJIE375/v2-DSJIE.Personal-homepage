@@ -9,7 +9,7 @@ function render_downloads(array $d): string {
     $hasItems = false;
     foreach (ordered_content_items($d, 'downloads') as $f) {
         $hasItems = true;
-        $file = trim((string)($f['file'] ?? ''));
+        $file = safe_link_url(trim((string)($f['file'] ?? ''))); // 老数据里的 javascript: 等不进 data-url
         $note = trim((string)($f['note'] ?? ''));
         $size = '';
         if ($file !== '') {
@@ -29,7 +29,7 @@ function render_downloads(array $d): string {
             $dsize = $note;
         }
         $pin = content_badges_html($f);
-        $h .= "<div class='drow brand-watermark'><div class='dinfo'>"
+        $h .= "<div class='drow brand-watermark' data-id='" . e((string)($f['id'] ?? '')) . "'><div class='dinfo'>"
             . "<span class='dname'>" . $pin . e($f['title'] ?? '') . '</span>'
             . "<span class='dsize'>" . e($dsize) . '</span></div>'
             . ($file !== '' ? "<button class='dbtn' type='button' data-url='" . e($file) . "' data-name='" . e($f['title'] ?? '') . "'>下载</button>" : '<span class="dwait">敬请期待</span>') . '</div>';

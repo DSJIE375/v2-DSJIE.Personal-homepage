@@ -58,13 +58,13 @@
       var b = parseInt(cs.getPropertyValue('--bg-blur'), 10);
       var p = parseInt(cs.getPropertyValue('--bg-panel'), 10);
       if (!isNaN(b)) bgDefault.blur = Math.max(0, Math.min(20, b));
-      if (!isNaN(p)) bgDefault.panel = Math.max(0, Math.min(90, p));
+      if (!isNaN(p)) bgDefault.panel = Math.max(35, Math.min(90, p));
     } catch (e) {}
   })();
   function clampBg(k, v) {
     var n = parseInt(v, 10);
     if (isNaN(n)) return k === 'bgBlur' ? bgDefault.blur : bgDefault.panel;
-    return k === 'bgBlur' ? Math.max(0, Math.min(20, n)) : Math.max(0, Math.min(90, n));
+    return k === 'bgBlur' ? Math.max(0, Math.min(20, n)) : Math.max(35, Math.min(90, n)); /* 面板下限35%保可读 */
   }
   function applyBg() {
     if (!hasBg()) return;
@@ -117,8 +117,8 @@
       '<div class="lk-sec"><div class="lk-label">行距 <b data-v="lh"></b></div><input class="lk-range" type="range" min="100" max="180" step="5" data-k="lh" aria-label="行距"></div>' +
       (hasBg()
         ? '<div class="lk-sec"><div class="lk-label">背景模糊 <b data-v="bgBlur"></b></div><input class="lk-range" type="range" min="0" max="20" step="1" data-k="bgBlur" aria-label="背景模糊">' +
-          '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="0" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
-          '<div class="lk-fx-note" style="margin-top:5px">面板越透，壁纸透出越多</div></div>'
+          '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="35" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
+          '<div class="lk-fx-note" style="margin-top:5px">面板越透，壁纸透出越多（最低 35%，保证文字看得清）</div></div>'
         : '') +
       '<div class="lk-sec"><div class="lk-label">视觉特效</div><div class="lk-fx">' +
       '<div class="lk-fx-row"><span>樱花飘落</span><button type="button" class="lk-switch" data-fx="sakura" role="switch" aria-label="樱花飘落"></button></div>' +
@@ -135,7 +135,7 @@
       '<div class="lk-fx-note">季节自动开时，飘落按季节选</div>' +
       '</div></div>' +
       '<button type="button" class="lk-clear">清除本地记录</button>' +
-      '<div class="lk-clear-confirm" hidden><p>会清掉：首次访问引导、隐私同意、外观与特效偏好、节日横幅关闭记录、语言与音乐偏好、点赞与留言草稿等本机记录。<br>不会清：登录状态（后台登录保持）、隐私统计拒绝选择。</p>' +
+      '<div class="lk-clear-confirm" hidden><p>会清掉：首次访问引导、隐私同意、外观与特效偏好、节日横幅关闭记录、语言与音乐偏好、点赞与留言草稿、后台草稿与后台收藏、PWA 离线缓存等本机记录。主题/字号与后台共用，后台外观也会一起恢复默认。<br>不会清：登录状态（后台登录保持）、隐私统计拒绝选择。</p>' +
       '<div class="lk-clear-btns"><button type="button" class="lk-clear-yes">确认清除</button><button type="button" class="lk-clear-no">取消</button></div></div>' +
       '<button type="button" class="lk-reset">恢复默认外观</button>';
     document.body.appendChild(pop);
@@ -222,24 +222,39 @@
     showTip('已恢复默认外观');
   }
 
-  /* 清除本地记录：只清访客偏好/引导类键，绝不清登录状态与隐私拒绝选择 */
+  /* 清除本地记录：只清访客偏好/引导类键，绝不清登录状态与隐私拒绝选择。
+     补漏：后台草稿（dsjie_admin_draft_*）、后台收藏、旧版引导键（dsjie_tour_v1~v5）、PWA 离线缓存。
+     防写回：置 __dsjieLocalCleared，音乐播放进度等周期写入在本页内停写，刷新后才重新记。 */
   function clearLocalRecords() {
+    window.__dsjieLocalCleared = true;
     var exact = ['dsjie_guide','dsjie_tour_v6','dsjie_privacy_ack','dsjie_accent','dsjie_fs','dsjie_fw','dsjie_lh',
       'dsjie_bg_blur','dsjie_bg_panel','dsjie_theme','dsjie_font','dsjie_lang','dsjie_fx','dsjie_pwa_dismissed',
       'dsjie_votes','dsjie_guestbook_v1','dsjie_analytics_visitor','dsjie_uid','dsjie_seen_release',
+      'dsjie_admin_favs',
       'mz-mode','mz-vol','mz-mute','mz-collapsed','mz-last'];
-    var prefixes = ['dsjie_festival_off_'];
+    var prefixes = ['dsjie_festival_off_', 'dsjie_admin_draft_', 'dsjie_tour_'];
     try {
       exact.forEach(function (k) { localStorage.removeItem(k); });
       var drop = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i) || '';
+        if (k === 'dsjie_optout') continue; // 隐私拒绝选择永远保留
         if (prefixes.some(function (p) { return k.indexOf(p) === 0; })) drop.push(k);
       }
       drop.forEach(function (k) { localStorage.removeItem(k); });
-      sessionStorage.removeItem('dsjie_analytics_page');
-      sessionStorage.removeItem('liveYW'); sessionStorage.removeItem('liveYD');
+      var sdrop = [];
+      for (var j = 0; j < sessionStorage.length; j++) {
+        var sk = sessionStorage.key(j) || '';
+        if (sk.indexOf('dsjie_') === 0 || sk === 'liveYW' || sk === 'liveYD') sdrop.push(sk);
+      }
+      sdrop.forEach(function (k) { sessionStorage.removeItem(k); });
     } catch (e) {}
+    /* PWA 离线缓存一并清（只清本站 dsjie-sw-*，不动别的站） */
+    if (window.caches && caches.keys) {
+      caches.keys().then(function (keys) {
+        keys.forEach(function (k) { if (k.indexOf('dsjie-sw-') === 0) caches.delete(k); });
+      }).catch(function () {});
+    }
     /* 不动任何 cookie：后台登录 session 与 dsjie_optout 隐私选择都保留 */
     var c = pop && pop.querySelector('.lk-clear-confirm'); if (c) c.hidden = true;
     showTip('本地记录已清除，刷新页面后生效');

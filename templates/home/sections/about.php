@@ -7,7 +7,7 @@
 function render_about(array $d): string {
     $a = $d['about'];
     $intro = trim((string)($a['intro'] ?? ''));
-    $intro = strip_tags($intro, '<strong><em><br><a><code>');
+    $intro = sanitize_simple_html($intro);
     $skills = '';
     $skillNames = [];
     foreach (parse_radar((string)($a['radar'] ?? '')) as $point) {

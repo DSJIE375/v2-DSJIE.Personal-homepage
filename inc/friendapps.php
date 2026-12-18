@@ -48,42 +48,52 @@ function fa_add(array $in): array {
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不正确', ''];
     if ($avatar !== '' && !valid_resource_url($avatar)) return [false, '头像地址无效', ''];
 
-    $rows = fa_load();
-    // 同一网址重复提交：更新而不是堆积
-    foreach ($rows as $i => $row) {
-        if (rtrim((string)($row['url'] ?? ''), '/') === rtrim($url, '/')) {
-            if (($row['status'] ?? '') === 'pending') {
-                $rows[$i]['name'] = $name;
-                $rows[$i]['desc'] = $desc;
-                $rows[$i]['avatar'] = $avatar;
-                $rows[$i]['email'] = $email;
-                $rows[$i]['time'] = now_str();
-                fa_save($rows);
-                return [true, '已更新你的申请，请等待站长审核', (string)($row['id'] ?? '')];
+    // 锁内读-改-写：并发申请不互相覆盖；文件损坏报错停手，不把空名单写回
+    try {
+        return DsjieStorage::withLock(fa_file(), static function () use ($name, $url, $desc, $avatar, $email) {
+            $rows = DsjieStorage::readJson(fa_file(), []);
+            if (!is_array($rows)) $rows = [];
+            // 同一网址重复提交：更新而不是堆积
+            foreach ($rows as $i => $row) {
+                if (rtrim((string)($row['url'] ?? ''), '/') === rtrim($url, '/')) {
+                    if (($row['status'] ?? '') === 'pending') {
+                        $rows[$i]['name'] = $name;
+                        $rows[$i]['desc'] = $desc;
+                        $rows[$i]['avatar'] = $avatar;
+                        $rows[$i]['email'] = $email;
+                        $rows[$i]['time'] = now_str();
+                        return fa_save($rows)
+                            ? [true, '已更新你的申请，请等待站长审核', (string)($row['id'] ?? '')]
+                            : [false, '提交失败：服务器无法保存申请，请稍后再试。', ''];
+                    }
+                    if (($row['status'] ?? '') === 'approved') {
+                        return [false, '这个网址已经在友链里了', (string)($row['id'] ?? '')];
+                    }
+                }
             }
-            if (($row['status'] ?? '') === 'approved') {
-                return [false, '这个网址已经在友链里了', (string)($row['id'] ?? '')];
-            }
-        }
+            $id = 'fa' . bin2hex(random_bytes(9));
+            array_unshift($rows, [
+                'id' => $id,
+                'name' => $name,
+                'url' => $url,
+                'desc' => $desc,
+                'avatar' => $avatar,
+                'email' => $email,
+                'time' => now_str(),
+                'status' => 'pending',
+                'note' => '',
+                'ip' => function_exists('sec_client_ip') ? sec_client_ip() : '',
+            ]);
+            if (count($rows) > 500) $rows = array_slice($rows, 0, 500);
+            return fa_save($rows)
+                ? [true, '提交成功，站长审核通过后会显示在友链里', $id]
+                : [false, '提交失败：服务器无法保存申请，请稍后再试。', ''];
+        });
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] friend app add refused: ' . $e->getMessage());
+        return [false, '提交失败：站点数据出了点问题，请稍后再试，或联系站长。', ''];
     }
-    $id = 'fa' . bin2hex(random_bytes(9));
-    array_unshift($rows, [
-        'id' => $id,
-        'name' => $name,
-        'url' => $url,
-        'desc' => $desc,
-        'avatar' => $avatar,
-        'email' => $email,
-        'time' => now_str(),
-        'status' => 'pending',
-        'note' => '',
-        'ip' => function_exists('sec_client_ip') ? sec_client_ip() : '',
-    ]);
-    if (count($rows) > 500) $rows = array_slice($rows, 0, 500);
-    fa_save($rows);
-    return [true, '提交成功，站长审核通过后会显示在友链里', $id];
 }
-
 function fa_pending_count(): int {
     $n = 0;
     foreach (fa_load() as $row) {
@@ -120,23 +130,30 @@ function fa_notify_review(array $row, string $status, string $note = ''): bool {
 
 function fa_update(string $id, string $status, string $note = ''): bool {
     if (!in_array($status, ['pending', 'approved', 'rejected'], true)) return false;
-    $rows = fa_load();
     $changedRow = null;
-    foreach ($rows as $i => $row) {
-        if ((string)($row['id'] ?? '') !== $id) continue;
-        $prev = (string)($row['status'] ?? 'pending');
-        $rows[$i]['status'] = $status;
-        $rows[$i]['note'] = clean_text($note, 200);
-        $rows[$i]['reviewed_at'] = now_str();
-        if ($prev !== $status) $changedRow = $rows[$i];
-        break;
-    }
-    if ($changedRow === null && !array_filter($rows, static function ($r) use ($id) {
-        return (string)($r['id'] ?? '') === $id;
-    })) {
+    try {
+        $ok = DsjieStorage::withLock(fa_file(), static function () use ($id, $status, $note, &$changedRow) {
+            $rows = DsjieStorage::readJson(fa_file(), []);
+            if (!is_array($rows)) $rows = [];
+            $found = false;
+            foreach ($rows as $i => $row) {
+                if ((string)($row['id'] ?? '') !== $id) continue;
+                $found = true;
+                $prev = (string)($row['status'] ?? 'pending');
+                $rows[$i]['status'] = $status;
+                $rows[$i]['note'] = clean_text($note, 200);
+                $rows[$i]['reviewed_at'] = now_str();
+                if ($prev !== $status) $changedRow = $rows[$i];
+                break;
+            }
+            if (!$found) return false;
+            return fa_save($rows);
+        });
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] friend app update refused: ' . $e->getMessage());
         return false;
     }
-    if (!fa_save($rows)) return false;
+    if (!$ok) return false;
     // 状态真正变化时才发审核邮件，避免重复点击重复发信
     if ($changedRow !== null) {
         try {
@@ -156,10 +173,18 @@ function fa_find(string $id): ?array {
 }
 
 function fa_delete(string $id): bool {
-    $rows = fa_load();
-    $kept = array_values(array_filter($rows, static function ($r) use ($id) {
-        return (string)($r['id'] ?? '') !== $id;
-    }));
-    if (count($kept) === count($rows)) return false;
-    return fa_save($kept);
+    try {
+        return DsjieStorage::withLock(fa_file(), static function () use ($id) {
+            $rows = DsjieStorage::readJson(fa_file(), []);
+            if (!is_array($rows)) $rows = [];
+            $kept = array_values(array_filter($rows, static function ($r) use ($id) {
+                return (string)($r['id'] ?? '') !== $id;
+            }));
+            if (count($kept) === count($rows)) return false;
+            return fa_save($kept);
+        });
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] friend app delete refused: ' . $e->getMessage());
+        return false;
+    }
 }

@@ -206,12 +206,26 @@
       lastSpark = { x: x, y: y };
     }
   }
+  /* 触摸节流：与鼠标同一套距离门槛 + 50ms 时间门槛 + 只跟第一根手指，
+     滑动时不再每帧每指各喷一堆粒子（中低端机掉帧主因） */
+  var lastTouchFx = 0;
   function onTouchMove(e) {
-    if (!e.touches) return;
-    for (var i = 0; i < e.touches.length; i++) {
-      if (state.maple) spawnLeaf(e.touches[i].clientX, e.touches[i].clientY);
-      if (state.sparkle) spawnSpark(e.touches[i].clientX, e.touches[i].clientY);
+    if (!e.touches || !e.touches.length) return;
+    var now = Date.now();
+    if (now - lastTouchFx < 50) return;
+    var t = e.touches[0];
+    var spawned = false;
+    if (state.maple && Math.hypot(t.clientX - lastLeaf.x, t.clientY - lastLeaf.y) > 22) {
+      spawnLeaf(t.clientX, t.clientY);
+      lastLeaf = { x: t.clientX, y: t.clientY };
+      spawned = true;
     }
+    if (state.sparkle && Math.hypot(t.clientX - lastSpark.x, t.clientY - lastSpark.y) > 16) {
+      spawnSpark(t.clientX, t.clientY);
+      lastSpark = { x: t.clientX, y: t.clientY };
+      spawned = true;
+    }
+    if (spawned) lastTouchFx = now;
   }
 
   /* ---------- 点击气泡 ---------- */

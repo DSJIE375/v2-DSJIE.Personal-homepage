@@ -22,6 +22,18 @@ function error_site_name(): string {
     return $name !== '' ? $name : 'DSJIE';
 }
 
+/** 站长默认主题（装修中心 ui_default_theme；读不到按 system） */
+function error_default_theme(): string {
+    $file = __DIR__ . '/data/content.json';
+    if (is_file($file)) {
+        $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($file));
+        $j = json_decode((string)$raw, true);
+        $v = is_array($j) ? strtolower(trim((string)($j['site']['ui_default_theme'] ?? 'system'))) : 'system';
+        if (in_array($v, ['dark', 'light', 'system'], true)) return $v;
+    }
+    return 'system';
+}
+
 /** 站点 Logo 地址：优先站点设置 site.logo，未填用自带品牌图；都没有返回空（回退首字母） */
 function error_site_logo(string $base): string {
     $file = __DIR__ . '/data/content.json';
@@ -49,16 +61,33 @@ function error_art(int $code): string {
     return "  /\\_/\\\n ( o.o )\n  > ^ <\n (___)";
 }
 
+/** 站点根在 URL 里的前缀（'' = 域名根，'/sub' = 子目录部署） */
+function error_base_path(): string {
+    $docRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    $here = realpath(__DIR__);
+    if ($docRoot !== false && $here !== false
+        && ($here === $docRoot || strpos($here, $docRoot . DIRECTORY_SEPARATOR) === 0)) {
+        $rel = trim(str_replace('\\', '/', substr($here, strlen($docRoot))), '/');
+        return $rel === '' ? '' : '/' . $rel;
+    }
+    // 兜底：SCRIPT_NAME 指向真实 .php 入口时取其目录；深路径 404 时
+    // SCRIPT_NAME 可能是 /a/b/c（无 .php），那不是站点根，按域名根处理。
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (preg_match('#\.php$#i', $script)) {
+        $dir = rtrim(dirname($script), '/');
+        if (preg_match('#/admin$#', $dir)) $dir = rtrim(dirname($dir), '/');
+        return ($dir === '.' || $dir === '/') ? '' : $dir;
+    }
+    return '';
+}
+
 /**
  * 错误页入口（403.php / 404.php / 500.php 专用，站内调用仍用 error_page()）。
- * 宝塔等 Nginx 若开了 fastcgi_intercept_errors，PHP 返回 403/404/500 时正文会被
- * Nginx 默认页替换（error_page 指 .php 绕一圈还是默认页），且程序常被 open_basedir
- * 限制、改不了服务器配置。曾试 X-Accel-Redirect 内部跳静态页，实测在宝塔上没生效
- * （可能被 fastcgi_ignore_headers 忽略或拦截优先）。现解法：Nginx 下直接 readfile
- * 输出同名静态页（403.html 等）内容，状态码用 200——200 不触发错误拦截，正文能
- * 真正显示；代价是经 .php 入口时状态码不准（软 404）。最推荐的配法仍是 Nginx
- * error_page 直接指向 .html，那样状态码由 error_page 保留、完全正确（见部署说明）。
- * 非 Nginx（Apache 等）或静态页缺失时走动态渲染，带真实状态码和站点名。
+ * 状态码一律返回真实值（403/404/500），不再用 200 换正文（软 404 伤 SEO）。
+ * Nginx 下直接输出同名静态页（403.html 等，链接为绝对路径，深路径也能回首页；
+ * 子目录部署时把绝对路径换成站点前缀）。若宝塔开了 fastcgi_intercept_errors
+ * 且正文被 Nginx 默认页替换，请按部署说明把 error_page 指向 .html 静态页
+ * （状态码由 error_page 保留）或关闭拦截。非 Nginx 走动态渲染，带站点名。
  */
 function error_page_entry(int $code, string $title, string $desc = ''): void {
     $software = strtolower((string)($_SERVER['SERVER_SOFTWARE'] ?? ''));
@@ -66,12 +95,26 @@ function error_page_entry(int $code, string $title, string $desc = ''): void {
     if (!headers_sent()
         && strpos($software, 'nginx') !== false
         && is_file($static)) {
-        http_response_code(200); // 避免 fastcgi_intercept_errors 拦截替换正文（取舍见上）
+        http_response_code($code);
         header('Content-Type: text/html; charset=UTF-8');
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: SAMEORIGIN');
         header('Referrer-Policy: strict-origin-when-cross-origin');
-        readfile($static);
+        $base = error_base_path();
+        // 静态页也跟站长默认主题：把默认主题注入进去再输出
+        $html = (string)@file_get_contents($static);
+        $html = str_replace('<script>(function(){var m=null;',
+            '<script>window.__DSJIE_DEFAULT_THEME=' . json_encode(error_default_theme()) . ';</script><script>(function(){var m=null;',
+            $html);
+        if ($base === '') {
+            echo $html;
+        } else {
+            echo str_replace(
+                ['href="/"', 'href="/privacy.php"', 'src="/assets/'],
+                ['href="' . $base . '/"', 'href="' . $base . '/privacy.php"', 'src="' . $base . '/assets/'],
+                $html
+            );
+        }
         return;
     }
     error_page($code, $title, $desc);
@@ -88,10 +131,8 @@ function error_page(int $code, string $title, string $desc = '', array $actions 
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
     }
-    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? '/404.php'));
-    $dir = rtrim(dirname($script), '/');
-    if (preg_match('#/admin$#', $dir)) $dir = rtrim(dirname($dir), '/');   // 后台里调用时回站点根
-    $base = ($dir === '.' || $dir === '/') ? '' : $dir;
+    // 回首页用绝对路径（深路径 /a/b/c 下相对路径会解析错）；子目录部署带前缀
+    $base = error_base_path();
     $site = error_site_name();
     $logo = error_site_logo($base);
     $siteInitial = function_exists('mb_substr') ? mb_substr($site, 0, 1, 'UTF-8') : (preg_match('/^./us', $site, $im) ? $im[0] : 'D');
@@ -117,10 +158,10 @@ function error_page(int $code, string $title, string $desc = '', array $actions 
 <title><?= $code ?> · <?= htmlspecialchars($title, ENT_QUOTES, 'UTF-8') ?></title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
-<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>
+<script>window.__DSJIE_DEFAULT_THEME=<?= json_encode(error_default_theme()) ?>;</script><script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var mode=(m==="dark"||m==="light")?m:(window.__DSJIE_DEFAULT_THEME||"system");var d=mode==="dark"||(mode==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.removeAttribute("media");meta.setAttribute("content",d?"#0a0a0a":"#ffffff");}})();</script>
 <style>
-:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#6b7280;--t3:#9ca3af;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;}
-html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#a3a3a3;--t3:#737373;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;}
+:root{--bg:#ffffff;--tint:#f3f4f6;--card:#ffffff;--t1:#111827;--t2:#4b5563;--t3:#5f6b7a;--border:#e5e7eb;--btnbg:#111827;--btntx:#ffffff;color-scheme:light;}
+html[data-theme="dark"]{--bg:#0a0a0a;--tint:#171717;--card:#171717;--t1:#f5f5f5;--t2:#b8b8b8;--t3:#949494;--border:#2a2a2a;--btnbg:#f5f5f5;--btntx:#111827;color-scheme:dark;}
 *{box-sizing:border-box;}
 body{
   margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;
