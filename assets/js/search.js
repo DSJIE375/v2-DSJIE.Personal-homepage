@@ -12,7 +12,7 @@
   var SECTIONS = window.__SECTIONS || [];
   var SECTION_LABELS = {
     about: '关于', works: '作品', essays: '笔记', gallery: '图库', updates: '动态',
-    friends: '友链', downloads: '下载', guestbook: '留言', app: 'App', copyright: '版权'
+    friends: '友链', downloads: '下载', guestbook: '留言', app: 'App', year: '回顾', copyright: '版权'
   };
   var root = null, input = null, body = null, foot = null, live = null;
   var items = [], active = 0, timer = null, seq = 0, lastQuery = '', opened = false;
@@ -35,6 +35,7 @@
       downloads: "<path d='M12 3v12'/><path d='M7 10l5 5 5-5'/><path d='M5 21h14'/>",
       messages: "<path d='M4 5h16v11H9l-5 4z'/>",
       app: "<rect x='5' y='2.5' width='14' height='19' rx='3'/><path d='M9 5.5h6M11 18.5h2'/>",
+      year: "<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4'/><path d='M8 15h3M8 18h5'/>",
       copyright: "<path d='M3 12h18'/><path d='M12 3v18'/><circle cx='12' cy='12' r='8'/>",
       jump: "<path d='M5 12h14'/><path d='M13 6l6 6-6 6'/>"
     };

@@ -14,8 +14,10 @@
   var KEY = 'dsjie_fx';
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var KEYS = ['sakura', 'maple', 'bubble', 'snow', 'firefly', 'heart', 'sparkle', 'rain', 'rise', 'confetti', 'season'];
-  var DEFAULTS = { sakura: !reduced, maple: !reduced, bubble: !reduced, snow: false, firefly: false,
-    heart: false, sparkle: false, rain: false, rise: false, confetti: !reduced, season: false };
+  /* 站长定版默认（2026-12-18）：枫叶跟随/星光拖尾/点击气泡/点击爱心/雨滴/萤火虫/
+     生日纸屑/季节自动开，樱花/雪花/气泡上升关（季节自动会按月份接管飘落类） */
+  var DEFAULTS = { sakura: false, maple: !reduced, bubble: !reduced, snow: false, firefly: !reduced,
+    heart: !reduced, sparkle: !reduced, rain: !reduced, rise: false, confetti: !reduced, season: !reduced };
   var state = load();
 
   function load() {

@@ -123,6 +123,7 @@ function s_section_jump(array $d, string $q): array {
         'downloads' => ['下载', 'downloads', '文件'],
         'guestbook' => ['留言', 'guestbook', '留言板'],
         'app' => ['app', '应用', '安装包'],
+        'year' => ['回顾', '年度回顾', 'year', '这一年'],
         'copyright' => ['版权', 'copyright', '声明'],
     ];
     $hits = [];

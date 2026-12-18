@@ -78,7 +78,10 @@ function lbRender(){
   if(!c) return;
   lb.querySelector('.lbimg').innerHTML = c.querySelector('.gimg').outerHTML;
   var cap = c.querySelector('p'), dt = c.querySelector('.gdate');
-  lb.querySelector('.lbcap').innerHTML = (cap ? cap.textContent : '') + (dt ? '<i>' + dt.textContent + '</i>' : '');
+  var exif = c.getAttribute('data-exif') || '';
+  lb.querySelector('.lbcap').innerHTML = (cap ? cap.textContent : '') + (dt ? '<i>' + dt.textContent + '</i>' : '')
+    + (exif ? '<span class="lbexif"></span>' : '');
+  if (exif) lb.querySelector('.lbexif').textContent = exif;
   lb.querySelector('.lbno').textContent = (lbIdx + 1) + ' / ' + lbList.length;
   var multi = lbList.length > 1;
   lb.querySelector('.lbprev').style.display = multi ? '' : 'none';
@@ -381,7 +384,7 @@ document.addEventListener('click', function(e){
 function render(i){
   cur = ((i % N) + N) % N;
   var s = SECTIONS[cur].html;
-  var sectionLabels = {about:'关于',works:'作品',essays:'笔记',gallery:'图库',updates:'动态',friends:'友链',downloads:'下载',guestbook:'留言',app:'App',copyright:'版权'};
+  var sectionLabels = {about:'关于',works:'作品',essays:'笔记',gallery:'图库',updates:'动态',friends:'友链',downloads:'下载',guestbook:'留言',app:'App',year:'回顾',copyright:'版权'};
   analyticsTrack('section_view',sectionLabels[SECTIONS[cur].id] || SECTIONS[cur].id,SECTIONS[cur].id);
   document.documentElement.setAttribute('data-section', SECTIONS[cur].id);
   mainScroll.innerHTML = s;mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");

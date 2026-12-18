@@ -17,7 +17,7 @@
   if (isPreview) window.__PREVIEW_MODE__ = true;
 
   /* ---------- 1. 导航同步 ---------- */
-  var LEGACY_IDS = ['about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'guestbook', 'app', 'copyright'];
+  var LEGACY_IDS = ['about', 'works', 'essays', 'gallery', 'updates', 'friends', 'downloads', 'guestbook', 'app', 'year', 'copyright'];
 
   function syncNav() {
     var idx = {};

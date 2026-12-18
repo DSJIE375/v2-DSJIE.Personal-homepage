@@ -11,7 +11,7 @@
   window.__dsjieLookReady = true;
 
   var d = document.documentElement;
-  var KEYS = { accent: 'dsjie_accent', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh' };
+  var KEYS = { accent: 'dsjie_accent', fs: 'dsjie_fs', fw: 'dsjie_fw', lh: 'dsjie_lh', bgBlur: 'dsjie_bg_blur', bgPanel: 'dsjie_bg_panel' };
   var PRESETS = ['#111827', '#ff6900', '#2563eb', '#0f766e', '#b45309', '#9d174d', '#6d28d9'];
   var pop = null, opened = false, curBtn = null;
   var accentFrame = 0, pendingAccent = '';
@@ -46,6 +46,31 @@
   function applyLh(v) {
     var n = parseInt(v, 10) || 100;
     if (n === 100) d.style.removeProperty('--lhs'); else d.style.setProperty('--lhs', String(n / 100));
+  }
+
+  /* ---------- 背景模糊/面板实底（站长设了背景图才有；访客本地覆盖） ---------- */
+  function hasBg() { return !!document.getElementById('siteBgCss'); }
+  /* 站长默认值在 setup.php 输出的 :root 变量里；必须在套用本地值之前读 */
+  var bgDefault = { blur: 4, panel: 45 };
+  (function () {
+    try {
+      var cs = window.getComputedStyle(d);
+      var b = parseInt(cs.getPropertyValue('--bg-blur'), 10);
+      var p = parseInt(cs.getPropertyValue('--bg-panel'), 10);
+      if (!isNaN(b)) bgDefault.blur = Math.max(0, Math.min(20, b));
+      if (!isNaN(p)) bgDefault.panel = Math.max(0, Math.min(90, p));
+    } catch (e) {}
+  })();
+  function clampBg(k, v) {
+    var n = parseInt(v, 10);
+    if (isNaN(n)) return k === 'bgBlur' ? bgDefault.blur : bgDefault.panel;
+    return k === 'bgBlur' ? Math.max(0, Math.min(20, n)) : Math.max(0, Math.min(90, n));
+  }
+  function applyBg() {
+    if (!hasBg()) return;
+    var b = ls(KEYS.bgBlur, ''), p = ls(KEYS.bgPanel, '');
+    if (b === '') d.style.removeProperty('--bg-blur'); else d.style.setProperty('--bg-blur', clampBg('bgBlur', b) + 'px');
+    if (p === '') d.style.removeProperty('--bg-panel'); else d.style.setProperty('--bg-panel', clampBg('bgPanel', p) + '%');
   }
 
   /* ---------- 字号：把每个元素的原始 px 记下来，再乘 --fz ---------- */
@@ -90,6 +115,11 @@
       '<div class="lk-sec"><div class="lk-label">字号 <b data-v="fs"></b></div><input class="lk-range" type="range" min="50" max="200" step="5" data-k="fs" aria-label="字号"></div>' +
       '<div class="lk-sec"><div class="lk-label">粗细 <b data-v="fw"></b></div><input class="lk-range" type="range" min="200" max="1000" step="100" data-k="fw" aria-label="粗细"></div>' +
       '<div class="lk-sec"><div class="lk-label">行距 <b data-v="lh"></b></div><input class="lk-range" type="range" min="100" max="180" step="5" data-k="lh" aria-label="行距"></div>' +
+      (hasBg()
+        ? '<div class="lk-sec"><div class="lk-label">背景模糊 <b data-v="bgBlur"></b></div><input class="lk-range" type="range" min="0" max="20" step="1" data-k="bgBlur" aria-label="背景模糊">' +
+          '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="0" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
+          '<div class="lk-fx-note" style="margin-top:5px">面板越透，壁纸透出越多</div></div>'
+        : '') +
       '<div class="lk-sec"><div class="lk-label">视觉特效</div><div class="lk-fx">' +
       '<div class="lk-fx-row"><span>樱花飘落</span><button type="button" class="lk-switch" data-fx="sakura" role="switch" aria-label="樱花飘落"></button></div>' +
       '<div class="lk-fx-row"><span>雪花飘落</span><button type="button" class="lk-switch" data-fx="snow" role="switch" aria-label="雪花飘落"></button></div>' +
@@ -160,6 +190,8 @@
         if (k === 'fs') { save(KEYS.fs, r.value); applyFs(r.value); }
         if (k === 'fw') { save(KEYS.fw, r.value); applyFw(r.value); }
         if (k === 'lh') { save(KEYS.lh, r.value); applyLh(r.value); }
+        if (k === 'bgBlur') { save(KEYS.bgBlur, r.value); applyBg(); }
+        if (k === 'bgPanel') { save(KEYS.bgPanel, r.value); applyBg(); }
         sync();
       });
     });
@@ -173,8 +205,8 @@
     sync();
   }
   function resetAll() {
-    [KEYS.accent, KEYS.fs, KEYS.fw, KEYS.lh].forEach(function (k) { save(k, ''); });
-    applyAccent(''); applyFs(100); applyFw(700); applyLh(100);
+    [KEYS.accent, KEYS.fs, KEYS.fw, KEYS.lh, KEYS.bgBlur, KEYS.bgPanel].forEach(function (k) { save(k, ''); });
+    applyAccent(''); applyFs(100); applyFw(700); applyLh(100); applyBg();
     if (window.dsjieFx) window.dsjieFx.reset();
     /* 站点默认字号（装修中心里的 ui_font_scale） */
     var UI = window.__UI || {};
@@ -204,6 +236,14 @@
     pop.querySelector('[data-v="fs"]').textContent = fs + '%';
     pop.querySelector('[data-v="fw"]').textContent = fw;
     pop.querySelector('[data-v="lh"]').textContent = lh + '%';
+    if (hasBg()) {
+      var bb = clampBg('bgBlur', ls(KEYS.bgBlur, String(bgDefault.blur)));
+      var bp = clampBg('bgPanel', ls(KEYS.bgPanel, String(bgDefault.panel)));
+      pop.querySelector('[data-k="bgBlur"]').value = bb;
+      pop.querySelector('[data-k="bgPanel"]').value = bp;
+      pop.querySelector('[data-v="bgBlur"]').textContent = bb + 'px';
+      pop.querySelector('[data-v="bgPanel"]').textContent = bp + '%';
+    }
     if (window.dsjieFx) {
       var fx = window.dsjieFx.get();
       pop.querySelectorAll('.lk-switch').forEach(function (b) {
@@ -254,6 +294,7 @@
     try { localStorage.removeItem('dsjie_font'); } catch (e) {}
     d.removeAttribute('data-font');
     stampFontSizes(document.body);
+    applyBg();
     /* 新插入的节点：补记字号并套上缩放（切板块后仍然跟随字号设置） */
     if (window.MutationObserver) {
       var pending = false;

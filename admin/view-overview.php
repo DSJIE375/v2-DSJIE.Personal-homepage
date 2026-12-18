@@ -178,20 +178,28 @@ function view_overview(array $data): void {
     echo '</div>';
 }
 
-/** 媒体库：uploads/ 已有图片，标引用状态，可复用选图、清理无引用 */
+/** 媒体库：uploads/ + 旧目录/引用补录图片，标来源与引用状态，可复用选图、清理 uploads 内无引用 */
 function view_media(array $data): void {
     $rows = admin_media_list($data);
     $unused = array_values(array_filter($rows, static function ($r) { return !$r['used']; }));
-    $unusedSize = array_sum(array_column($unused, 'size'));
+    // 只有 uploads/ 内的未引用图可清理；旧目录/引用补录的只显示，防误删
+    $cleanable = array_values(array_filter($unused, static function ($r) { return !empty($r['deletable']); }));
+    $cleanableSize = array_sum(array_column($cleanable, 'size'));
+    $legacyCount = count(array_filter($rows, static function ($r) { return empty($r['deletable']); }));
 
-    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 张 · 未引用 ' . count($unused) . ' 张（' . admin_fmt_size((int)$unusedSize) . '）</span></h2>';
-    if ($unused) {
-        echo '<form method="post" data-confirm="将删除全部 ' . count($unused) . ' 张未被引用的图片（' . admin_fmt_size((int)$unusedSize) . '），删除后无法恢复。继续？">'
+    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 张 · 未引用 ' . count($unused) . ' 张</span></h2>';
+    echo '<span class="media-topacts"><a class="btn ghost" href="index.php?p=media&amp;rescan=1">重新扫描</a>';
+    if ($cleanable) {
+        echo '<form method="post" data-confirm="将删除 uploads/ 内全部 ' . count($cleanable) . ' 张未被引用的图片（' . admin_fmt_size((int)$cleanableSize) . '），删除后无法恢复。旧目录补录的图不会删。继续？">'
             . '<input type="hidden" name="do" value="media_clean_unused"><input type="hidden" name="p" value="media">'
-            . '<button class="btn ghost danger-btn">清理全部未引用</button></form>';
+            . '<button class="btn ghost danger-btn">清理未引用（' . count($cleanable) . '）</button></form>';
     }
-    echo '</div>'
-        . '<p class="hint">这里是 uploads/ 里已上传的图片。「已引用」= 某条内容/设置正在用它；「未引用」可以安全清理。写内容时也能在编辑页点「从媒体库选图」复用，或把图片直接拖进编辑框。</p>';
+    echo '</span></div>';
+    if (isset($_GET['rescan'])) {
+        echo '<div class="flash">重新扫描完成：共扫到 ' . count($rows) . ' 张图片'
+            . ($legacyCount > 0 ? '，其中 ' . $legacyCount . ' 张来自旧目录/内容引用补录' : '') . '。</div>';
+    }
+    echo '<p class="hint">这里汇总站内图片：uploads/ 新上传的图，加上老版本传在 files/、images/ 等旧目录、或内容里引用到的本地图片，打开媒体库会自动扫描补录显示，不用手动搬。「已引用」= 某条内容/设置正在用它；uploads/ 里的「未引用」可以安全清理，旧目录补录的图只显示不删除（防误删，要删用宝塔文件管理）。如果有图不在站内目录里，把它传到 uploads/ 就会出现在这里。写内容时也能在编辑页点「从媒体库选图」复用，或把图片直接拖进编辑框。</p>';
 
     if (!$rows) {
         echo ui_empty_block('媒体库还是空的', '上传过图片后会出现在这里，可复用、可清理。', 'empty');
@@ -204,11 +212,12 @@ function view_media(array $data): void {
             . '<img src="../' . e($r['rel']) . '" alt="" loading="lazy" decoding="async">'
             . '<figcaption><span class="media-name" title="' . e($r['rel']) . '">' . e($r['name']) . '</span>'
             . '<span class="media-meta">' . admin_fmt_size($r['size']) . ' · ' . date('Y-m-d', $r['time']) . '</span>'
+            . '<span class="media-meta">来源：' . e((string)($r['source'] ?? 'uploads/')) . (empty($r['deletable']) ? ' · 只显示' : '') . '</span>'
             . ($r['used'] ? '<span class="status-badge st-live">已引用</span>' : '<span class="status-badge st-draft">未引用</span>')
             . '<span class="media-acts">'
             . '<button type="button" class="mini" data-copy="' . e($r['rel']) . '">复制路径</button>'
             . '<a class="mini" href="index.php?p=gallery&amp;act=new&amp;img=' . rawurlencode($r['rel']) . '">用作图库</a>';
-        if (!$r['used']) {
+        if (!$r['used'] && !empty($r['deletable'])) {
             echo '<form method="post" class="delf" data-confirm="删除这张未引用图片？删除后无法恢复。">'
                 . '<input type="hidden" name="do" value="media_delete"><input type="hidden" name="p" value="media">'
                 . '<input type="hidden" name="rel" value="' . e($r['rel']) . '"><button class="mini danger">删除</button></form>';

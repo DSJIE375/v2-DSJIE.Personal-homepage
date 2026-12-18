@@ -55,7 +55,7 @@ function color_js(): void {
 /* ---------- 通用字段渲染（短标题 + 人话说明 + 前台位置） ---------- */
 function field_input(array $f, string $v, array $ctx = []): void {
     if (($f['type'] ?? '') === 'heading') {
-        echo '<div class="fldgroup">' . e($f['label']) . '</div>';
+        echo '<div class="fldgroup" id="set-' . e((string)($f['key'] ?? '')) . '">' . e($f['label']) . '</div>';
         return;
     }
     $key = (string)$f['key'];
@@ -69,6 +69,13 @@ function field_input(array $f, string $v, array $ctx = []): void {
         echo '<input type="text" name="' . e($key) . '" value="' . e($dateValue) . '" placeholder="MM-DD" maxlength="5" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" inputmode="numeric">';
     }
     elseif ($t === 'year') echo '<input type="number" name="' . e($key) . '" value="' . e($v) . '" placeholder="例如 2003" min="1900" max="2100" inputmode="numeric">';
+    elseif ($t === 'range') {
+        $min = (int)($f['min'] ?? 0); $max = (int)($f['max'] ?? 100);
+        $cur = is_numeric($v) ? max($min, min($max, (int)$v)) : max($min, min($max, (int)($f['default'] ?? $min)));
+        echo '<span class="rangerow" style="display:flex;align-items:center;gap:10px;">'
+           . '<input type="range" name="' . e($key) . '" min="' . $min . '" max="' . $max . '" step="1" value="' . $cur . '" style="flex:1;accent-color:var(--t1);height:28px;" aria-label="' . e($f['label']) . '" oninput="this.nextElementSibling.textContent=this.value+\'' . e((string)($f['unit'] ?? '')) . '\'">'
+           . '<b style="min-width:44px;text-align:right;font-variant-numeric:tabular-nums;">' . $cur . e((string)($f['unit'] ?? '')) . '</b></span>';
+    }
     elseif ($t === 'date') echo '<input type="date" name="' . e($key) . '" value="' . e($v) . '">';
     elseif ($t === 'textarea') echo '<textarea name="' . e($key) . '" rows="4">' . e($v) . '</textarea>';
     elseif ($t === 'big') echo '<textarea name="' . e($key) . '" rows="10">' . e($v) . '</textarea>';
@@ -160,7 +167,7 @@ function media_picker_html(array $data): void {
     } else {
         echo '<div class="media-picker-grid">';
         foreach (array_slice($rows, 0, 60) as $r) {
-            echo '<button type="button" class="media-pick-item" data-path="' . e($r['rel']) . '" title="' . e($r['name']) . '">'
+            echo '<button type="button" class="media-pick-item" data-path="' . e($r['rel']) . '" title="' . e($r['rel']) . '">'
                 . '<img src="../' . e($r['rel']) . '" alt="" loading="lazy"></button>';
         }
         echo '</div>';

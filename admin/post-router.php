@@ -524,7 +524,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($do === 'media_clean_unused') {
             $n = 0;
             foreach (admin_media_list($data) as $row) {
-                if ($row['used']) continue;
+                if ($row['used'] || empty($row['deletable'])) continue; // 旧目录补录只显示不删
                 if (strpos(admin_media_delete($data, $row['rel']), '已删除') === 0) $n++;
             }
             $m = $n > 0 ? '已清理 ' . $n . ' 张未引用图片' : '没有可清理的未引用图片';

@@ -97,8 +97,7 @@ function admin_dir_url(): string {
  * 后台外壳：7 组导航 / 全局搜索索引 / 模块显隐
  * ---------------------------------------------------------------------
  * 导航按「做事顺序」分组，不再按程序模块平铺 23 个入口。
- * 每个导航项：[section键, 显示名, 锚点(可选)]。锚点项（如社交账号、
- * 背景）指向某个设置页内的具体位置，不单独占一个页面。
+ * 每个导航项：[section键, 显示名, 锚点(可选)]。锚点项（如社交账号）指向某个设置页内的具体位置，不单独占一个页面。
  * 旧 ?p= 链接保持兼容：visits/analytics/insight 由 model.php 映射到
  * 数据中心页签，其余键名不变。
  * ===================================================================== */
@@ -123,7 +122,6 @@ function admin_nav_groups(): array {
             ['about', '关于我'],
             ['site', '社交账号', 'set-socials'],
             ['studio', '装修中心'],
-            ['site', '背景', 'set-bg_image'],
         ],
         '站点设置' => [
             ['site', '站点设置'],
@@ -200,7 +198,8 @@ function admin_search_index(): array {
         ['友链申请', '友链 申请 审核 通过', 'friendapps', '', '审核访客提交的友链', '首页友链区'],
         ['装修中心', '外观 主题 颜色 圆角 背景 板块显隐 字体', 'studio', '', '改颜色、背景与板块显隐', '全站外观'],
         ['社交账号', '社交 链接 github 微博 b站 账号链接', 'site', 'set-socials', '页脚/侧栏的社交链接', '侧栏与页脚'],
-        ['背景图片', '背景 背景图 壁纸 bg', 'site', 'set-bg_image', '全站背景图', '全站背景'],
+        ['背景图片', '背景 背景图 壁纸 bg', 'studio', '', '在装修中心改全站背景图', '全站背景'],
+        ['背景模糊', '背景 模糊 毛玻璃 面板 实底 透明 壁纸透出', 'studio', '', '在装修中心调背景模糊与面板实底', '全站背景'],
         ['联系邮箱', '邮箱 email 联系方式 电话 手机 地址', 'site', 'set-ct_email', '前台展示的联系方式', '首页联系区'],
         ['备案信息', '备案 ICP 公安备案 备案号', 'site', 'set-icp_text', '页脚备案号', '页脚'],
         ['SMTP 邮件设置', 'smtp 邮箱服务器 发信 通知邮件 授权码', 'site', 'set-smtp_host', '发通知邮件用的邮箱设置', '留言通知邮件'],
@@ -212,6 +211,7 @@ function admin_search_index(): array {
         ['生日彩蛋', '生日 倒计时 祝福 彩蛋', 'site', 'set-birthday_enabled', '生日倒计时与祝福', '首页'],
         ['出生年份与生肖', '生肖 出生年份 属相 小动物 蛋糕', 'site', 'set-birthday_year', '生日蛋糕上的生肖小动物', '首页生日彩蛋'],
         ['App 下载', 'app 应用 安装包 apk 下载模块', 'site', 'set-app_title', 'App 下载板块', '首页 App 区'],
+        ['年度回顾', '年度回顾 回顾 这一年 统计 热门', 'studio', '', '在装修中心板块显隐里开关回顾板块', '首页回顾区'],
         ['站长留言身份', '站长标签 qq 口令 身份', 'site', 'set-master_qq', '留言时显示站长标签', '留言板'],
         ['后台地址', '后台入口 改地址 隐藏后台 目录名', 'site', 'set-admin-access', '修改后台登录地址', '后台入口'],
         ['模块显示', '隐藏模块 关闭音乐 关闭多语言 显示隐藏', 'overview', 'set-modules', '用不到的模块收起来', '后台导航'],
@@ -227,14 +227,32 @@ function admin_search_index(): array {
     }, $rows);
 }
 
-/** 从 $TYPES 字段定义自动生成字段级搜索条目（标题+说明+前台位置） */
+/** 从 $TYPES 字段定义自动生成字段级搜索条目（标题+说明+前台位置；分组标题也入索引） */
 function admin_search_index_from_types(array $types): array {
     $out = [];
     foreach ($types as $p => $def) {
         if (!in_array($def['kind'] ?? '', ['settings'], true)) continue;
-        foreach (($def['fields'] ?? []) as $f) {
-            if (($f['type'] ?? '') === 'heading') continue;
+        $fields = (array)($def['fields'] ?? []);
+        foreach ($fields as $i => $f) {
             $title = (string)($f['label'] ?? $f['key']);
+            if (($f['type'] ?? '') === 'heading') {
+                // 分组标题（如「基本信息」）本身也要能搜到，锚点落在分组标题上；
+                // 把组内字段名并入关键词，搜组名或组内任一设置都能找到这一组。
+                $members = [];
+                for ($j = $i + 1; $j < count($fields); $j++) {
+                    if (($fields[$j]['type'] ?? '') === 'heading') break;
+                    $members[] = (string)($fields[$j]['label'] ?? $fields[$j]['key']);
+                }
+                $out[] = [
+                    't' => $title,
+                    'k' => $title . ' ' . implode(' ', $members) . ' ' . (string)$f['key'],
+                    'p' => $p,
+                    'a' => 'set-' . (string)$f['key'],
+                    'd' => $members ? '这一组包括：' . implode('、', $members) : '',
+                    'w' => (string)($def['label'] ?? ''),
+                ];
+                continue;
+            }
             $out[] = [
                 't' => $title,
                 'k' => $title . ' ' . (string)($f['help'] ?? '') . ' ' . (string)($f['key'] ?? ''),
@@ -244,6 +262,32 @@ function admin_search_index_from_types(array $types): array {
                 'w' => (string)($f['where'] ?? ''),
             ];
         }
+    }
+    return $out;
+}
+
+/**
+ * 合并手工条目与字段条目并去重：同一页面同一锚点只留一条
+ * （如「联系邮箱」手工与字段各一条，合并关键词/说明后只显示一条）。
+ * 无锚点的页面级条目按「页面+标题」去重，背景图片/背景模糊这类同页不同题保留。
+ */
+function admin_search_merge(array $manual, array $fields): array {
+    $out = [];
+    $pos = [];
+    foreach (array_merge($manual, $fields) as $r) {
+        $anchor = (string)($r['a'] ?? '');
+        $key = (string)$r['p'] . '#' . ($anchor !== '' ? $anchor : 't:' . (string)$r['t']);
+        if (!isset($pos[$key])) {
+            $pos[$key] = count($out);
+            $out[] = $r;
+            continue;
+        }
+        $i = $pos[$key];
+        // 关键词并集（去重），标题保留先到的手工说法，说明/位置取更完整的一份
+        $words = array_filter(array_map('trim', preg_split('/\s+/u', (string)$out[$i]['k'] . ' ' . (string)$r['k'] . ' ' . (string)$r['t'])));
+        $out[$i]['k'] = implode(' ', array_unique($words));
+        if (mb_strlen((string)($r['d'] ?? '')) > mb_strlen((string)($out[$i]['d'] ?? ''))) $out[$i]['d'] = $r['d'];
+        if ((string)($out[$i]['w'] ?? '') === '') $out[$i]['w'] = (string)($r['w'] ?? '');
     }
     return $out;
 }

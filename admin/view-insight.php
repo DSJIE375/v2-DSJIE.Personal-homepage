@@ -232,10 +232,18 @@ function insight_line_svg(array $trend, string $labelA = '浏览量', string $la
             . '<text x="' . ($padL - 8) . '" y="' . ($gy + 3.5) . '" text-anchor="end" font-size="9" fill="currentColor" opacity=".45">' . $val . '</text>';
     }
     $labels = '';
-    $step = max(1, (int)ceil($n / 8));
-    foreach ($trend as $i => $p) {
-        if ($i % $step !== 0 && $i !== $n - 1) continue;
-        $labels .= '<text x="' . round($x($i), 1) . '" y="' . ($h - 8) . '" text-anchor="middle" font-size="9" fill="currentColor" opacity=".45">' . htmlspecialchars($p['label'], ENT_QUOTES, 'UTF-8') . '</text>';
+    // 日期标签最多 8 个、等距取点且首尾必取：旧算法步进取点再硬加最后一天，
+    // 30 天时会出现 12/17 与 12/18 相邻两标签叠在一起。首尾标签锚点向内收防裁切。
+    $labelIdx = [];
+    if ($n <= 8) {
+        $labelIdx = range(0, $n - 1);
+    } else {
+        for ($k = 0; $k < 8; $k++) $labelIdx[] = (int)round($k * ($n - 1) / 7);
+        $labelIdx = array_values(array_unique($labelIdx));
+    }
+    foreach ($labelIdx as $pos => $i) {
+        $anchor = $pos === 0 ? 'start' : ($pos === count($labelIdx) - 1 ? 'end' : 'middle');
+        $labels .= '<text x="' . round($x($i), 1) . '" y="' . ($h - 8) . '" text-anchor="' . $anchor . '" font-size="9" fill="currentColor" opacity=".45">' . htmlspecialchars($trend[$i]['label'], ENT_QUOTES, 'UTF-8') . '</text>';
     }
     $areaA = 'M' . $padL . ',' . ($padT + $innerH) . ' L' . implode(' L', $ptsA) . ' L' . ($w - $padR) . ',' . ($padT + $innerH) . ' Z';
     return '<div class="ins-chart"><svg viewBox="0 0 ' . $w . ' ' . $h . '" preserveAspectRatio="none" role="img" aria-label="访问趋势">'
@@ -311,7 +319,7 @@ function insight_weekly_summary(array $data): array {
     $moduleLabels = [
         'site' => '网站整体', 'profile' => '头像区', 'navigation' => '导航', 'about' => '关于我',
         'works' => '作品', 'essays' => '笔记', 'gallery' => '图库', 'updates' => '动态',
-        'friends' => '友链', 'downloads' => '下载', 'guestbook' => '留言板', 'copyright' => '版权',
+        'friends' => '友链', 'downloads' => '下载', 'guestbook' => '留言板', 'year' => '年度回顾', 'copyright' => '版权',
     ];
     $hot = [];
     foreach ((array)($m['content'] ?? []) as $c) {   // 已按次数从高到低排好
@@ -512,7 +520,7 @@ function view_insight(array $data = []): void {
     $moduleLabels = [
         'site' => '网站整体', 'profile' => '头像区', 'navigation' => '导航', 'about' => '关于我',
         'works' => '作品', 'essays' => '笔记', 'gallery' => '图库', 'updates' => '动态',
-        'friends' => '友链', 'downloads' => '下载', 'guestbook' => '留言板', 'copyright' => '版权',
+        'friends' => '友链', 'downloads' => '下载', 'guestbook' => '留言板', 'year' => '年度回顾', 'copyright' => '版权',
     ];
     $typeLabels = ['button_click' => '点击', 'link_click' => '链接', 'download' => '下载', 'section_view' => '浏览'];
     echo '<div class="ins-block"><div class="ins-htop"><h3>内容互动排行</h3><span>访客真正在点什么</span></div>';

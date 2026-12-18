@@ -21,6 +21,8 @@ function studio_defaults(): array {
         'ui_sidebar' => 'online,socials',
         'theme_color' => '',
         'bg_image' => '',
+        'bg_blur' => '0',
+        'bg_opacity' => '40',
         'festival_theme' => '1',
     ];
 }
@@ -37,6 +39,7 @@ function studio_sections(): array {
         'downloads' => '下载',
         'guestbook' => '留言板',
         'app' => 'App 下载',
+        'year' => '年度回顾',
         'copyright' => '版权',
     ];
 }
@@ -60,6 +63,8 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
         if (!empty($_POST['hide_' . $key])) $hide[] = $key;
     }
     $s['ui_hide'] = implode(',', $hide);
+    // 年度回顾显隐统一归这里的板块显隐；旧开关 year_review_enabled 迁移后置 1，避免两处打架
+    $s['year_review_enabled'] = '1';
 
     $side = [];
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $k => $_) {
@@ -88,6 +93,9 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     if ($bg === '' || valid_resource_url($bg)) {
         $s['bg_image'] = $bg;
     }
+    // 背景模糊/面板实底（setup.php 生成 --bg-blur/--bg-panel，访客可在外观面板本地覆盖）
+    $s['bg_blur'] = (string)max(0, min(20, (int)($_POST['bg_blur'] ?? 0)));
+    $s['bg_opacity'] = (string)max(0, min(90, (int)($_POST['bg_opacity'] ?? 40)));
     // 节日主题：春节/中秋/国庆/圣诞/元旦按日期自动装饰，访客可自行关掉
     $s['festival_theme'] = !empty($_POST['festival_theme']) ? '1' : '0';
     return '装修设置已保存';
@@ -98,10 +106,15 @@ function view_studio(): void {
     $data = load_data();
     $s = array_merge(studio_defaults(), (array)($data['site'] ?? []));
     $hide = array_filter(array_map('trim', explode(',', (string)($s['ui_hide'] ?? ''))));
+    // 旧版在站点设置关掉过年度回顾的，这里也显示为隐藏，保存后统一
+    if ((string)($s['year_review_enabled'] ?? '1') === '0' && !in_array('year', $hide, true)) $hide[] = 'year';
     $side = array_filter(array_map('trim', explode(',', (string)($s['ui_sidebar'] ?? ''))));
     $titles = (array)($s['section_titles'] ?? []);
     $entitles = (array)($s['section_entitles'] ?? []);
     $useDefaultColor = trim((string)($s['theme_color'] ?? '')) === '';
+    $bgBlur = max(0, min(20, (int)($s['bg_blur'] ?? 0)));
+    $bgOpacity = max(0, min(90, (int)($s['bg_opacity'] ?? 40)));
+    $hasBg = trim((string)($s['bg_image'] ?? '')) !== '';
 
     echo '<style>
 .stg-warn{background:var(--tint);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:12.5px;color:var(--t2);margin-bottom:14px;line-height:1.7;}
@@ -137,6 +150,11 @@ function view_studio(): void {
 .stg-default-color{display:inline-flex;align-items:center;gap:4px;color:var(--t3);font-size:11px;white-space:nowrap;cursor:pointer;}
 .stg-default-color input{margin:0;accent-color:var(--t1);}
 .stg-row input[type=text],.stg-row select{width:130px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
+.stg-range{display:flex;align-items:center;gap:8px;flex:1;min-width:0;}
+.stg-range input[type=range]{flex:1;min-width:0;accent-color:var(--t1);height:28px;cursor:pointer;}
+.stg-range input[type=range]:disabled{opacity:.4;cursor:not-allowed;}
+.stg-range b{font-size:12px;color:var(--t1);font-variant-numeric:tabular-nums;min-width:38px;text-align:right;flex:none;}
+.stg-row.off span{color:var(--t3);}
 .stg-row select{width:110px;}
 .stg-seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;}
 .stg-seg label{font-size:11.5px;padding:5px 9px;cursor:pointer;color:var(--t2);border-right:1px solid var(--border);}
@@ -147,9 +165,12 @@ function view_studio(): void {
 .stg-chips{display:flex;flex-wrap:wrap;gap:6px;}
 .stg-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;border:1px solid var(--border);border-radius:999px;padding:4px 9px;cursor:pointer;color:var(--t2);}
 .stg-chip input{accent-color:var(--t1);}
-.stg-title-row{display:grid;grid-template-columns:64px 1fr;gap:6px;margin-bottom:6px;align-items:center;}
-.stg-title-row label{font-size:11.5px;color:var(--t3);}
-.stg-title-row input{height:28px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;width:100%;}
+/* 板块标题：每板块一行（中文+英文并排），不再中英各占一行拉长条 */
+.stg-titles{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 12px;}
+.stg-title-item{min-width:0;}
+.stg-title-item>label{display:block;font-size:11.5px;color:var(--t3);margin-bottom:3px;}
+.stg-title-inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;}
+.stg-title-inputs input{height:28px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;width:100%;min-width:0;box-sizing:border-box;}
 .stg-fbtns{display:flex;gap:8px;margin-top:4px;}
 .stg-fbtns .btn{flex:1;}
 .stg-tip{font-size:11px;color:var(--t3);line-height:1.7;margin:8px 0 0;}
@@ -160,11 +181,18 @@ function view_studio(): void {
   .stg-wrap{grid-template-columns:minmax(0,1fr);}
   .stg-preview{position:static;}
   .stg-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start;}
+  /* 长列表区（板块标题/显隐）跨两列，内部再两列排布，不再一长条滚半天 */
+  .stg-titles{grid-template-columns:repeat(2,minmax(0,1fr));}
   .stg-frame-box{height:clamp(340px,50vh,520px);}
   .stg-frame-box.actual{height:clamp(400px,62vh,640px);}
 }
+@media (min-width:900px) and (max-width:1240px){
+  .stg-sec-wide{grid-column:span 2;}
+}
 @media (max-width:767px){
   .stg-side{grid-template-columns:minmax(0,1fr);}
+  .stg-sec-wide{grid-column:span 1;}
+  .stg-titles{grid-template-columns:minmax(0,1fr);}
   .stg-bar{gap:6px;padding:8px;}
   .stg-zoom{margin-left:0;}
 }
@@ -191,7 +219,9 @@ function view_studio(): void {
     echo '<div class="stg-sec"><h3>配色与背景</h3>'
         . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
         . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
-        . '<p class="stg-tip">勾选“默认配色”即留空并使用默认黑白灰；选择主色后会派生明暗两套色板，文字、边框、按钮一起变。背景图建议用 1920×1080 以上的浅色图。</p>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" min="0" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
+        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '背景模糊是面板的毛玻璃程度；面板实底越小，壁纸透出越多、越大文字越清楚。访客也能在前台外观设置里自己调（只影响他自己）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '勾选“默认配色”即留空并使用默认黑白灰。背景图建议用 1920×1080 以上的浅色图。</p>'
         . '</div>';
 
     $festivalOn = (string)($s['festival_theme'] ?? '1') !== '0';
@@ -201,7 +231,7 @@ function view_studio(): void {
         . '<option value="">按今天日期</option><option value="spring">春节</option><option value="midautumn">中秋</option>'
         . '<option value="national">国庆</option><option value="christmas">圣诞</option><option value="newyear">元旦</option>'
         . '</select></div>'
-        . '<p class="stg-tip">开启后，春节（除夕到正月初七）、中秋、国庆、圣诞、元旦期间站点会自动换上节日配色和祝福横幅，访客点横幅上的 × 可以关掉。「预览节日」只在左边预览里看效果，不会保存。</p>'
+        . '<p class="stg-tip">简单说：到了春节、中秋、国庆、圣诞、元旦这几天，网站会自动变得有节日气氛（换配色、顶部挂一条祝福语），过完节自己恢复。访客不想看，点祝福语右边的 × 就能关掉。上面的「预览节日」是让你提前看看每个节日长什么样，只在左边预览里显示，不会真的改网站。</p>'
         . '</div>';
 
     echo '<div class="stg-sec"><h3>排版</h3>'
@@ -230,12 +260,13 @@ function view_studio(): void {
         . '</span></div>'
         . '</div>';
 
-    echo '<div class="stg-sec"><h3>板块显隐 <span style="font-weight:400">（取消勾选 = 前台隐藏）</span></h3><div class="stg-chips">';
+    echo '<div class="stg-sec stg-sec-wide"><h3>板块显隐 <span style="font-weight:400">（勾选 = 前台隐藏，不勾选 = 显示）</span></h3><div class="stg-chips">';
     foreach (studio_sections() as $key => $label) {
-        $checked = !in_array($key, $hide, true);
-        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($checked ? '' : ' checked') . ' data-hide="' . $key . '">' . e($label) . '</label>';
+        $isHidden = $key !== 'about' && in_array($key, $hide, true);
+        $fixed = $key === 'about';
+        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ($fixed ? ' disabled' : '') . ' data-hide="' . $key . '">' . e($label) . ($fixed ? '（固定显示）' : '') . '</label>';
     }
-    echo '</div><p class="stg-tip">这里的勾选表示「隐藏」，取消勾选即显示。关于我作为首页无法隐藏，已在系统中固定显示。</p></div>';
+    echo '</div><p class="stg-tip">想让某个板块不在前台出现，就勾选它；取消勾选就会重新显示。「关于我」是首页，固定显示，不能隐藏。</p></div>';
 
     echo '<div class="stg-sec"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
@@ -244,16 +275,14 @@ function view_studio(): void {
     }
     echo '</div></div>';
 
-    echo '<div class="stg-sec"><h3>板块标题</h3>';
+    echo '<div class="stg-sec stg-sec-wide"><h3>板块标题 <span style="font-weight:400">（左中文 · 右英文，英文留空自动）</span></h3><div class="stg-titles">';
     foreach (studio_sections() as $key => $label) {
-        echo '<div class="stg-title-row"><label>' . e($label) . '</label>'
-            . '<input type="text" name="t_' . $key . '" value="' . e((string)($titles[$key] ?? '')) . '" placeholder="' . e($label) . '" maxlength="12">'
-            . '</div>'
-            . '<div class="stg-title-row"><label>英文</label>'
-            . '<input type="text" name="e_' . $key . '" value="' . e((string)($entitles[$key] ?? '')) . '" placeholder="默认自动" maxlength="16">'
-            . '</div>';
+        echo '<div class="stg-title-item"><label>' . e($label) . '</label><div class="stg-title-inputs">'
+            . '<input type="text" name="t_' . $key . '" value="' . e((string)($titles[$key] ?? '')) . '" placeholder="' . e($label) . '" maxlength="12" aria-label="' . e($label) . '中文标题">'
+            . '<input type="text" name="e_' . $key . '" value="' . e((string)($entitles[$key] ?? '')) . '" placeholder="英文默认自动" maxlength="16" aria-label="' . e($label) . '英文标题">'
+            . '</div></div>';
     }
-    echo '</div>';
+    echo '</div></div>';
 
     echo '<div class="stg-sec"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
         . '<p class="stg-tip">保存后如需恢复默认：勾选“默认配色”、圆角选「标准」、密度「宽松」、动效「开启」。</p></div>';
@@ -297,11 +326,41 @@ function view_studio(): void {
       applyFestival(!!(fOn&&fOn.checked), fPrev?fPrev.value:'');
     }
     var bg=(document.getElementById('fBg')||{}).value||'';
+    // 背景模糊/面板实底滑杆：没填背景图禁用，填了启用；数值气泡同步
+    var blurIn=document.getElementById('fBgBlur'), opIn=document.getElementById('fBgOpacity');
+    var hasBg=bg.trim()!=='';
+    [blurIn,opIn].forEach(function(inp){ if(inp) inp.disabled=!hasBg; });
+    ['rowBgBlur','rowBgOpacity'].forEach(function(id){
+      var row=document.getElementById(id); if(row) row.classList.toggle('off',!hasBg);
+    });
+    var blurV=blurIn?parseInt(blurIn.value,10)||0:4;
+    var opV=opIn?parseInt(opIn.value,10)||0:45;
+    var vb=document.getElementById('vBgBlur'); if(vb) vb.textContent=blurV+'px';
+    var vo=document.getElementById('vBgOpacity'); if(vo) vo.textContent=opV+'%';
+    // 预览 iframe 里设变量（已保存背景图时 setup.php 的规则直接吃变量）
+    r.style.setProperty('--bg-blur', blurV+'px');
+    r.style.setProperty('--bg-panel', opV+'%');
     var b=d.body;
     if(b){
       var ex=d.getElementById('stgLiveBg');
       if(!ex){ ex=d.createElement('style'); ex.id='stgLiveBg'; d.head.appendChild(ex); }
-      ex.textContent = bg ? 'body::before{content:"";position:fixed;inset:0;background:url("'+bg.replace(/"/g,'')+'") center/cover no-repeat;z-index:-2;opacity:.9;}' : '';
+      if(!hasBg){ ex.textContent=''; }
+      else if(d.getElementById('siteBgCss')){
+        // 已有保存的背景规则，只换图（变量已在上面设置）
+        ex.textContent='body::before{background-image:url("'+bg.replace(/"/g,'')+'")!important;}';
+      } else {
+        // 还没保存过背景图：整套规则临时注入，预览与保存后一致（手机规则在后）
+        ex.textContent=':root{--bg-mask:calc(var(--bg-panel)*0.67);--bg-mask-m:calc(var(--bg-panel)*0.71);--bg-panel-strong:calc(var(--bg-panel) + 10%);}'
+          +'body::before{content:"";position:fixed;inset:0;background:url("'+bg.replace(/"/g,'')+'") center/cover no-repeat;z-index:-2;}'
+          +'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) var(--bg-mask),transparent);}'
+          +'.window{background:color-mix(in srgb,var(--card) var(--bg-panel),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}'
+          +'.msgbox{background:color-mix(in srgb,var(--tint) var(--bg-panel-strong),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}'
+          +'@media(max-width:767px){body::after{background:color-mix(in srgb,var(--bg) var(--bg-mask-m),transparent);}'
+          +'.window{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;}'
+          +'.stage,.winbody{background:transparent;}'
+          +'.side,.panel{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;}'
+          +'.winbar{background:color-mix(in srgb,var(--bg) var(--bg-panel-strong),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}}';
+      }
     }
     // 板块显隐
     var hide=[];

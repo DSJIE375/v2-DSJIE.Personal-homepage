@@ -11,7 +11,7 @@ function view_settings(string $sec, array $defs, array $data): void {
     }
     $appHidden = $sec === 'site' && admin_module_hidden($data, 'app');
     echo '<div class="panel"><div class="ptop"><h2>' . e($defs['label']) . '</h2></div>'
-       . '<p class="hint form-lead">改完点底部「保存」，刷新前台就能看到。每个设置都标了在前台哪里显示；不常用的高级项已折叠，点开再改。找不到设置？用顶部搜索，输入「邮箱」「备案」「背景」直达。</p>'
+       . '<p class="hint form-lead">改完点底部「保存」，刷新前台就能看到。每个设置都标了在前台哪里显示；不常用的高级项已折叠，点开再改。找不到设置？用顶部搜索，输入「邮箱」「备案」「背景」直达。背景图/模糊在「装修中心」，SEO 在「SEO」页，这里不再重复放。</p>'
        . '<form method="post" class="fbox" enctype="multipart/form-data" data-autosave="settings-' . e($sec) . '">'
        . '<input type="hidden" name="do" value="save_settings"><input type="hidden" name="p" value="' . e($sec) . '">'
        . '<div class="autosave-bar" hidden></div>';
@@ -22,12 +22,12 @@ function view_settings(string $sec, array $defs, array $data): void {
             if ($inAdv) { echo '</details>'; $inAdv = false; }
             $skipGroup = $appHidden && ($f['key'] ?? '') === 'grp_app';
             if ($skipGroup) {
-                echo '<div class="fldgroup">App 下载（已隐藏）</div>'
+                echo '<div class="fldgroup" id="set-grp_app">App 下载（已隐藏）</div>'
                     . '<p class="hint">App 模块已在「概览 · 后台模块显示」里隐藏，这里的设置原样保留，重新打开模块即可继续编辑。</p>';
                 continue;
             }
             if (!empty($f['adv'])) {
-                echo '<details class="adv-box" id="grp-' . e($f['key']) . '"><summary>' . e($f['label']) . '<span>不填不影响站点运行，点开再改</span></summary>';
+                echo '<details class="adv-box" id="set-' . e($f['key']) . '"><summary>' . e($f['label']) . '<span>不填不影响站点运行，点开再改</span></summary>';
                 $inAdv = true;
                 continue;
             }

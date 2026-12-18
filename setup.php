@@ -106,18 +106,34 @@ if ($bg !== '' && !preg_match('/[\x00-\x1f\'"\\\\]/', $bg)) {
     if (strpos($bg, '/uploads/') === 0 && strpos($bg, '//') !== 0) {
         $bg = substr($bg, 1);
     }
-    $theme_css .= '<style id="siteBgCss">/*DSJIE-BG*/body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
-                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) 58%,transparent);}'
-                . '@media(max-width:767px){.window{background:transparent;}}'
-                . '.window{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
-                . '.lbox,.awin,.aside,.panel,.ahead,.anav{background:color-mix(in srgb,var(--card) 72%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
-                . '.msgbox{background:color-mix(in srgb,var(--tint) 70%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}'
+    /* 背景调节（装修中心站长默认，访客可在外观面板本地覆盖）：
+       bg_blur = 毛玻璃模糊 0-20px（默认 0）；bg_opacity = 面板实底程度 0-90%（默认 40，越小壁纸透出越多）。
+       遮罩随面板联动：桌面 45→30、手机 45→32，面板调透遮罩同步减淡。 */
+    $bgBlur = isset($s['bg_blur']) && is_numeric($s['bg_blur']) ? max(0, min(20, (int)$s['bg_blur'])) : 0;
+    $bgPanel = isset($s['bg_opacity']) && is_numeric($s['bg_opacity']) ? max(0, min(90, (int)$s['bg_opacity'])) : 40;
+    $bgVars = ':root{--bg-blur:' . $bgBlur . 'px;--bg-panel:' . $bgPanel . '%;'
+            . '--bg-mask:calc(var(--bg-panel)*0.67);--bg-mask-m:calc(var(--bg-panel)*0.71);'
+            . '--bg-panel-strong:calc(var(--bg-panel) + 10%);}';
+    $theme_css .= '<style id="siteBgCss">/*DSJIE-BG*/' . $bgVars
+                . 'body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
+                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) var(--bg-mask),transparent);}'
+                . '.window{background:color-mix(in srgb,var(--card) var(--bg-panel),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}'
+                . '.lbox,.awin,.aside,.panel,.ahead,.anav{background:color-mix(in srgb,var(--card) var(--bg-panel),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}'
+                . '.msgbox{background:color-mix(in srgb,var(--tint) var(--bg-panel-strong),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}'
+                /* 手机端必须放在桌面规则之后（同优先级后写胜出）：整窗透明、遮罩减淡，
+                   只让小卡片半透明，壁纸才能透出来；文字靠卡片底+轻遮罩保可读 */
+                . '@media(max-width:767px){body::after{background:color-mix(in srgb,var(--bg) var(--bg-mask-m),transparent);}'
+                . '.window{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;}'
+                . '.stage,.winbody{background:transparent;}'
+                . '.side,.panel{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;}'
+                . '.winbar{background:color-mix(in srgb,var(--bg) var(--bg-panel-strong),transparent);backdrop-filter:blur(var(--bg-blur));-webkit-backdrop-filter:blur(var(--bg-blur));}}'
                 . '</style>';
-    $site_bg_js = '<style id="siteBgBackend">/*DSJIE-BG*/body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
-                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) 58%,transparent);}'
+    $site_bg_js = '<style id="siteBgBackend">/*DSJIE-BG*/' . $bgVars
+                . 'body::before{content:"";position:fixed;inset:0;background:url(\'' . $bg . '\') center/cover no-repeat;z-index:-2;}'
+                . 'body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,var(--bg) calc(var(--bg-panel) + 13%),transparent);}'
                 . 'body{background:transparent;}'
-                . '.lbox,.window,.side,.navcol,.panel{background:color-mix(in srgb,var(--card) 45%,transparent);}'
-                . '.msgbox{background:color-mix(in srgb,var(--tint) 55%,transparent);}'
+                . '.lbox,.window,.side,.navcol,.panel{background:color-mix(in srgb,var(--card) var(--bg-panel),transparent);}'
+                . '.msgbox{background:color-mix(in srgb,var(--tint) var(--bg-panel-strong),transparent);}'
                 . '</style>';
 }
 // 社交图标（动态条目：图标+名称胶囊；条目来自 content.json 的 socials，后台可增删）

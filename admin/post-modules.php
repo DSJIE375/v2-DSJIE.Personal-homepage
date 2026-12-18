@@ -125,6 +125,11 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         $site['stat_baidu'] = clean_text((string)($_POST['stat_baidu'] ?? ''), 40);
         $site['stat_google'] = clean_text((string)($_POST['stat_google'] ?? ''), 40);
         $site['stat_cf_analytics'] = clean_text((string)($_POST['stat_cf_analytics'] ?? ''), 60);
+        // 全站 SEO 默认（原在站点设置，现统一只在 SEO 页改，字段不变）
+        $site['seo_title'] = clean_text((string)($_POST['seo_title'] ?? ''), 120);
+        $site['seo_keywords'] = clean_text((string)($_POST['seo_keywords'] ?? ''), 200);
+        $site['seo_desc'] = clean_text((string)($_POST['seo_desc'] ?? ''), 300);
+        $site['baidu_verify'] = clean_text((string)($_POST['baidu_verify'] ?? ''), 80);
 
         $pages = [];
         foreach (seo_page_keys() as $key => $label) {

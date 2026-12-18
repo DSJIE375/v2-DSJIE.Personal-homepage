@@ -90,18 +90,28 @@ function admin_nav_badge(string $key, int $pendingMsg, int $pendingFriends): str
     return '';
 }
 
-/* 搜索索引：手工条目 + 字段条目，去掉被隐藏模块的条目 */
-$searchIndex = array_merge(admin_search_index(), admin_search_index_from_types($TYPES));
+/* 搜索索引：手工条目 + 字段条目合并去重（同页同锚点只留一条），去掉被隐藏模块的条目 */
+$searchIndex = admin_search_merge(admin_search_index(), admin_search_index_from_types($TYPES));
 $searchIndex = array_values(array_filter($searchIndex, static function ($r) use ($hiddenModules) {
     if (in_array($r['p'], $hiddenModules, true)) return false;
-    if (in_array('app', $hiddenModules, true) && strpos((string)$r['a'], 'set-app_') === 0) return false;
+    if (in_array('app', $hiddenModules, true)
+        && (strpos((string)$r['a'], 'set-app_') === 0 || (string)$r['a'] === 'set-grp_app')) return false;
     return true;
 }));
+
+/* 当前模块显示名：以左导航无锚点入口为准（留言/音乐/账号等与内部 label 对齐到导航说法）；
+   带锚点入口（如社交账号）进来时由 admin.js 按锚点入口再校正标题与当前模块。 */
+$moduleLabel = (string)($TYPES[$pnow]['label'] ?? '后台');
+foreach ($navGroups as $entries) {
+    foreach ($entries as $en) {
+        if ($en[0] === $pnow && empty($en[2])) { $moduleLabel = (string)$en[1]; break 2; }
+    }
+}
 
 header('Content-Type: text/html; charset=utf-8');
 echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--解除QQ空间限制图片外链-->'
    . '<meta name="referrer" content="never">'
-   . '<title>后台管理 · ' . e($s['name']) . '</title>'
+   . '<title>' . e($moduleLabel) . ' · 后台 · ' . e($s['name']) . '</title>'
    . '<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>'
    . '<link rel="stylesheet" href="' . asset_url('assets/misans/MiSans.min.css', '../') . '"><link rel="stylesheet" href="' . asset_url('assets/css/tokens.css', '../') . '"><link rel="stylesheet" href="' . asset_url('assets/css/base.css', '../') . '">'
    . '<link rel="stylesheet" href="' . asset_url('admin/style.css', '../') . '"><script src="' . asset_url('admin/editor.js', '../') . '" defer></script><script src="' . asset_url('admin/admin.js', '../') . '" defer></script>'
@@ -116,7 +126,8 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
    . '.mmenu-panel .mitem.on{background:var(--navon,#111827)!important;color:var(--navtx,#ffffff)!important;border-color:var(--navon,#111827)!important;}'
    . '.mmenu-panel .mitem.on span{color:inherit!important;}'
    . '.prog .pd.on{background:var(--t1,#111827)!important;}</style>'
-   . '<script>window.ADMIN_SEARCH=' . json_encode($searchIndex, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>'
+   . '<script>window.ADMIN_SEARCH=' . json_encode($searchIndex, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE)
+   . ';window.ADMIN_SITE_NAME=' . json_encode((string)($s['name'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>'
    . '</head><body class="apage"><a class="skip-link" href="#aMain">跳到管理内容</a>';
 
 echo '<div class="stage"><div class="desk"><div class="window">'
@@ -156,7 +167,7 @@ echo '<div class="winbody">'
    . '<form method="post" class="logoutf"><button name="do" value="logout" class="contact alt">退出登录</button></form>'
    . '</div>'
    . '<div class="fav-box" id="favBox" hidden><h3>常用设置</h3><div class="fav-list" id="favList"></div></div>'
-   . '<div class="online-count">当前模块 <strong>' . e($TYPES[$pnow]['label']) . '</strong></div>'
+   . '<div class="online-count">当前模块 <strong id="adminCurrentModule">' . e($moduleLabel) . '</strong></div>'
    . '</aside>'
    . '<nav class="navcol" aria-label="后台导航"><div class="navlogo">' . logo_markup($s, '../') . '</div><div class="navitems">';
 foreach ($navGroups as $group => $entries) {

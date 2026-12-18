@@ -81,6 +81,31 @@
       if (input && window.innerWidth > 767) input.focus({ preventScroll: true });
     }, 60);
   }
+  /* 导航入口定位：先找同模块同锚点的入口（如社交账号），没有就退回该模块的无锚点入口。
+     搜索跳到字段锚点（set-xxx）时左导航仍高亮所属模块，不会整列失去选中态。 */
+  function navButtonFor(p, anchor) {
+    if (anchor) {
+      var exact = $('.navbtn[data-p="' + p + '"][data-anchor="' + anchor + '"]');
+      if (exact) return exact;
+    }
+    return $('.navbtn[data-p="' + p + '"][data-anchor=""]') || $('.navbtn[data-p="' + p + '"]');
+  }
+  /* 当前模块口径统一：左导航高亮、侧栏「当前模块」、浏览器标签标题三处同步。
+     从社交账号入口进，显示的就是「社交账号」，不是它所在的站点设置页。 */
+  function syncModuleMeta(p, anchor) {
+    var btn = navButtonFor(p, anchor || '');
+    var effAnchor = btn ? (btn.getAttribute('data-anchor') || '') : '';
+    $$('.navbtn,.mitem').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-p') === p && (b.getAttribute('data-anchor') || '') === effAnchor);
+    });
+    var span = btn ? btn.querySelector('span') : null;
+    var name = span ? span.textContent.trim() : '';
+    if (!name) return;
+    var label = $('#adminCurrentModule') || $('.side .online-count strong');
+    if (label) label.textContent = name;
+    var site = (window.ADMIN_SITE_NAME || '').trim();
+    document.title = name + ' · 后台' + (site ? ' · ' + site : '');
+  }
   function go(p, anchor) {
     /* 数据中心页签锚点：当前页签不是目标时整页切过去 */
     if (p === 'data' && anchor && anchor.indexOf('tab-') === 0) {
@@ -101,14 +126,9 @@
     var changed = p !== currentKey();
     function swap() {
       sects.forEach(function (s) { s.classList.toggle('on', s === target); });
-      $$('.navbtn,.mitem').forEach(function (b) {
-        b.classList.toggle('on', b.getAttribute('data-p') === p && (b.getAttribute('data-anchor') || '') === (anchor || ''));
-      });
+      syncModuleMeta(p, anchor || '');
       syncProg(p, true);
       syncNavSlid(true);
-      var label = $('.side .online-count strong');
-      var btn = $('.navbtn[data-p="' + p + '"][data-anchor=""]') || $('.navbtn[data-p="' + p + '"]');
-      if (label && btn) label.textContent = btn.querySelector('span') ? btn.querySelector('span').textContent : label.textContent;
       if (scrollBox && !anchor) scrollBox.scrollTop = 0;
       try { history.replaceState(null, '', 'index.php?p=' + p + (anchor ? '#' + anchor : '')); } catch (e) {}
       var mp = $('.mmenu-panel'); if (mp) mp.classList.remove('open');
@@ -173,6 +193,11 @@
       var sect = el.closest('.asect');
       if (sect) go(sect.getAttribute('data-p'), location.hash.slice(1));
     }
+  }
+  if (!location.hash) {
+    var curBtn = $('.navbtn.on');
+    if (currentKey()) syncModuleMeta(currentKey(), '');
+    else if (curBtn) syncModuleMeta(curBtn.getAttribute('data-p'), curBtn.getAttribute('data-anchor') || '');
   }
   keepNavVisible();
   syncNavSlid(false);
@@ -351,11 +376,17 @@
   }
 
   /* 桌面：内容区滚到底继续向下滚 → 下一个模块；滚到顶继续向上滚 → 上一个。
-     到边后累积滚轮位移满 100px 才触发（一次鼠标刻度约 100，触控板需有意多滑一段），
+     到边停稳后累积滚轮位移满 120px 才触发（短页 220px），切换后锁到滚轮安静为止，
      方向反转清零、停顿超 220ms 清零，单事件最多计 50px，切换后 navStep 自带 800ms 冷却防连跳（与前台一致）。
      编辑/预览页（无单页区块）、浮层打开、Ctrl/⌘+滚轮（缩放）、横向滚轮为主、
      指针在内部可滚动元素（文本域/限高列表等）内时都不触发。 */
   var edgeAcc = 0, edgeDir = 0, edgeAt = 0;
+  /* 防过冲：内容刚滚动过（惯性还没停）不累积切换；切换后锁到滚轮安静
+     350ms 为止，一次手势（含触控板惯性长尾）最多切一个模块。
+     之前只靠 800ms 冷却，惯性超过 800ms 还在滚就会连跳，
+     在「关于我」这种短页上表现为穿过社交账号直达装修中心。 */
+  var lastScrollAt = 0, wheelLockUntilQuiet = false, lastWheelAt = 0;
+  if (scrollBox) scrollBox.addEventListener('scroll', function () { lastScrollAt = Date.now(); }, { passive: true });
   function edgeReset() { edgeAcc = 0; edgeDir = 0; }
   if (scrollBox && sects.length) {
     scrollBox.addEventListener('wheel', function (e) {
@@ -375,17 +406,32 @@
         el = el.parentElement;
       }
       var dir = dy > 0 ? 1 : -1;
+      var now = Date.now();
+      /* 刚切过模块：这一串滚轮（含惯性）全部吞掉，安静 350ms 后才解锁 */
+      if (wheelLockUntilQuiet) {
+        e.preventDefault();
+        if (now - lastWheelAt > 350) wheelLockUntilQuiet = false;
+        lastWheelAt = now;
+        edgeReset();
+        return;
+      }
+      lastWheelAt = now;
       var atEdge = dir > 0
         ? scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 2
         : scrollBox.scrollTop <= 2;
       if (!atEdge) { edgeReset(); return; } /* 未到边：正常滚内容 */
-      e.preventDefault(); /* 已到边：吞掉滚动，累积位移判定切换 */
-      var now = Date.now();
+      /* 内容还在惯性滚动中刚撞到边：先停稳，不把惯性尾巴算成切换意图 */
+      if (now - lastScrollAt < 160) { edgeReset(); return; }
+      e.preventDefault(); /* 已到边且停稳：吞掉滚动，累积位移判定切换 */
       if (dir !== edgeDir || now - edgeAt > 220) { edgeAcc = 0; edgeDir = dir; }
       edgeAt = now;
       edgeAcc += Math.min(Math.abs(dy), 50);
-      if (edgeAcc >= 100) {
+      /* 短页（本身滚不动）门槛更高，避免在关于我等短页随手一滚就跳走 */
+      var scrollable = scrollBox.scrollHeight > scrollBox.clientHeight + 4;
+      if (edgeAcc >= (scrollable ? 120 : 220)) {
         edgeReset();
+        wheelLockUntilQuiet = true;
+        lastWheelAt = now;
         navStep(dir); /* 走 go()，含未保存确认；首/末模块到边不循环 */
       }
     }, { passive: false });

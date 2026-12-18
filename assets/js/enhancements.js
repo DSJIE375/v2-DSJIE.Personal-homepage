@@ -12,6 +12,89 @@
     });
   }
 
+  /* 1b) PWA 安装入口：侧栏底部小字，不弹窗打扰；关掉后 30 天不再出现。
+     Chrome/Edge 等走 beforeinstallprompt 一键安装；iOS Safari 没有这个事件，
+     给「分享 → 添加到主屏幕」的说明。已安装（standalone）时永不显示。 */
+  (function pwaInstall() {
+    var KEY = 'dsjie_pwa_dismissed';
+    function dismissed() {
+      try {
+        var v = Number(localStorage.getItem(KEY) || 0);
+        return v && (Date.now() - v) < 30 * 86400000;
+      } catch (e) { return false; }
+    }
+    function standalone() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+        || window.navigator.standalone === true;
+    }
+    if (standalone() || dismissed()) return;
+    var deferred = null;
+    var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent || '')
+      && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent || '');
+
+    function showEntry(onClick) {
+      if (document.querySelector('.pwa-install')) return;
+      var row = document.querySelector('.privrow');
+      if (!row) return;
+      var sep = document.createElement('span');
+      sep.setAttribute('aria-hidden', 'true');
+      sep.textContent = '·';
+      var wrap = document.createElement('span');
+      wrap.className = 'pwa-install';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'privlink pwa-install-btn';
+      btn.textContent = '安装到桌面';
+      btn.addEventListener('click', onClick);
+      var x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'pwa-install-x';
+      x.setAttribute('aria-label', '不再提示安装');
+      x.textContent = '×';
+      x.addEventListener('click', function () {
+        try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
+        sep.remove(); wrap.remove();
+      });
+      wrap.appendChild(btn);
+      wrap.appendChild(x);
+      row.appendChild(sep);
+      row.appendChild(wrap);
+    }
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      showEntry(function () {
+        if (!deferred) return;
+        deferred.prompt();
+        if (deferred.userChoice) {
+          deferred.userChoice.then(function (r) {
+            if (r && r.outcome === 'accepted') {
+              var el = document.querySelector('.pwa-install');
+              if (el) el.remove();
+            }
+            deferred = null;
+          }).catch(function () { deferred = null; });
+        }
+      });
+    });
+    window.addEventListener('appinstalled', function () {
+      var el = document.querySelector('.pwa-install');
+      if (el) el.remove();
+    });
+    if (isIOS) {
+      var iosShow = function () {
+        showEntry(function () {
+          if (typeof window.showToast === 'function') {
+            window.showToast('点浏览器「分享」→「添加到主屏幕」，就能像 App 一样打开');
+          }
+        });
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iosShow);
+      else iosShow();
+    }
+  })();
+
   /* 2) 作品技术栈徽章：把 .wtag 的「PHP · MySQL」拆成多色 chip（无 JS 时保持原样） */
   function splitTags() {
     var list = document.querySelectorAll('.wtag');

@@ -243,14 +243,41 @@ function admin_health_fix(string $which): string {
 }
 
 /* =====================================================================
- * 媒体库：扫描 uploads/ 图片，判断是否被内容引用
+ * 媒体库：扫描站内图片，判断是否被内容引用
+ * 扫描范围：uploads/（现行上传目录）+ files/、images/、img/、
+ *   assets/uploads/、upload/、media/ 等常见旧目录（如存在），
+ *   再补上数据里引用到、且站内文件真实存在的本地图片路径——
+ *   素材库上线之前老版本传的图，打开媒体库就能自动补录显示。
+ * 排除：程序自带素材（assets/brand、assets/pwa、files/dsjie-* 等）、
+ *   缩略图/缓存目录、data/ 内部文件。
+ * 删除保护：只有 uploads/ 内未引用的图可删；旧目录/引用补录的
+ *   只显示 + 标引用状态，防误删程序文件或站长手动放的文件。
  * 引用判断：把 data/*.json|php 文本拼起来搜相对路径与文件名。
  * 宁可误报「已引用」也不误删：命中文件名即算引用。
  * ===================================================================== */
+
+/** 媒体库排除判断：程序自带素材 / 缓存 / data 内部文件不进媒体库 */
+function admin_media_excluded(string $rel): bool {
+    $rel = ltrim(str_replace('\\', '/', $rel), '/');
+    foreach (['data/', 'assets/brand/', 'assets/pwa/', 'assets/css/', 'assets/js/', 'assets/misans/'] as $pre) {
+        if (strpos($rel, $pre) === 0) return true;
+    }
+    $parts = explode('/', $rel);
+    foreach ($parts as $seg) {
+        if (in_array(strtolower($seg), ['thumbs', 'thumb', 'thumbnails', 'cache', '.cache', '_thumb', '.git'], true)) return true;
+    }
+    $base = strtolower((string)end($parts));
+    if (strpos($rel, 'files/') === 0 && strpos($base, 'dsjie-') === 0) return true;
+    foreach (['dsjie-logo', 'dsjie-icon', 'dev-wechat-qr', 'dev-alipay-qr', 'gonganlogo', 'icplogo'] as $brand) {
+        if (strpos($base, $brand) === 0) return true;
+    }
+    return false;
+}
+
 function admin_media_list(array $data): array {
     $root = dirname(__DIR__);
-    $dir = $root . '/uploads';
-    if (!is_dir($dir)) return [];
+    $exts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'bmp'];
+    $maxRows = 2000; // 扫描上限：文件再多也不拖慢后台
 
     $hay = '';
     foreach (glob(dirname(DATA_FILE) . '/*.{json,php}', GLOB_BRACE) ?: [] as $f) {
@@ -259,24 +286,82 @@ function admin_media_list(array $data): array {
     }
     $hay .= (string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-    $exts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'bmp'];
-    $rows = [];
-    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
-    foreach ($it as $f) {
-        if (!$f->isFile()) continue;
-        $ext = strtolower(pathinfo($f->getFilename(), PATHINFO_EXTENSION));
-        if (!in_array($ext, $exts, true)) continue;
-        $abs = $f->getPathname();
-        $rel = 'uploads/' . str_replace('\\', '/', substr($abs, strlen($dir) + 1));
-        $used = strpos($hay, $rel) !== false || strpos($hay, $f->getFilename()) !== false;
-        $rows[] = [
-            'rel'  => $rel,
-            'name' => $f->getFilename(),
-            'size' => (int)$f->getSize(),
-            'time' => (int)$f->getMTime(),
-            'used' => $used,
+    $rows = [];   // rel => row，天然去重
+    $add = static function (string $rel, string $source, bool $forceUsed = false) use (&$rows, $root, $hay, $exts, $maxRows): void {
+        if (count($rows) >= $maxRows) return;
+        $rel = ltrim(str_replace('\\', '/', $rel), '/');
+        if ($rel === '' || isset($rows[$rel]) || admin_media_excluded($rel)) return;
+        $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+        if (!in_array($ext, $exts, true)) return;
+        $abs = $root . '/' . $rel;
+        if (!is_file($abs)) return;
+        // realpath 复查：符号链接指到站外 / data 内的不收
+        $real = realpath($abs);
+        $realRoot = realpath($root);
+        if ($real === false || $realRoot === false || strpos($real, $realRoot . DIRECTORY_SEPARATOR) !== 0) return;
+        $realRel = str_replace('\\', '/', substr($real, strlen($realRoot) + 1));
+        if (admin_media_excluded($realRel)) return;
+        $name = basename($rel);
+        $rows[$rel] = [
+            'rel'       => $rel,
+            'name'      => $name,
+            'size'      => (int)@filesize($abs),
+            'time'      => (int)@filemtime($abs),
+            'used'      => $forceUsed || strpos($hay, $rel) !== false || strpos($hay, $name) !== false,
+            'source'    => $source,
+            'deletable' => strpos($rel, 'uploads/') === 0,
         ];
+    };
+
+    // 1) 目录扫描：现行 uploads/ + 常见旧目录（存在才扫）
+    $scanDirs = ['uploads', 'files', 'images', 'img', 'assets/uploads', 'upload', 'media'];
+    foreach ($scanDirs as $scanDir) {
+        $dir = $root . '/' . $scanDir;
+        if (!is_dir($dir) || count($rows) >= $maxRows) continue;
+        try {
+            $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+            $filtered = new RecursiveCallbackFilterIterator($inner, static function ($cur) {
+                if ($cur->isDir()) {
+                    return !in_array(strtolower($cur->getFilename()),
+                        ['thumbs', 'thumb', 'thumbnails', 'cache', '.cache', '_thumb', '.git'], true);
+                }
+                return true;
+            });
+            $it = new RecursiveIteratorIterator($filtered);
+            foreach ($it as $f) {
+                if (count($rows) >= $maxRows) break;
+                if (!$f->isFile()) continue;
+                $rel = $scanDir . '/' . str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1));
+                $add($rel, $scanDir . '/');
+            }
+        } catch (Throwable $e) {
+            // 某个旧目录权限异常不拖垮整个媒体库
+            continue;
+        }
     }
+
+    // 2) 数据引用补录：内容/设置里写到的本地图片路径，文件在站内就显示
+    //    （含老版本写死的相对路径、根相对路径、本站完整 URL 的路径部分）
+    $hayNorm = str_replace('\\/', '/', $hay);
+    if (preg_match_all('#(?:https?://[A-Za-z0-9.\-]+(?::\d+)?)?/?([^\s"\'<>()\[\]\\\\]+\.(?:' . implode('|', $exts) . '))(?:\?[^\s"\'<>\\\\]*)?#iu', $hayNorm, $m)) {
+        foreach (array_slice(array_unique($m[1]), 0, 4000) as $cand) {
+            if (count($rows) >= $maxRows) break;
+            $cand = trim(urldecode((string)$cand));
+            // 去掉 markdown / HTML 残留前缀，只留路径本身
+            $cand = preg_replace('#^[^A-Za-z0-9_\x{4e00}-\x{9fff}./-]+#u', '', $cand) ?? $cand;
+            $cand = ltrim($cand, '/');
+            while (strpos($cand, './') === 0 || strpos($cand, '../') === 0) {
+                $cand = substr($cand, strpos($cand, '/') + 1);
+            }
+            if ($cand === '' || strpos($cand, '..') !== false || strpos($cand, ':') !== false) continue;
+            if (isset($rows[$cand])) continue;
+            $dirPart = dirname($cand);
+            $source = ($dirPart === '.' || $dirPart === '') ? '站根目录' : $dirPart . '/';
+            $add($cand, $source, true);
+        }
+    }
+
+    $rows = array_values($rows);
     usort($rows, static function ($a, $b) { return $b['time'] <=> $a['time']; });
     return $rows;
 }
@@ -285,7 +370,10 @@ function admin_media_list(array $data): array {
 function admin_media_delete(array $data, string $rel): string {
     $root = dirname(__DIR__);
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
-    if (strpos($rel, 'uploads/') !== 0 || strpos($rel, '..') !== false) return '路径无效，未删除';
+    if (strpos($rel, '..') !== false) return '路径无效，未删除';
+    if (strpos($rel, 'uploads/') !== 0) {
+        return '这张图不在 uploads/ 内（老目录/引用补录），媒体库只显示不删除，防误删；要删请用宝塔文件管理';
+    }
     $abs = $root . '/' . $rel;
     $realDir = realpath($root . '/uploads');
     $real = realpath($abs);

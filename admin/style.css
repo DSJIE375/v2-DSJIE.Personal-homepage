@@ -845,6 +845,7 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 .switch input:checked + i{background:#16a34a;}
 .switch input:checked + i::after{transform:translateX(20px);}
 /* 媒体库 */
+.media-topacts{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;margin-top:16px;}
 .media-card{border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--card);margin:0;}
 .media-card img{width:100%;height:130px;object-fit:cover;display:block;background:var(--tint);}
@@ -1149,3 +1150,25 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 .file-pick-btn:hover{border-color:var(--t1);}
 .file-pick-name{font-size:12.5px;color:var(--t3);overflow-wrap:anywhere;}
 .file-pick-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;}
+
+/* ===== 导航核查修复：左导航选中胶囊加宽，3-4 字标签不拥挤不裁切 =====
+   旧值导航列 76px、胶囊最宽 70px，4 字标签（装修中心/订阅名单等）贴边；
+   图标在上、文字在下纵向排布，加宽后图标与文字互不压挤。徽标靠右上角内收。 */
+@media (min-width:768px){
+  .navcol{width:88px;}
+  .navbtn{width:76px;min-width:76px;max-width:76px;padding:0 8px;}
+  .navbtn span{font-size:11px;line-height:1.15;letter-spacing:0;white-space:nowrap;}
+  .navbtn svg{flex:none;}
+  .navgroup-title{font-size:10px;padding-left:4px;padding-right:4px;}
+  .navcol .cnt{right:4px;}
+}
+/* 768-900 紧凑桌面：略收一档给内容区，但仍比旧版宽，4 字标签放得下 */
+@media (min-width:768px) and (max-width:900px){
+  .navcol{width:80px;}
+  .navbtn{width:68px;min-width:68px;max-width:68px;padding:0 6px;}
+  .navbtn span{font-size:10.5px;}
+}
+/* 手机菜单格子里的 4 字标签同样不裁切 */
+@media (max-width:767px){
+  .mitem span{font-size:11px;letter-spacing:0;white-space:nowrap;}
+}

@@ -47,7 +47,7 @@ $music_public = music_public();
 <?php if ($lgicon !== ''): ?><meta property='og:image' content='<?= e($lgicon) ?>'>
 <?php endif; ?><meta name='theme-color' content='#ffffff' media='(prefers-color-scheme: light)'>
 <meta name='theme-color' content='#0a0a0a' media='(prefers-color-scheme: dark)'>
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.php">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/dsjie-icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -125,7 +125,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script src="<?= asset_url('assets/js/navigation.js') ?>"></script>
 <script src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
 <script src="<?= asset_url('assets/js/tour.js') ?>"></script>
-<script>window.__SW_VERSION=<?= json_encode(is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') ?>;</script>
+<script>window.__SW_VERSION=<?= json_encode((is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') . '-' . (is_file(__DIR__ . '/../../manifest.php') ? (string)filemtime(__DIR__ . '/../../manifest.php') : '')) ?>;</script>
 <script src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
 <script src="<?= asset_url('assets/js/effects.js') ?>"></script>
 <script src="<?= asset_url('assets/js/appearance.js') ?>"></script>

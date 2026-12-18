@@ -82,7 +82,7 @@ function view_seo(array $data): void {
     echo '<label class="fld"><span class="fld-title">站点网址 <em class="fld-where">前台：sitemap/分享链接</em></span>'
         . '<input name="site_url" value="' . e((string)($site['site_url'] ?? '')) . '" placeholder="https://example.com"><small class="hint">生成 sitemap（给搜索引擎的页面清单）用；换域名后改这里，再点上方「重新生成」。留空自动识别当前域名。</small></label>';
 
-    echo '<div class="fldgroup">页面级 SEO（留空 = 用「站点设置」里的默认值）</div>';
+    echo '<div class="fldgroup">页面级 SEO（留空 = 用下面「全站默认」）</div>';
     foreach (seo_page_keys() as $key => $label) {
         $p = (array)($pages[$key] ?? []);
         echo '<div class="seo-block"><h3>' . e($label) . '</h3>'
@@ -91,6 +91,12 @@ function view_seo(array $data): void {
             . '<label class="fld"><span class="fld-title">页面描述 <em class="fld-where">前台：搜索结果</em></span><textarea name="seo[' . $key . '][desc]" rows="2">' . e((string)($p['desc'] ?? '')) . '</textarea></label>'
             . '</div>';
     }
+
+    echo '<div class="fldgroup">全站默认（每页没单独填时用这套）</div>';
+    echo '<label class="fld"><span class="fld-title">网站标题 <em class="fld-where">前台：搜索结果</em></span><input name="seo_title" value="' . e((string)($site['seo_title'] ?? '')) . '"><small class="hint">搜索引擎和分享卡片里显示的标题；留空用站点名。</small></label>';
+    echo '<label class="fld"><span class="fld-title">关键词 <em class="fld-where">前台：搜索结果</em></span><input name="seo_keywords" value="' . e((string)($site['seo_keywords'] ?? '')) . '"><small class="hint">逗号分隔，例如「个人主页,作品,笔记」。</small></label>';
+    echo '<label class="fld"><span class="fld-title">网站描述 <em class="fld-where">前台：搜索结果</em></span><textarea name="seo_desc" rows="2">' . e((string)($site['seo_desc'] ?? '')) . '</textarea><small class="hint">搜索结果里标题下面那段话，一两句说清这个站是做什么的。</small></label>';
+    echo '<label class="fld"><span class="fld-title">百度站长验证码 <em class="fld-where">前台：页面源码</em></span><input name="baidu_verify" value="' . e((string)($site['baidu_verify'] ?? '')) . '"><small class="hint">百度站长平台给的验证码（meta 的 content 值）；留空不输出。</small></label>';
 
     echo '<div class="fldgroup">第三方统计（填了自动注入前台，不用改模板）</div>';
     echo '<label class="fld"><span class="fld-title">百度统计 ID <em class="fld-where">前台：统计代码</em></span><input name="stat_baidu" value="' . e((string)($site['stat_baidu'] ?? '')) . '"></label>';

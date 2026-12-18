@@ -112,7 +112,7 @@ function sect_head(string $cn, string $en): string {
     $ui = (array)($GLOBALS['__dsjie_ui'] ?? []);
     $map = ['作品' => 'works', '笔记' => 'essays', '图库' => 'gallery', '动态' => 'updates',
             '友链' => 'friends', '友情链接' => 'friends', '下载' => 'downloads', '留言板' => 'guestbook',
-            'App' => 'app', '版权' => 'copyright', '关于我' => 'about'];
+            'App' => 'app', '版权' => 'copyright', '关于我' => 'about', '年度回顾' => 'year', '回顾' => 'year'];
     $key = $map[$cn] ?? '';
     if ($key !== '') {
         if (!empty($ui['titles'][$key])) $cn = (string)$ui['titles'][$key];
@@ -225,10 +225,13 @@ function build_sections(array $d): array {
         'downloads' => 'render_downloads',
         'guestbook' => 'render_guestbook',
         'app'       => 'render_app',
+        'year'      => 'render_year',
         'copyright' => 'render_copyright',
     ];
+    $yearOn = (string)($d['site']['year_review_enabled'] ?? '1') !== '0';
     $out = [];
     foreach ($all as $id => $fn) {
+        if ($id === 'year' && !$yearOn) continue;
         if ($id !== 'about' && in_array($id, $hide, true)) continue;
         $out[] = ['id' => $id, 'html' => $fn($d)];
     }

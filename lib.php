@@ -660,8 +660,10 @@ function handle_upload(array $file, string $subdir, ?string &$reason = null): ?s
         $reason = 'SVG 消毒失败，已拒绝该文件。';
         return null;
     }
-    // 图片：先剥 EXIF 等元数据，再压缩并预热缩略图
+    // 图片：先提取 EXIF 拍摄信息存档（不含 GPS），再剥元数据、压缩并预热缩略图
     if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+        require_once __DIR__ . '/inc/exif.php';
+        exif_remember_upload($abs, $subdir . '/' . $name);
         strip_image_metadata($abs, $ext);
         require_once __DIR__ . '/inc/media.php';
         media_compress_upload($abs, 2000, 82);

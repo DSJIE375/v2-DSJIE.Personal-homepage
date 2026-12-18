@@ -2,13 +2,13 @@
   'use strict';
 
   var config = window.BIRTHDAY_CONFIG || {};
-  if (!config.enabled || !config.date) return;
+  var birthdayOn = !!(config.enabled && config.date);
 
   var zone = 'Asia/Shanghai';
   var dateParts = String(config.date).split('-');
   var month = Number(dateParts.length === 3 ? dateParts[1] : dateParts[0]);
   var day = Number(dateParts.length === 3 ? dateParts[2] : dateParts[1]);
-  if (!month || !day || month > 12 || day > 31) return;
+  if (!month || !day || month > 12 || day > 31) { birthdayOn = false; month = 6; day = 15; }
 
   function partsMap(formatter, date) {
     var parts = formatter.formatToParts(date);
@@ -242,7 +242,29 @@
     }, 60);
   }
 
+  /* 年度回顾板块的生肖槽：切板块重建 DOM 后自动补填（与倒计时同一套图） */
+  function fillZodiacSlots() {
+    var slots = document.querySelectorAll('[data-zodiac-slot]:not([data-zodiac-done])');
+    if (!slots.length) return;
+    var animal = zodiacAnimal();
+    slots.forEach(function (slot) {
+      slot.setAttribute('data-zodiac-done', '1');
+      if (animal) {
+        slot.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true">' + zodiacSvg(animal) + '</svg>';
+        slot.title = '属' + animal.name;
+      } else {
+        slot.style.display = 'none';
+      }
+    });
+  }
+
   function boot() {
+    fillZodiacSlots();
+    if (window.MutationObserver) {
+      new MutationObserver(function () { fillZodiacSlots(); })
+        .observe(document.body, { childList: true, subtree: true });
+    }
+    if (!birthdayOn) return;
     var today = shanghaiToday();
     var target = config.calendar === 'lunar' ? nextLunarBirthday(today) : nextSolarBirthday(today);
     if (!target) return;

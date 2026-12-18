@@ -16,7 +16,7 @@ function view_analytics(): void {
         'site' => '网站整体', 'profile' => '头像资料区', 'navigation' => '导航区',
         'about' => '关于我', 'works' => '作品', 'essays' => '笔记', 'gallery' => '图库',
         'updates' => '动态', 'friends' => '友情链接', 'downloads' => '下载',
-        'guestbook' => '留言板', 'copyright' => '版权', 'legacy' => '旧版未分类数据',
+        'guestbook' => '留言板', 'year' => '年度回顾', 'copyright' => '版权', 'legacy' => '旧版未分类数据',
     ];
     $visitors = [];
     $groups = [];
