@@ -19,3 +19,13 @@ html[data-loaded] .loader{opacity:0;pointer-events:none;transition:opacity .5s;}
 html[data-loaded] .stage{opacity:1;animation:fadeup .6s ease;}
 @keyframes fadeup{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
 body{font-weight:var(--fw,700);-webkit-text-stroke:var(--fws,0px) currentColor;}
+
+/* 全站滚动条（前台+后台共用 base 层）：细、圆角、半透明淡色，hover 加深。
+   颜色取 --t3 混透明，深浅色自动适配；轨道全透明不占视觉。
+   原本隐藏滚动条的区域（.prog/.emojibar/后台导航列等）有更高优先级规则，不受影响。 */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--t3) 45%,transparent) transparent;}
+*::-webkit-scrollbar{width:6px;height:6px;}
+*::-webkit-scrollbar-track{background:transparent;}
+*::-webkit-scrollbar-corner{background:transparent;}
+*::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
+*::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 80%,transparent);background-clip:padding-box;}

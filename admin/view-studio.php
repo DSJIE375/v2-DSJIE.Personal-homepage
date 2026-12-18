@@ -44,8 +44,81 @@ function studio_sections(): array {
     ];
 }
 
-/** POST：保存装修设置 */
+/**
+ * 主题包一键换装（A3）：配色 + 圆角 + 默认主题 + 背景模糊/实底建议值
+ * + 特效默认（site.fx_defaults，逗号分隔的特效 key；'none' = 全关，
+ *   未设置/空 = 程序默认）。背景图本身不动，只给建议，避免覆盖站长自己的图。
+ * 应用前把当前外观存进 site.theme_pack_prev 快照，可一键撤销。
+ */
+function studio_theme_packs(): array {
+    return [
+        'sakura' => [
+            'name' => '樱花季', 'desc' => '浅粉主色配大圆角，温柔明亮',
+            'theme_color' => '#d94f7a', 'ui_radius' => '26', 'ui_default_theme' => 'light',
+            'ui_density' => 'cozy', 'bg_blur' => '6', 'bg_opacity' => '55',
+            'fx_defaults' => 'sakura,heart,sparkle,confetti', 'fx_label' => '樱花飘落 · 点击爱心 · 星光拖尾 · 生日纸屑',
+            'bg_tip' => '背景建议：浅粉色樱花或浅色风景图，面板实底 55% 保证文字清楚',
+        ],
+        'firefly' => [
+            'name' => '深夜萤火虫', 'desc' => '深色底配萤火绿，夜里看最舒服',
+            'theme_color' => '#65a30d', 'ui_radius' => '20', 'ui_default_theme' => 'dark',
+            'ui_density' => 'cozy', 'bg_blur' => '8', 'bg_opacity' => '45',
+            'fx_defaults' => 'firefly,sparkle', 'fx_label' => '萤火虫 · 星光拖尾',
+            'bg_tip' => '背景建议：深色森林、夜空或深蓝渐变图，模糊 8px 做毛玻璃',
+        ],
+        'xiaomi' => [
+            'name' => '小米橙', 'desc' => '活力橙主色，中圆角，跟随系统明暗',
+            'theme_color' => '#FF6900', 'ui_radius' => '14', 'ui_default_theme' => 'system',
+            'ui_density' => 'cozy', 'bg_blur' => '0', 'bg_opacity' => '40',
+            'fx_defaults' => 'bubble,heart,sparkle,confetti,season', 'fx_label' => '点击气泡 · 点击爱心 · 星光拖尾 · 生日纸屑 · 季节自动',
+            'bg_tip' => '背景建议：留空最干净，或浅灰简洁图',
+        ],
+        'minimal' => [
+            'name' => '简约白', 'desc' => '默认黑白灰，小圆角，特效全关',
+            'theme_color' => '', 'ui_radius' => '8', 'ui_default_theme' => 'light',
+            'ui_density' => 'compact', 'bg_blur' => '0', 'bg_opacity' => '40',
+            'fx_defaults' => 'none', 'fx_label' => '全部关闭（访客仍可在外观面板自己开）',
+            'bg_tip' => '背景建议：不放背景图，纯白最简约',
+        ],
+    ];
+}
+
+/** 主题包会改动的外观字段（快照/撤销共用一份清单） */
+function studio_theme_pack_fields(): array {
+    return ['theme_color', 'bg_blur', 'bg_opacity', 'ui_radius', 'ui_density',
+            'ui_default_theme', 'fx_defaults', 'theme_pack'];
+}
+
+/** POST：保存装修设置 / 应用主题包 / 撤销主题包 */
 function admin_post_studio(string $do, array &$data, string $m): ?string {
+    if ($do === 'apply_theme_pack') {
+        $key = (string)($_POST['pack'] ?? '');
+        $packs = studio_theme_packs();
+        if (!isset($packs[$key])) return '主题包不存在，未应用';
+        $pack = $packs[$key];
+        if (!isset($data['site']) || !is_array($data['site'])) $data['site'] = [];
+        // 应用前快照：只存上一次，撤销就回到应用前
+        $snapshot = [];
+        foreach (studio_theme_pack_fields() as $f) {
+            $snapshot[$f] = $data['site'][$f] ?? null;
+        }
+        $data['site']['theme_pack_prev'] = $snapshot;
+        foreach (['theme_color', 'bg_blur', 'bg_opacity', 'ui_radius', 'ui_density', 'ui_default_theme', 'fx_defaults'] as $f) {
+            $data['site'][$f] = $pack[$f];
+        }
+        $data['site']['theme_pack'] = $key;
+        return '已应用主题包「' . $pack['name'] . '」，刷新前台即可看到；不满意可在装修中心撤销到应用前';
+    }
+    if ($do === 'undo_theme_pack') {
+        $prev = $data['site']['theme_pack_prev'] ?? null;
+        if (!is_array($prev)) return '没有可撤销的主题包记录';
+        foreach (studio_theme_pack_fields() as $f) {
+            if (!array_key_exists($f, $prev) || $prev[$f] === null) unset($data['site'][$f]);
+            else $data['site'][$f] = $prev[$f];
+        }
+        unset($data['site']['theme_pack_prev']);
+        return '已撤销主题包，恢复到应用前的外观';
+    }
     if ($do !== 'save_studio') return null;
     $s = &$data['site'];
     $radius = (string)($_POST['ui_radius'] ?? '20');
@@ -63,6 +136,7 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
         if (!empty($_POST['hide_' . $key])) $hide[] = $key;
     }
     $s['ui_hide'] = implode(',', $hide);
+    $s['auto_hide_empty'] = !empty($_POST['auto_hide_empty']) ? '1' : '0';
     // 年度回顾显隐统一归这里的板块显隐；旧开关 year_review_enabled 迁移后置 1，避免两处打架
     $s['year_review_enabled'] = '1';
 
@@ -177,6 +251,18 @@ function view_studio(): void {
 /* ≤1240px：后台窗口上限 1040（≥1200 才放宽），左右分栏时预览列只剩
    三四百像素、缩得看不清，改为上下布局——预览占满整行（缩放接近翻倍），
    设置面板在下方多列排布；>1240 预览列能到 540px 以上才恢复左右分栏 */
+
+.stg-packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px;}
+.stg-pack{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:var(--card);display:flex;flex-direction:column;gap:7px;}
+.stg-pack.on{border-color:var(--t1);}
+.stg-pack h4{margin:0;font-size:14px;color:var(--t1);display:flex;align-items:center;gap:8px;}
+.stg-pack h4 i{width:16px;height:16px;border-radius:50%;flex:none;border:1px solid var(--border);}
+.stg-pack h4 em{font-style:normal;font-size:11px;color:var(--t3);font-weight:400;margin-left:auto;}
+.stg-pack p{margin:0;font-size:12px;color:var(--t2);line-height:1.65;}
+.stg-pack .pk-meta{font-size:11.5px;color:var(--t3);line-height:1.7;}
+.stg-pack .pk-btns{display:flex;gap:8px;margin-top:auto;padding-top:4px;}
+.stg-pack .pk-btns .mini{flex:1;min-height:38px;}
+.stg-pack-note{font-size:12px;color:var(--t2);margin:0 0 10px;line-height:1.7;}
 @media (max-width:1240px){
   .stg-wrap{grid-template-columns:minmax(0,1fr);}
   .stg-preview{position:static;}
@@ -200,6 +286,42 @@ function view_studio(): void {
 
     echo '<div class="panel"><div class="ptop"><h2>可视化装修中心 <span class="num">改一个值，左边立刻变</span></h2></div>';
     echo '<div class="stg-warn">预览是真实站点页面。这里只改外观与板块开关，不动内容；保存后访客下次刷新即可看到。建议先在预览里调顺眼再保存。</div>';
+
+
+    // 主题包一键换装：独立表单（不能嵌进下面的装修表单），应用前可预览、可撤销
+    $curPack = (string)($s['theme_pack'] ?? '');
+    $packs = studio_theme_packs();
+    echo '<div class="stg-sec" style="margin-bottom:14px"><h3>主题包一键换装</h3>'
+        . '<p class="stg-pack-note">点「预览效果」先在下面预览里看（不保存）；点「应用」一次换好配色、圆角、默认主题和特效默认，应用前的外观会自动存一份，不满意可撤销。背景图不会被动，只给搭配建议。</p>';
+    if (is_array($s['theme_pack_prev'] ?? null)) {
+        echo '<form method="post" data-confirm="撤销主题包，恢复到应用前的外观？" data-confirm-ok="撤销" style="margin-bottom:10px">'
+            . '<input type="hidden" name="do" value="undo_theme_pack"><input type="hidden" name="p" value="studio">'
+            . '<button class="mini">↩ 撤销到应用前</button></form>';
+    }
+    echo '<div class="stg-packs">';
+    $themeLabels = ['light' => '始终浅色', 'dark' => '始终深色', 'system' => '跟随系统'];
+    foreach ($packs as $key => $pack) {
+        $swatch = $pack['theme_color'] !== '' ? $pack['theme_color'] : '#ffffff';
+        $confirm = '应用主题包「' . $pack['name'] . '」？配色、圆角、默认主题、特效默认会一次换好，应用前的外观会存一份，可撤销。背景图不会被动。';
+        echo '<div class="stg-pack' . ($curPack === $key ? ' on' : '') . '">'
+            . '<h4><i style="background:' . e($swatch) . '"></i>' . e($pack['name'])
+            . ($curPack === $key ? '<em>当前使用</em>' : '') . '</h4>'
+            . '<p>' . e($pack['desc']) . '</p>'
+            . '<p class="pk-meta">主色 ' . e($pack['theme_color'] !== '' ? $pack['theme_color'] : '默认黑白灰')
+            . ' · 圆角 ' . e($pack['ui_radius']) . 'px · ' . e($themeLabels[$pack['ui_default_theme']] ?? '')
+            . '<br>特效：' . e($pack['fx_label'])
+            . '<br>' . e($pack['bg_tip']) . '</p>'
+            . '<div class="pk-btns">'
+            . '<button type="button" class="mini stg-pack-preview" data-pack-name="' . e($pack['name'])
+            . '" data-color="' . e($pack['theme_color']) . '" data-radius="' . e($pack['ui_radius'])
+            . '" data-theme="' . e($pack['ui_default_theme']) . '">预览效果</button>'
+            . '<form method="post" data-confirm="' . e($confirm) . '" data-confirm-ok="应用主题包" style="flex:1;display:flex">'
+            . '<input type="hidden" name="do" value="apply_theme_pack"><input type="hidden" name="p" value="studio">'
+            . '<input type="hidden" name="pack" value="' . e($key) . '">'
+            . '<button class="mini primary" style="flex:1;min-height:38px">应用</button></form>'
+            . '</div></div>';
+    }
+    echo '</div><p class="stg-tip" id="packPreviewNote"></p></div>';
 
     echo '<form method="post" id="studioForm"><input type="hidden" name="do" value="save_studio"><input type="hidden" name="p" value="studio">';
     echo '<div class="stg-wrap">';
@@ -266,7 +388,9 @@ function view_studio(): void {
         $fixed = $key === 'about';
         echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ($fixed ? ' disabled' : '') . ' data-hide="' . $key . '">' . e($label) . ($fixed ? '（固定显示）' : '') . '</label>';
     }
-    echo '</div><p class="stg-tip">想让某个板块不在前台出现，就勾选它；取消勾选就会重新显示。「关于我」是首页，固定显示，不能隐藏。</p></div>';
+    $autoHideEmpty = (string)($s['auto_hide_empty'] ?? '1') !== '0';
+    echo '</div><p class="stg-tip">想让某个板块不在前台出现，就勾选它；取消勾选就会重新显示。「关于我」是首页，固定显示，不能隐藏。</p>'
+        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（没内容的作品/笔记/图库/动态/友链/下载先不占导航，有内容自动出现）</label></div>';
 
     echo '<div class="stg-sec"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
@@ -457,6 +581,31 @@ function view_studio(): void {
       b.classList.add('on');
       zoomActual = b.getAttribute('data-zoom') === 'actual';
       fit();
+    });
+  });
+
+
+  /* 主题包预览：只改预览 iframe 的主色/圆角/明暗，不动表单、不保存 */
+  document.querySelectorAll('.stg-pack-preview').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      ensureSrc();
+      var d=doc();
+      var note=document.getElementById('packPreviewNote');
+      if(!d){
+        if(note) note.textContent='预览还没加载好，稍等一下再点「预览效果」。';
+        return;
+      }
+      var r=d.documentElement;
+      r.style.setProperty('--ui-radius',(btn.getAttribute('data-radius')||'20')+'px');
+      var theme=btn.getAttribute('data-theme')||'system';
+      if(theme==='system'){
+        theme=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
+      }
+      r.setAttribute('data-theme',theme);
+      var applyAccent=frame.contentWindow&&frame.contentWindow.__dsjieApplyAccent;
+      if(typeof applyAccent==='function') applyAccent(btn.getAttribute('data-color')||'');
+      if(note) note.textContent='正在预览「'+(btn.getAttribute('data-pack-name')||'')+'」：只是左边预览变了，还没保存。满意就点该主题包的「应用」；想恢复预览，刷新页面即可。';
+      box.scrollIntoView({behavior:'smooth',block:'center'});
     });
   });
 

@@ -57,6 +57,40 @@ function view_overview(array $data): void {
     // 概览页不再放第二个「＋ 新增」，用顶栏全局菜单即可，避免同菜单重复
     echo '<div class="panel"><div class="ptop"><h2>概览</h2></div>';
 
+    // 开站清单：新站五步引导，自动检测打勾；关闭后存 site.setup_checklist_hidden 不再显示
+    if ((string)($data['site']['setup_checklist_hidden'] ?? '') !== '1') {
+        $checklist = admin_setup_checklist($data);
+        $doneN = count(array_filter($checklist, static function ($r) { return $r['done']; }));
+        $sampleN = admin_sample_count($data);
+        echo '<div class="ov-sec setup-check"><div class="setup-head"><h3>开站清单</h3>'
+            . '<span class="setup-prog">已完成 ' . $doneN . '/' . count($checklist) . '</span>'
+            . '<form method="post" class="setup-close"><input type="hidden" name="do" value="setup_checklist_hide">'
+            . '<input type="hidden" name="p" value="overview">'
+            . '<button class="mini" title="关闭后不再显示">关闭清单</button></form></div>';
+        if ($doneN === count($checklist)) {
+            echo '<p class="hint">全部完成，站点已经是你的了。点「关闭清单」收起这张卡片。</p>';
+        }
+        echo '<ul class="setup-list">';
+        foreach ($checklist as $row) {
+            echo '<li class="' . ($row['done'] ? 'done' : '') . '">'
+                . '<span class="setup-box" aria-hidden="true">' . ($row['done'] ? '✓' : '') . '</span>'
+                . '<span class="setup-main">';
+            if (!$row['done'] && $row['href'] !== '') {
+                echo '<a href="' . e($row['href']) . '">' . e($row['label']) . '</a>';
+            } else {
+                echo '<b>' . e($row['label']) . '</b>';
+            }
+            echo '<em>' . e($row['hint']) . '</em></span>';
+            if ($row['key'] === 'samples' && !$row['done'] && $sampleN > 0) {
+                echo '<form method="post" data-confirm="一键清空 ' . $sampleN . ' 条示例内容？它们会移入回收站，7 天内可在「回收站」里恢复；你自己发的内容不会动。" data-confirm-ok="清空示例">'
+                    . '<input type="hidden" name="do" value="clear_samples"><input type="hidden" name="p" value="overview">'
+                    . '<button class="mini danger">一键清空示例（' . $sampleN . '）</button></form>';
+            }
+            echo '</li>';
+        }
+        echo '</ul></div>';
+    }
+
     // 快速发动态：一句话直接发布，不用进表单
     echo '<form method="post" class="ov-quick">'
         . '<input type="hidden" name="do" value="quick_update"><input type="hidden" name="p" value="overview">'

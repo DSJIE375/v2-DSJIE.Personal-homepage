@@ -1,6 +1,7 @@
 <?php exit;//{
   "site": {
     "name": "DSJIE.的个人主页",
+    "nickname": "",
     "avatar": "",
     "avatar_img": "/assets/brand/dsjie-logo-animated.svg",
     "logo": "/assets/brand/dsjie-logo.svg",
@@ -75,11 +76,13 @@
     "ui_motion": "on",
     "ui_default_theme": "system",
     "ui_font_scale": "100",
-    "ui_hide": "",
+    "ui_hide": "friends,downloads,app,year,copyright",
     "ui_sidebar": "online,socials,icp",
     "section_titles": "【隐私说明】",
     "section_entitles": {},
-    "privacy_footer_desc": "本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。"
+    "privacy_footer_desc": "本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。",
+    "stats_retention_days": "365",
+    "fx_defaults": "maple,bubble,firefly,heart,sparkle,rain,confetti,season"
   },
   "about": {
     "intro": "你好，欢迎来到 DSJIE.个人主页。这里展示作品、笔记与日常记录。<br>本项目源码、版本更新与问题反馈请访问 <a href=\"https://github.com/DSJIE375/v2-DSJIE.Personal-homepage\" target=\"_blank\" rel=\"noopener noreferrer\"><strong>DSJIE 官方 GitHub</strong></a>。<br>你可以在后台「关于我」中修改这段介绍。",
@@ -94,7 +97,8 @@
       "desc": "基于 PHP 的个人主页与内容管理系统。查看完整源码、下载版本和提交问题，请前往 DSJIE 官方 GitHub。",
       "tech": "PHP · JavaScript · CSS",
       "pic": "",
-      "link": "https://github.com/DSJIE375/v2-DSJIE.Personal-homepage"
+      "link": "https://github.com/DSJIE375/v2-DSJIE.Personal-homepage",
+      "_sample": true
     }
   ],
   "essays": [
@@ -104,7 +108,8 @@
       "date": "2026-01-01",
       "excerpt": "这里写摘要，点开卡片可以看全文。",
       "content": "这是正文内容。\n后台「笔记管理」里可以写多行文字。",
-      "pinned": false
+      "pinned": false,
+      "_sample": true
     }
   ],
   "gallery": [
@@ -113,7 +118,8 @@
       "caption": "示例图片",
       "date": "2026-01",
       "img": "",
-      "pinned": false
+      "pinned": false,
+      "_sample": true
     }
   ],
   "updates": [
@@ -121,7 +127,8 @@
       "id": "demo-update-1",
       "date": "2026-01-01",
       "title": "DSJIE 个人主页开源项目",
-      "text": "项目源码、正式版本下载与更新说明均发布在官方 GitHub：https://github.com/DSJIE375/v2-DSJIE.Personal-homepage"
+      "text": "项目源码、正式版本下载与更新说明均发布在官方 GitHub：https://github.com/DSJIE375/v2-DSJIE.Personal-homepage",
+      "_sample": true
     }
   ],
   "friends": [
@@ -132,7 +139,8 @@
       "url": "https://example.com",
       "desc": "一句话介绍这个站点",
       "avatar": "友",
-      "pinned": false
+      "pinned": false,
+      "_sample": true
     }
   ],
   "downloads": [
@@ -142,7 +150,8 @@
       "date": "2026-01-01",
       "note": "说明：把文件上传到 files/ 目录后这里就能下载",
       "file": "",
-      "pinned": false
+      "pinned": false,
+      "_sample": true
     }
   ],
   "messages": [],

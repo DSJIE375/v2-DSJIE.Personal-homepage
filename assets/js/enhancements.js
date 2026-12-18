@@ -246,3 +246,48 @@
     if (document.querySelector('.emojibar') && !document.querySelector('.wtag:not([data-chips])')) clearInterval(timer);
   }, 1000);
 })();
+
+/* B3 图片占位：加载中显示站长 Logo 底图，加载完淡入，失败也用 Logo 占位（图库/作品/笔记封面统一） */
+(function () {
+  var logo = window.__SITE_LOGO || '';
+  function arm(img) {
+    if (!img || img.dataset.phArmed) return;
+    img.dataset.phArmed = '1';
+    var box = img.parentElement;
+    if (box && logo) {
+      box.classList.add('img-ph');
+      box.style.setProperty('--ph-logo', 'url("' + logo.replace(/"/g, '') + '")');
+    }
+    if (img.complete && img.naturalWidth > 0) { img.classList.add('img-loaded'); return; }
+    img.classList.add('img-loading');
+    img.addEventListener('load', function () { img.classList.remove('img-loading'); img.classList.add('img-loaded'); });
+    img.addEventListener('error', function () {
+      if (logo && img.src.indexOf(logo) === -1) { img.src = logo; img.classList.add('img-fallback'); }
+      img.classList.remove('img-loading'); img.classList.add('img-loaded');
+    });
+  }
+  function scan() { document.querySelectorAll('.gimg img,.wthumb img,.ecard img,.gcell img').forEach(arm); }
+  scan();
+  if (window.MutationObserver) new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+/* B4 留言字数计数：接近 200 上限变色提醒 */
+(function () {
+  function bind() {
+    document.querySelectorAll('.gtext').forEach(function (ta) {
+      if (ta.dataset.countArmed) return;
+      ta.dataset.countArmed = '1';
+      var box = ta.parentElement && ta.parentElement.querySelector('.gcount');
+      if (!box) return;
+      function upd() {
+        var n = ta.value.length;
+        box.textContent = n + ' / 200';
+        box.classList.toggle('warn', n >= 180);
+        box.classList.toggle('full', n >= 200);
+      }
+      ta.addEventListener('input', upd); upd();
+    });
+  }
+  bind();
+  if (window.MutationObserver) new MutationObserver(bind).observe(document.documentElement, { childList: true, subtree: true });
+})();

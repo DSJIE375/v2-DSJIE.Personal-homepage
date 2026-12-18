@@ -99,5 +99,59 @@ function view_perf(): void {
     }
     echo '</table>';
 
-    echo '<p class="pfhint">体积集中在附件（APK / 图片）属正常；首屏关键资源合计超过 300 KB 就该压缩 CSS/JS 了。内容最后更新长期不动 = 该发新东西了。</p></div></div>';
+
+    echo '<p class="pfhint">体积集中在附件（APK / 图片）属正常；首屏关键资源合计超过 300 KB 就该压缩 CSS/JS 了。内容最后更新长期不动 = 该发新东西了。</p></div>';
+
+    // 数据体积：data/ 各文件大小 + 访问日志归档提示（B10）
+    $dataDir = $root . '/data';
+    $dataRows = [];
+    $visitBytes = 0;
+    $eventBytes = 0;
+    if (is_dir($dataDir)) {
+        foreach ((array)scandir($dataDir) as $fn) {
+            if ($fn === '.' || $fn === '..') continue;
+            $fp = $dataDir . '/' . $fn;
+            if (is_dir($fp)) {
+                // 子目录（如 backups/）汇总成一行，不逐个展开
+                $subSize = 0; $subN = 0;
+                $it2 = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($fp, FilesystemIterator::SKIP_DOTS));
+                foreach ($it2 as $f2) { if ($f2->isFile()) { $subN++; $subSize += (int)$f2->getSize(); } }
+                $dataRows[] = [$fn . '/', $subSize, $subN . ' 个文件'];
+                continue;
+            }
+            if (!is_file($fp)) continue;
+            $sz = (int)@filesize($fp);
+            if ($fn === 'visits.php' || $fn === 'visits_1.php') $visitBytes += $sz;
+            if (preg_match('/^events_.*\.php$/', $fn)) $eventBytes += $sz;
+            $dataRows[] = [$fn, $sz, date('m-d H:i', (int)@filemtime($fp))];
+        }
+        usort($dataRows, static function ($a, $b) { return $b[1] <=> $a[1]; });
+    }
+    $logBytes = $visitBytes + $eventBytes;
+    $logWarn = $logBytes >= 20 * 1048576 ? 'bad' : ($logBytes >= 5 * 1048576 ? 'warn' : '');
+
+    echo '<div class="ov-sec"><h3>数据体积</h3>';
+    if ($logWarn !== '') {
+        echo ui_health_row($logWarn, '访问日志体积偏大，建议归档清理',
+            '访问日志与统计事件合计 ' . $fmt($logBytes) . '（访问日志 ' . $fmt($visitBytes) . ' · 统计事件 ' . $fmt($eventBytes) . '），'
+            . '超过 ' . ($logWarn === 'bad' ? '20' : '5') . ' MB 提示线。日志太大会拖慢数据中心打开速度。'
+            . '建议：先到「备份恢复」做一份备份归档，再点那里的「立即清理过期数据」按保留天数清掉旧日志；内容、留言不受影响。',
+            '<a class="mini" href="index.php?p=backup">去备份恢复页</a>');
+    } else {
+        echo '<p class="pfhint" style="margin:0 0 8px">访问日志与统计事件合计 ' . $fmt($logBytes)
+            . '，在健康范围内（超过 5 MB 会在这里提示归档清理）。</p>';
+    }
+    if ($dataRows) {
+        echo '<table class="pftbl"><tr><td>data/ 文件</td><td>大小 / 最近改动</td></tr>';
+        foreach ($dataRows as $dr) {
+            echo '<tr><td>' . htmlspecialchars($dr[0], ENT_QUOTES, 'UTF-8') . '</td>'
+               . '<td>' . $fmt($dr[1]) . ' · ' . htmlspecialchars($dr[2], ENT_QUOTES, 'UTF-8') . '</td></tr>';
+        }
+        echo '</table>';
+    } else {
+        echo '<p class="pfhint">data/ 里还没有数据文件。</p>';
+    }
+    echo '</div>';
+
+    echo '</div>';
 }

@@ -391,3 +391,103 @@ function admin_fmt_size(int $b): string {
     if ($b >= 1024) return round($b / 1024, 1) . ' KB';
     return $b . ' B';
 }
+
+/* =====================================================================
+ * 开站清单 + 示例内容识别（A2）
+ * 示例识别（宁可少删、不可误删）：
+ *   1) 新安装的示例条目带 "_sample": true 标记；站长在后台编辑保存
+ *      该条目时标记会被摘掉（见 post-router save_item/copy_item），
+ *      所以带标记 = 从未被站长改过的原样示例。
+ *   2) 老安装没有标记：必须「id 是已知的 demo-* 且标题与示例原文
+ *      完全一致」两个条件同时满足才算示例；改过标题的条目一律
+ *      当作站长自己的内容，绝不删。
+ * ===================================================================== */
+
+/** 已知示例条目：类型 => [id => 示例标题原文] */
+function admin_sample_known(): array {
+    return [
+        'works'     => ['demo-work-1' => 'DSJIE 个人主页开源项目'],
+        'essays'    => ['demo-essay-1' => '示例笔记'],
+        'gallery'   => ['demo-gallery-1' => '示例图片'],
+        'updates'   => ['demo-update-1' => 'DSJIE 个人主页开源项目'],
+        'friends'   => ['demo-friend-1' => '示例友链'],
+        'downloads' => ['demo-download-1' => '示例文件.txt'],
+    ];
+}
+
+/** 单条内容是不是未被改动的示例 */
+function admin_is_sample_item(string $type, array $item): bool {
+    if (!empty($item['_sample'])) return true;
+    $known = admin_sample_known()[$type] ?? [];
+    $id = (string)($item['id'] ?? '');
+    if ($id === '' || !isset($known[$id])) return false;
+    return admin_item_title($item) === $known[$id];
+}
+
+/** 全部示例条目：[type => [item, ...]]，无示例的类型不出现 */
+function admin_sample_items(array $data): array {
+    $out = [];
+    foreach (array_keys(admin_sample_known()) as $type) {
+        foreach ((array)($data[$type] ?? []) as $item) {
+            if (is_array($item) && admin_is_sample_item($type, $item)) $out[$type][] = $item;
+        }
+    }
+    return $out;
+}
+
+function admin_sample_count(array $data): int {
+    $n = 0;
+    foreach (admin_sample_items($data) as $rows) $n += count($rows);
+    return $n;
+}
+
+/**
+ * 开站清单五项的完成检测（自动打勾，站长不用手动勾）
+ * 返回 [['key','label','hint','href','done'], ...]
+ */
+function admin_setup_checklist(array $data): array {
+    $site = (array)($data['site'] ?? []);
+    $nickname = trim((string)($site['nickname'] ?? ''));
+    $avatarImg = trim((string)($site['avatar_img'] ?? ''));
+    $avatarText = trim((string)($site['avatar'] ?? ''));
+    $customAvatar = ($avatarImg !== '' && strpos($avatarImg, 'dsjie-logo') === false) || $avatarText !== '';
+
+    $intro = trim(strip_tags((string)($data['about']['intro'] ?? '')));
+    $introIsSample = $intro === ''
+        || strpos($intro, '欢迎来到 DSJIE') !== false
+        || strpos($intro, '你可以在后台「关于我」中修改') !== false;
+
+    $hasOwn = false;
+    foreach (['works', 'essays', 'gallery', 'updates', 'downloads', 'friends'] as $type) {
+        foreach ((array)($data[$type] ?? []) as $item) {
+            if (!is_array($item) || admin_is_sample_item($type, $item)) continue;
+            if (admin_item_state($item) === 'live') { $hasOwn = true; break 2; }
+        }
+    }
+
+    $samples = admin_sample_count($data);
+    $installGone = !is_file(dirname(__DIR__) . '/install.php');
+
+    return [
+        ['key' => 'profile', 'label' => '换上自己的头像和昵称',
+         'hint' => '昵称显示在头像下方，头像可以贴图片链接或用文字',
+         'href' => 'index.php?p=site#set-nickname',
+         'done' => $nickname !== '' && $customAvatar],
+        ['key' => 'about', 'label' => '改「关于我」介绍',
+         'hint' => '把示例介绍换成你自己的几句话',
+         'href' => 'index.php?p=about',
+         'done' => !$introIsSample],
+        ['key' => 'first', 'label' => '发第一篇自己的内容',
+         'hint' => '作品、笔记、图库、动态都可以，发布后自动打勾',
+         'href' => 'index.php?p=essays&act=new',
+         'done' => $hasOwn],
+        ['key' => 'samples', 'label' => '删掉示例内容',
+         'hint' => $samples > 0 ? '还剩 ' . $samples . ' 条示例，点右侧一键清空（进回收站，7 天内可恢复）' : '示例已经清干净了',
+         'href' => '',
+         'done' => $samples === 0],
+        ['key' => 'install', 'label' => '删掉 install.php 安装向导',
+         'hint' => '在服务器文件管理里删掉站点根目录的 install.php，更干净安全',
+         'href' => 'index.php?p=perf',
+         'done' => $installGone],
+    ];
+}

@@ -122,5 +122,34 @@ function render_year(array $d): string {
     if (function_exists('render_heatmap_html')) {
         $h .= render_heatmap_html();
     }
+
+    // 一键生成分享长图：数据随板块输出，绘制/下载在 assets/js/year-share.js
+    $zodiacNames = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪'];
+    $birthYear = (int)($site['birthday_year'] ?? 0);
+    $zodiacYear = ($birthYear >= 1900 && $birthYear <= 2100) ? $birthYear : $year;
+    $shareData = [
+        'siteName' => trim((string)($site['name'] ?? '')),
+        'nick' => $nick,
+        'year' => $year,
+        'total' => $total,
+        'cards' => array_map(static function ($c) {
+            return ['label' => (string)$c[0], 'value' => (int)$c[1], 'unit' => (string)$c[2]];
+        }, $cards),
+        'monthly' => array_values($monthly),
+        'hot' => array_map(static function ($r) {
+            return ['title' => (string)$r['title'], 'type' => (string)$r['type'], 'likes' => (int)$r['likes']];
+        }, array_slice($hot, 0, 3)),
+        'busyDay' => $busyDay,
+        'busyN' => $busyN,
+        'zodiac' => $zodiacNames[(($zodiacYear - 4) % 12 + 12) % 12],
+        'zodiacLabel' => $zodiacYear === $birthYear ? '属' : '',
+    ];
+    $h .= "<div class='yr-share' style='margin-top:18px;text-align:center'>"
+        . "<button type='button' data-year-share-btn style='min-height:44px;padding:0 26px;border:0;border-radius:999px;background:var(--btnbg,#111);color:var(--btntx,#fff);font-size:14px;font-weight:700;cursor:pointer'>生成分享长图</button>"
+        . "<p style='margin:8px 0 0;color:var(--t3,#888);font-size:12px'>把这一年的回顾做成一张图，保存下来发给朋友看。</p>"
+        . "<script type='application/json' data-year-share-data>"
+        . json_encode($shareData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE)
+        . "</script></div>"
+        . "<script src='" . e(asset_url('assets/js/year-share.js')) . "' defer></script>";
     return $h . "</section>";
 }

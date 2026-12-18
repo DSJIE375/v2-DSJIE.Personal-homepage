@@ -45,7 +45,18 @@ $music_public = music_public();
 <meta property='og:title' content='<?= e($s['seo_title']) ?>'>
 <meta property='og:description' content='<?= e($s['seo_desc']) ?>'>
 <?php if ($lgicon !== ''): ?><meta property='og:image' content='<?= e($lgicon) ?>'>
-<?php endif; ?><meta name='theme-color' content='#ffffff' media='(prefers-color-scheme: light)'>
+<?php endif; ?><?php
+/* B8 首页 canonical + Person/WebSite 结构化数据 */
+$__scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$__host = preg_replace('/[^A-Za-z0-9.\-:]/','',(string)($_SERVER['HTTP_HOST'] ?? ''));
+$__base = $__host !== '' ? $__scheme.'://'.$__host.'/' : '/';
+$__ld = ['@context'=>'https://schema.org','@graph'=>[
+  ['@type'=>'WebSite','name'=>(string)$s['name'],'url'=>$__base,'description'=>(string)($s['seo_desc'] ?? '')],
+  ['@type'=>'Person','name'=>site_nickname($s),'url'=>$__base] + ($lgicon!==''?['image'=>$lgicon]:[]),
+]];
+?><link rel="canonical" href="<?= e($__base) ?>">
+<script type="application/ld+json"><?= json_encode($__ld, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_HEX_TAG) ?></script>
+<meta name='theme-color' content='#ffffff' media='(prefers-color-scheme: light)'>
 <meta name='theme-color' content='#0a0a0a' media='(prefers-color-scheme: dark)'>
 <link rel="manifest" href="manifest.php">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/dsjie-icon-192.png">

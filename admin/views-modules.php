@@ -20,7 +20,7 @@ function view_trash(): void {
         'updates' => '动态', 'friends' => '友链', 'messages' => '留言'];
 
     echo '<div class="panel"><div class="ptop"><h2>回收站 <span class="num">' . count($rows) . ' 条 · 保留 7 天</span></h2>'
-        . ($rows ? '<form method="post" onsubmit="return confirm(\'清空回收站后所有内容都无法恢复，确定？\')">'
+        . ($rows ? '<form method="post" data-confirm="清空回收站后所有内容都无法恢复，确定？">'
             . '<input type="hidden" name="do" value="trash_empty"><input type="hidden" name="p" value="trash">'
             . '<button class="mini danger">清空回收站</button></form>' : '')
         . '</div>'
@@ -45,7 +45,7 @@ function view_trash(): void {
             . '<form method="post" class="sortaction"><input type="hidden" name="do" value="trash_restore">'
             . '<input type="hidden" name="p" value="trash"><input type="hidden" name="tid" value="' . e((string)($row['tid'] ?? '')) . '">'
             . '<button class="mini">恢复</button></form>'
-            . '<form method="post" class="delf" onsubmit="return confirm(\'彻底删除后无法恢复，确定？\')"><input type="hidden" name="do" value="trash_drop">'
+            . '<form method="post" class="delf" data-confirm="彻底删除后无法恢复，确定？"><input type="hidden" name="do" value="trash_drop">'
             . '<input type="hidden" name="p" value="trash"><input type="hidden" name="tid" value="' . e((string)($row['tid'] ?? '')) . '">'
             . '<button class="mini danger">彻底删除</button></form>'
             . '</td></tr>';
@@ -224,7 +224,10 @@ function upgrade_progress_panel(): string {
 
   form.addEventListener("submit",async function(event){
     event.preventDefault();
-    if(!window.confirm("会先自动备份 data/，再覆盖程序文件。确定现在升级？"))return;
+    var okUpgrade = window.adminConfirm
+      ? await window.adminConfirm("会先自动备份 data/，再覆盖程序文件。确定现在升级？", {okText:"确定升级"})
+      : true;
+    if(!okUpgrade)return;
 
     var button=form.querySelector("button[type=submit]");
     var terminal=null;
@@ -414,7 +417,7 @@ function view_upgrade_block(): void {
         echo '<div class="tblwrap"><table class="tbl"><thead><tr><th>时间</th><th>目录</th><th class="ops">操作</th></tr></thead><tbody>';
         foreach (array_slice($points, 0, 8) as $p) {
             echo '<tr><td data-label="时间">' . e($p['at']) . '</td><td data-label="目录">' . e($p['name']) . '</td>'
-                . '<td class="ops"><form method="post" onsubmit="return confirm(\'把这批程序文件还原成升级前的版本？数据不会被改动。\')">'
+                . '<td class="ops"><form method="post" data-confirm="把这批程序文件还原成升级前的版本？数据不会被改动。">'
                 . '<input type="hidden" name="do" value="upgrade_rollback"><input type="hidden" name="p" value="release">'
                 . '<input type="hidden" name="dir" value="' . e($p['dir']) . '"><button class="mini danger">回滚到这一版</button></form></td></tr>';
         }
@@ -499,7 +502,7 @@ function view_linkcheck_panel(): void {
         . ' · 未检测 ' . $counts['none'] . '</span></h2>'
         . '<span style="display:flex;gap:8px;flex-wrap:wrap">'
         . ($downVisible > 0
-            ? '<form method="post" onsubmit="return confirm(\'把 ' . $downVisible . ' 条失效友链在前台隐藏？数据不删，随时可恢复。\')">'
+            ? '<form method="post" data-confirm="把 ' . $downVisible . ' 条失效友链在前台隐藏？数据不删，随时可恢复。">'
                 . '<input type="hidden" name="do" value="linkcheck_hide_down"><input type="hidden" name="p" value="friendapps">'
                 . '<button class="btn ghost">隐藏全部失效（' . $downVisible . '）</button></form>'
             : '')
@@ -566,7 +569,7 @@ function view_admin_access_block(): void {
         . '改名会真实移动服务器上的目录，并自动更新 config.php；配置写不进去时会把目录改回来，不会把你锁在外面。'
         . '忘了新地址就打开站点根目录的 config.php 看 <code>ADMIN_DIR</code>。</p>';
 
-    echo '<form method="post" class="fbox narrow" onsubmit="return confirm(\'确认修改后台地址？改完要用新地址登录。\')">'
+    echo '<form method="post" class="fbox narrow" data-confirm="确认修改后台地址？改完要用新地址登录。">'
         . '<input type="hidden" name="do" value="adminshell_change"><input type="hidden" name="p" value="site">'
         . '<label class="fld"><span>新的后台目录名（字母/数字/下划线/短横线，2-32 位）</span>'
         . '<input name="new_dir" value="" placeholder="例如 my-panel-2026" required pattern="[A-Za-z0-9_\\-]{2,32}"></label>'

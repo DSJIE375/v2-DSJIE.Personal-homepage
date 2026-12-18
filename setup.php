@@ -87,6 +87,7 @@ $ui_radius = in_array($ui['radius'], ['0', '8', '14', '20', '26'], true) ? (int)
 // 装修中心只生成变量：圆角/密度等规则在 assets/css/layout.css、components.css 链尾消费变量；
 // 侧栏显隐（online/socials/icp）由 templates/home/sidebar.php 按 $ui_sidebar 条件输出，不再注入隐藏样式。
 $ui_css = '<style id="siteUiCss">:root{--ui-radius:' . $ui_radius . 'px;}</style>';
+$ui['fx_defaults'] = (string)($s['fx_defaults'] ?? '');
 $ui_js = '<script>window.__UI=' . json_encode($ui, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>';
 
 // 后台 head 输出变量：登录页（_a2 view_login）与管理页（_a3b）在 admin_palette() 后输出它；

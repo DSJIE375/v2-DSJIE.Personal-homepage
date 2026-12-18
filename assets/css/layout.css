@@ -33,11 +33,11 @@
 /* 前台细滚动条：常驻可见但收细（原 .navcol/.side 无 webkit 规则，
    Chrome 下是默认粗滚动条；.scroll 原 8px 且 Firefox 无 thin）。
    不完全隐藏，保留「这里能滚」的提示。 */
-.side,.navcol>.navitems,.scroll{scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.side,.navcol>.navitems,.scroll{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--t3) 45%,transparent) transparent;}
 .side::-webkit-scrollbar,.navcol>.navitems::-webkit-scrollbar,.scroll::-webkit-scrollbar{width:6px;height:6px;}
 .side::-webkit-scrollbar-track,.navcol>.navitems::-webkit-scrollbar-track,.scroll::-webkit-scrollbar-track{background:transparent;}
-.side::-webkit-scrollbar-thumb,.navcol>.navitems::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
-.side::-webkit-scrollbar-thumb:hover,.navcol>.navitems::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:var(--t3);}
+.side::-webkit-scrollbar-thumb,.navcol>.navitems::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
+.side::-webkit-scrollbar-thumb:hover,.navcol>.navitems::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 80%,transparent);background-clip:padding-box;}
 /* 768–900 紧凑桌面：防侧栏/导航/内容重叠（原 style.css 断点原样保留） */
 @media (min-width:768px) and (max-width:900px){
   .stage{padding:16px 12px;}
@@ -66,10 +66,10 @@
      不再出现「在头像区滑动没反应」；.scroll 只做内容盒子，不再独立滚动。
      桌面端不受影响（本段仅 ≤767px）。手势见 assets/js/home.js（绑 .winbody）。 */
   .winbody{flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;}
-  .winbody{scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+  .winbody{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--t3) 45%,transparent) transparent;}
   .winbody::-webkit-scrollbar{width:6px;height:6px;}
   .winbody::-webkit-scrollbar-track{background:transparent;}
-  .winbody::-webkit-scrollbar-thumb{background:var(--border);border-radius:8px;}
+  .winbody::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
   .navcol{display:none;}
   .window .winbody>.side{width:auto;flex:none;border-right:none;overflow:visible;justify-content:flex-start;padding:24px 24px 20px;gap:12px;will-change:transform;}
   html:not([data-section="about"]) .side{display:none;}

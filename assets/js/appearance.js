@@ -134,6 +134,9 @@
       '<div class="lk-fx-row"><span>季节自动</span><button type="button" class="lk-switch" data-fx="season" role="switch" aria-label="季节自动"></button></div>' +
       '<div class="lk-fx-note">季节自动开时，飘落按季节选</div>' +
       '</div></div>' +
+      '<button type="button" class="lk-clear">清除本地记录</button>' +
+      '<div class="lk-clear-confirm" hidden><p>会清掉：首次访问引导、隐私同意、外观与特效偏好、节日横幅关闭记录、语言与音乐偏好、点赞与留言草稿等本机记录。<br>不会清：登录状态（后台登录保持）、隐私统计拒绝选择。</p>' +
+      '<div class="lk-clear-btns"><button type="button" class="lk-clear-yes">确认清除</button><button type="button" class="lk-clear-no">取消</button></div></div>' +
       '<button type="button" class="lk-reset">恢复默认外观</button>';
     document.body.appendChild(pop);
 
@@ -151,6 +154,9 @@
         sync();
         return;
       }
+      if (t.closest('.lk-clear')) { var c = pop.querySelector('.lk-clear-confirm'); if (c) c.hidden = !c.hidden; return; }
+      if (t.closest('.lk-clear-no')) { var c2 = pop.querySelector('.lk-clear-confirm'); if (c2) c2.hidden = true; return; }
+      if (t.closest('.lk-clear-yes')) { clearLocalRecords(); return; }
       if (t.closest('.lk-reset')) { resetAll(); return; }
     });
     if (window.dsjieFx) {
@@ -214,6 +220,29 @@
     if (base && base !== 100) applyFs(base);
     sync();
     showTip('已恢复默认外观');
+  }
+
+  /* 清除本地记录：只清访客偏好/引导类键，绝不清登录状态与隐私拒绝选择 */
+  function clearLocalRecords() {
+    var exact = ['dsjie_guide','dsjie_tour_v6','dsjie_privacy_ack','dsjie_accent','dsjie_fs','dsjie_fw','dsjie_lh',
+      'dsjie_bg_blur','dsjie_bg_panel','dsjie_theme','dsjie_font','dsjie_lang','dsjie_fx','dsjie_pwa_dismissed',
+      'dsjie_votes','dsjie_guestbook_v1','dsjie_analytics_visitor','dsjie_uid','dsjie_seen_release',
+      'mz-mode','mz-vol','mz-mute','mz-collapsed','mz-last'];
+    var prefixes = ['dsjie_festival_off_'];
+    try {
+      exact.forEach(function (k) { localStorage.removeItem(k); });
+      var drop = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i) || '';
+        if (prefixes.some(function (p) { return k.indexOf(p) === 0; })) drop.push(k);
+      }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+      sessionStorage.removeItem('dsjie_analytics_page');
+      sessionStorage.removeItem('liveYW'); sessionStorage.removeItem('liveYD');
+    } catch (e) {}
+    /* 不动任何 cookie：后台登录 session 与 dsjie_optout 隐私选择都保留 */
+    var c = pop && pop.querySelector('.lk-clear-confirm'); if (c) c.hidden = true;
+    showTip('本地记录已清除，刷新页面后生效');
   }
 
   function showTip(txt) {

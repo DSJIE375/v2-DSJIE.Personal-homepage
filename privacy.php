@@ -26,6 +26,9 @@ $contactText = trim((string)($site['contact_text'] ?? '联系站长'));
 $cfg = privacy_config();
 $retainVisits = max(1, (int)($cfg['retention_days'] ?? 180));
 $retainEvents = max(1, (int)($cfg['analytics_retention_days'] ?? 90));
+// 站点设置里若单独配了统计保留天数，以它为准（与实际清理口径一致）
+$siteRetain = (int)($site['stats_retention_days'] ?? 0);
+if ($siteRetain > 0) $retainVisits = max(1, $siteRetain);
 // 隐私页不对外展示精确版本号（减少针对已知版本的扫描）
 $thirdParty = [];
 if (trim((string)($site['stat_baidu'] ?? '')) !== '') $thirdParty[] = '百度统计';
@@ -51,9 +54,19 @@ $storageRows = [
     ['dsjie_theme', '主题偏好（浅色 / 深色）', '本机'],
     ['dsjie_fw / dsjie_fs / dsjie_lh', '外观偏好：字重、字号、行距', '本机'],
     ['dsjie_accent', '外观偏好：你自己选的主色（留空=跟随站点）', '本机'],
+    ['dsjie_bg_blur / dsjie_bg_panel', '外观偏好：背景模糊程度、面板透明度', '本机'],
+    ['dsjie_fx', '视觉特效开关（你自己开/关的特效）', '本机'],
+    ['dsjie_lang', '语言偏好', '本机'],
     ['dsjie_analytics_visitor', '匿名统计 ID（随机生成，无法反查到人）', '本机 + 统计事件'],
-    ['dsjie_tour_v6', '是否看过新手引导', '本机'],
+    ['dsjie_uid', '匿名访客 ID（随机生成，用于点赞去重等）', '本机'],
+    ['dsjie_votes', '你点过赞的内容记录（避免重复点）', '本机'],
+    ['dsjie_guestbook_v1', '留言列表的本机缓存（打开留言板更快）', '本机'],
+    ['dsjie_tour_v6 / dsjie_guide', '是否看过新手引导', '本机'],
     ['dsjie_privacy_ack', '是否确认过隐私说明', '本机'],
+    ['dsjie_optout', '是否已退出匿名统计', '本机'],
+    ['dsjie_seen_release', '是否看过更新提示', '本机'],
+    ['dsjie_pwa_dismissed', '是否关掉过「添加到桌面」提示', '本机'],
+    ['dsjie_festival_off_*', '节日效果是否被你关掉（按年记）', '本机'],
     ['mz-vol / mz-mode / mz-last / mz-mute / mz-collapsed', '音乐播放器偏好：音量、播放模式、上次听到的曲目与进度、是否静音或收起', '本机'],
 ];
 ?>
@@ -152,10 +165,14 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     <table class="privacy-table">
       <thead><tr><th>记录内容</th><th>用在哪里</th><th>保存时长</th></tr></thead>
       <tbody>
-        <tr><td>访问日志</td><td data-label="用途">访问时间、页面地址、来路、设备与浏览器类型、IP 地址</td><td data-label="保留"><?= $retainVisits ?> 天</td></tr>
-        <tr><td>点击统计</td><td data-label="用途">匿名随机 ID、浏览了哪个板块、点了什么按钮、下载了什么</td><td data-label="保留"><?= $retainEvents ?> 天</td></tr>
-        <tr><td>留言内容</td><td data-label="用途">你主动填写的昵称 / QQ、邮箱、留言正文与时间</td><td data-label="保留">直到你或站长删除</td></tr>
-        <tr><td>本地偏好</td><td data-label="用途">主题、字号、是否看过引导与更新提示</td><td data-label="保留">存在你本机，随时可清</td></tr>
+        <tr><td>访问日志</td><td data-label="用途">访问时间、页面地址、来路（从哪个网站跳过来的）、设备/浏览器/系统类型、浏览器标识（UA）、IP 地址；IP 还可能被解析成大致地区（城市级）做统计</td><td data-label="保留"><?= $retainVisits ?> 天，超期自动清理</td></tr>
+        <tr><td>点击统计</td><td data-label="用途">匿名随机 ID、浏览了哪个板块、点了什么按钮/链接、下载了什么、留言/回复动作</td><td data-label="保留"><?= $retainEvents ?> 天，超期自动清理</td></tr>
+        <tr><td>在线人数</td><td data-label="用途">匿名随机 ID + 最后活跃时间，只用来显示「现在有几个人在看」</td><td data-label="保留">约 1 分钟不活跃就自动清除</td></tr>
+        <tr><td>点赞记录</td><td data-label="用途">每条内容的点赞总数；防重复点赞只存 IP 与浏览器标识算出的哈希值，不存原始 IP</td><td data-label="保留">直到站长清零或删除内容</td></tr>
+        <tr><td>留言内容</td><td data-label="用途">你主动填写的昵称 / QQ、邮箱、留言正文与时间；邮箱用于有人回复时提醒你，页面上只打码显示</td><td data-label="保留">直到你或站长删除</td></tr>
+        <tr><td>订阅邮箱</td><td data-label="用途">你主动订阅时填写的邮箱和订阅状态，只用来发新内容提醒；每封邮件都能退订，退订后不再发送</td><td data-label="保留">退订后保留退订状态记录，可联系站长彻底删除</td></tr>
+        <tr><td>友链申请</td><td data-label="用途">申请时填写的站名、网址、简介、头像和联系邮箱（选填），供站长审核</td><td data-label="保留">直到站长审核处理后删除</td></tr>
+        <tr><td>本地偏好</td><td data-label="用途">主题、字号、语言、特效开关、是否看过引导与更新提示等（详见第三节）</td><td data-label="保留">存在你本机，随时可清</td></tr>
       </tbody>
     </table>
     <div class="note">累计浏览次数只做加一计数，不与你个人关联。IP 地址仅用于统计独立访客与拦截垃圾请求，不用于画像或定向推荐。</div>
@@ -169,7 +186,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     <p>不用于广告投放，不出售、不交换、不共享给第三方，也不做跨站追踪。</p>
 
     <h2>三、Cookie 与本地存储</h2>
-    <p>本站不写广告 Cookie。只在本机（localStorage）保存以下偏好：</p>
+    <p>本站不写广告 Cookie。Cookie 只有两个用途：一是会话 Cookie（记住留言等操作的登录/防重复状态，关掉浏览器就失效）；二是你点「退出匿名统计」后写入的 <code>dsjie_optout</code>（记一年，告诉本站别再统计你）。其余偏好都存在本机（localStorage），不上传服务器：</p>
     <table class="privacy-table">
       <thead><tr><th>名称</th><th>作用</th><th>位置</th></tr></thead>
       <tbody>
@@ -195,6 +212,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
       <li><b>退出统计</b>：点下方「退出匿名统计」，会清除本机匿名 ID 和对应点击记录；</li>
       <li><b>清除本机偏好</b>：在浏览器设置里清掉本站数据即可，不影响浏览；</li>
       <li><b>删除留言</b>：留言是公开内容，需要删除请<?php if ($contactUrl !== ''): ?>通过<a href="<?= e($contactUrl) ?>" style="color:var(--t1)"><?= e($contactText) ?></a><?php else: ?>联系站长<?php endif; ?>，说明大致时间与内容即可；</li>
+      <li><b>退订提醒邮件</b>：点任意一封提醒邮件里的退订链接，或到<a href="subscribe.php#unsubscribe" style="color:var(--t1)">订阅页</a>填邮箱退订，之后不再收到新内容提醒；</li>
       <li><b>拒绝全部记录</b>：开启浏览器的「禁止网站保存数据」或使用无痕窗口。</li>
     </ul>
 
@@ -203,6 +221,10 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
 
     <h2>七、说明更新</h2>
     <p>记录范围或保存时长调整时，会同步更新本页。</p>
+    <details style="margin-top:14px">
+      <summary style="cursor:pointer;font-size:13px;color:var(--t2)">技术详情（数据存在哪、怎么清理）</summary>
+      <p style="margin-top:8px">访问日志与点击事件存在站点服务器的 <code>data/</code> 目录（带防直接访问保护），按上面写的保留天数（访问 <?= $retainVisits ?> 天 / 点击 <?= $retainEvents ?> 天）自动清理超期记录；留言、订阅名单与友链申请同样存在 <code>data/</code>，不进任何第三方数据库。退出统计会删除本机匿名 ID 对应的点击事件，并写入 <code>dsjie_optout</code> Cookie 阻止后续统计；服务端基础访问日志仍按保留期保存，用于安全与故障排查。</p>
+    </details>
 
     <div class="acts">
       <a class="btn primary" href="./">回首页</a>

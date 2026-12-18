@@ -145,6 +145,28 @@ function i18n_core_dict(): array {
         '最近在做' => ['en' => 'Currently', 'ja' => '最近の活動', 'ko' => '최근 활동'],
         '跳到主要内容' => ['en' => 'Skip to content', 'ja' => '本文へスキップ', 'ko' => '본문으로 건너뛰기'],
 
+        // 2026-12-18 拍板批新文案
+        '清除本地记录' => ['en'=>'Clear local records','ja'=>'ローカル記録を消去','ko'=>'로컬 기록 지우기'],
+        '确认清除' => ['en'=>'Clear now','ja'=>'消去する','ko'=>'지우기'],
+        '本地记录已清除，刷新页面后生效' => ['en'=>'Local records cleared. Refresh to apply.','ja'=>'ローカル記録を消去しました。再読み込みで反映されます。','ko'=>'로컬 기록을 지웠습니다. 새로고침하면 적용됩니다.'],
+        '生成分享长图' => ['en'=>'Create share image','ja'=>'シェア画像を作成','ko'=>'공유 이미지 만들기'],
+        '把这一年的回顾做成一张图，保存下来发给朋友看。' => ['en'=>'Turn this year in review into one image to save and share.','ja'=>'今年の振り返りを1枚の画像にして保存・シェアできます。','ko'=>'올해의 회고를 한 장의 이미지로 저장해 공유하세요.'],
+        '正在生成…' => ['en'=>'Generating…','ja'=>'生成中…','ko'=>'생성 중…'],
+        '已保存，去相册/下载里看看' => ['en'=>'Saved — check your photos/downloads','ja'=>'保存しました。写真/ダウンロードを確認してください','ko'=>'저장했습니다. 사진/다운로드를 확인하세요'],
+        '生成失败，换个浏览器再试' => ['en'=>'Failed to generate. Try another browser.','ja'=>'生成に失敗しました。別のブラウザでお試しください','ko'=>'생성에 실패했습니다. 다른 브라우저에서 시도하세요'],
+        '打开看看' => ['en'=>'Take a look','ja'=>'見てみる','ko'=>'보러 가기'],
+        '用 DSJIE 搭建' => ['en'=>'Built with DSJIE','ja'=>'DSJIEで構築','ko'=>'DSJIE로 제작'],
+        '本站用 DSJIE 搭建' => ['en'=>'This site is built with DSJIE','ja'=>'このサイトはDSJIEで構築されています','ko'=>'이 사이트는 DSJIE로 만들었습니다'],
+        '开站清单' => ['en'=>'Launch checklist','ja'=>'開設チェックリスト','ko'=>'개설 체크리스트'],
+        '主题包一键换装' => ['en'=>'Theme packs','ja'=>'テーマパック','ko'=>'테마 팩'],
+        '樱花季' => ['en'=>'Sakura season','ja'=>'桜の季節','ko'=>'벚꽃 시즌'],
+        '深夜萤火虫' => ['en'=>'Midnight fireflies','ja'=>'深夜の蛍','ko'=>'한밤의 반딧불이'],
+        '小米橙' => ['en'=>'Xiaomi orange','ja'=>'シャオミオレンジ','ko'=>'샤오미 오렌지'],
+        '简约白' => ['en'=>'Minimal white','ja'=>'ミニマルホワイト','ko'=>'미니멀 화이트'],
+        '预览效果' => ['en'=>'Preview','ja'=>'プレビュー','ko'=>'미리보기'],
+        '当前使用' => ['en'=>'In use','ja'=>'使用中','ko'=>'사용 중'],
+        '空板块自动隐藏（没内容的作品/笔记/图库/动态/友链/下载先不占导航，有内容自动出现）' => ['en'=>'Auto-hide empty sections','ja'=>'空のセクションを自動で隠す','ko'=>'빈 섹션 자동 숨기기'],
+
         // 侧栏
         '隐私说明' => ['en' => 'Privacy', 'ja' => 'プライバシー', 'ko' => '개인정보'],
         '项目介绍' => ['en' => 'About this project', 'ja' => 'プロジェクト紹介', 'ko' => '프로젝트 소개'],

@@ -25,6 +25,58 @@
   }
   window.adminToast = toast;
 
+  /* ---------- 自绘确认弹窗（替代原生 confirm，手机上按钮够大好点） ----------
+     adminConfirm(msg, {okText, danger, note}) -> Promise<boolean>
+     note 是「可恢复说明」：没传时按文案自动判断（回收站/快照/无法恢复）。 */
+  var confirmOpen = null;
+  function adminConfirm(msg, opts) {
+    opts = opts || {};
+    if (confirmOpen) return confirmOpen; /* 同一时间只开一个 */
+    var note = opts.note || '';
+    if (!note) {
+      if (/无法恢复|不能恢复|无法撤销/.test(msg)) note = '这一步无法撤销，请确认后再继续。';
+      else if (/回收站/.test(msg)) note = '删除后会进回收站，7 天内可以恢复。';
+      else if (/快照|自动备份|留一份|不会丢|数据不删|随时可恢复|可恢复/.test(msg)) note = '这一步有退路：系统会先留一份，或数据本身不删除，可恢复。';
+    }
+    var danger = opts.danger || /删除|清空|彻底|移除|回滚/.test(msg);
+    var prevFocus = document.activeElement;
+    confirmOpen = new Promise(function (resolve) {
+      var mask = document.createElement('div');
+      mask.className = 'admin-confirm-mask';
+      mask.innerHTML = '<div class="admin-confirm" role="alertdialog" aria-modal="true" aria-labelledby="acTitle" aria-describedby="acMsg">'
+        + '<h3 id="acTitle"></h3><p id="acMsg"></p>'
+        + (note ? '<p class="ac-note"></p>' : '')
+        + '<div class="ac-btns"><button type="button" class="ac-cancel">取消</button>'
+        + '<button type="button" class="ac-ok' + (danger ? ' danger' : '') + '"></button></div></div>';
+      mask.querySelector('#acTitle').textContent = opts.title || '确认操作？';
+      mask.querySelector('#acMsg').textContent = msg;
+      if (note) mask.querySelector('.ac-note').textContent = note;
+      mask.querySelector('.ac-ok').textContent = opts.okText || (danger ? '确定删除' : '确定');
+      document.body.appendChild(mask);
+      requestAnimationFrame(function () { mask.classList.add('show'); });
+      function done(ok) {
+        document.removeEventListener('keydown', onKey, true);
+        mask.classList.remove('show');
+        setTimeout(function () { mask.remove(); }, 180);
+        confirmOpen = null;
+        if (prevFocus && prevFocus.focus) { try { prevFocus.focus({ preventScroll: true }); } catch (e) {} }
+        resolve(ok);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
+        if (e.key === 'Enter' && document.activeElement === mask.querySelector('.ac-ok')) { e.preventDefault(); done(true); }
+      }
+      document.addEventListener('keydown', onKey, true);
+      mask.addEventListener('click', function (e) { if (e.target === mask) done(false); });
+      mask.querySelector('.ac-cancel').addEventListener('click', function () { done(false); });
+      mask.querySelector('.ac-ok').addEventListener('click', function () { done(true); });
+      /* 默认焦点给「取消」，防回车/连点误确认 */
+      mask.querySelector('.ac-cancel').focus();
+    });
+    return confirmOpen;
+  }
+  window.adminConfirm = adminConfirm;
+
   /* ---------- 未保存提醒 ---------- */
   var dirtyForms = new Set();
   document.addEventListener('input', function (e) {
@@ -37,9 +89,14 @@
   window.addEventListener('beforeunload', function (e) {
     if (dirtyForms.size) { e.preventDefault(); e.returnValue = '有未保存的修改，确定离开吗？'; }
   });
-  function confirmLeaveIfDirty() {
-    if (!dirtyForms.size) return true;
-    return window.confirm('有未保存的修改（已自动存草稿到本机，回来可恢复）。确定切换吗？');
+  /* 有未保存修改时先弹自绘确认，确认后才执行 fn；无修改直接执行。返回是否已立即执行 */
+  function leaveDirtyThen(fn) {
+    if (!dirtyForms.size) { fn(); return true; }
+    adminConfirm('有未保存的修改，确定切换吗？', {
+      okText: '确定切换',
+      note: '修改已自动存草稿到本机，回来可以恢复。'
+    }).then(function (ok) { if (ok) fn(); });
+    return false;
   }
 
   /* ---------- 单页切换（按 data-p，不再依赖顺序） ---------- */
@@ -106,7 +163,7 @@
     var site = (window.ADMIN_SITE_NAME || '').trim();
     document.title = name + ' · 后台' + (site ? ' · ' + site : '');
   }
-  function go(p, anchor) {
+  function go(p, anchor, force) {
     /* 数据中心页签锚点：当前页签不是目标时整页切过去 */
     if (p === 'data' && anchor && anchor.indexOf('tab-') === 0) {
       var want = anchor.slice(4);
@@ -122,7 +179,10 @@
       window.location.href = 'index.php?p=' + encodeURIComponent(p) + (anchor ? '#' + anchor : '');
       return true;
     }
-    if (p !== currentKey() && !confirmLeaveIfDirty()) return false;
+    if (!force && p !== currentKey() && dirtyForms.size) {
+      leaveDirtyThen(function () { go(p, anchor, true); });
+      return false;
+    }
     var changed = p !== currentKey();
     function swap() {
       sects.forEach(function (s) { s.classList.toggle('on', s === target); });
@@ -181,8 +241,10 @@
       if (sects.length) {
         e.preventDefault();
         go(b.getAttribute('data-p'), '');
-      } else if (!confirmLeaveIfDirty()) {
+      } else if (dirtyForms.size) {
         e.preventDefault();
+        var href = b.href;
+        leaveDirtyThen(function () { window.location.href = href; });
       }
     });
   });
@@ -219,7 +281,7 @@
   });
   var gestureCoolingUntil = 0;
   function gestureOverlayOpen() {
-    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden])')
+    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden]), .admin-confirm-mask')
       || (searchPop && !searchPop.hidden)
       || (searchInput && document.activeElement === searchInput);
   }
@@ -252,8 +314,8 @@
       return go(btn.getAttribute('data-p'), '') !== false;
     } else {
       /* 编辑/预览页没有单页区块：整页跳转，离开前同样确认未保存修改 */
-      if (!confirmLeaveIfDirty()) return false;
-      window.location.href = btn.href;
+      var href2 = btn.href;
+      return leaveDirtyThen(function () { window.location.href = href2; });
     }
     return true;
   }
@@ -633,14 +695,32 @@
     $$('.newmenu.open').forEach(function (m) { m.classList.remove('open'); });
   });
 
-  /* ---------- 危险操作二次确认 ---------- */
+  /* ---------- 危险操作二次确认（自绘弹窗接管所有表单提交型确认） ----------
+     用法：<form data-confirm="…"> 或提交按钮 data-confirm="…"
+     可选：data-confirm-ok="按钮文案" data-confirm-note="可恢复说明" */
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
+    if (form.dataset.confirmDone === '1') { delete form.dataset.confirmDone; return; }
+    var submitter = e.submitter || null;
     var msg = form.getAttribute('data-confirm');
-    var submitter = e.submitter;
-    if (!msg && submitter) msg = submitter.getAttribute('data-confirm');
-    if (msg && !window.confirm(msg)) { e.preventDefault(); e.stopPropagation(); }
+    var src = form;
+    if (!msg && submitter) { msg = submitter.getAttribute('data-confirm'); src = submitter; }
+    if (!msg) return;
+    e.preventDefault();
+    e.stopPropagation();
+    adminConfirm(msg, {
+      okText: src.getAttribute('data-confirm-ok') || '',
+      note: src.getAttribute('data-confirm-note') || ''
+    }).then(function (ok) {
+      if (!ok) return;
+      form.dataset.confirmDone = '1';
+      dirtyForms.delete(form);
+      if (form.requestSubmit) {
+        try { form.requestSubmit(submitter || undefined); return; } catch (err) {}
+      }
+      form.submit();
+    });
   }, true);
 
   /* 保存反馈关闭 */

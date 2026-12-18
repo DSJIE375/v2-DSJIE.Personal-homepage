@@ -18,6 +18,13 @@
      生日纸屑/季节自动开，樱花/雪花/气泡上升关（季节自动会按月份接管飘落类） */
   var DEFAULTS = { sakura: false, maple: !reduced, bubble: !reduced, snow: false, firefly: !reduced,
     heart: !reduced, sparkle: !reduced, rain: !reduced, rise: false, confetti: !reduced, season: !reduced };
+  /* 主题包特效默认：site.fx_defaults 注入 window.__UI.fx_defaults（逗号分隔；none=全关；空=上面写死默认；访客本地偏好仍优先） */
+  (function () {
+    var raw = String((window.__UI || {}).fx_defaults || '').trim();
+    if (!raw) return;
+    var on = raw === 'none' ? [] : raw.split(',').map(function (x) { return x.trim(); });
+    KEYS.forEach(function (k) { DEFAULTS[k] = !reduced && on.indexOf(k) >= 0; });
+  })();
   var state = load();
 
   function load() {

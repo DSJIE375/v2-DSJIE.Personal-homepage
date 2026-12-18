@@ -229,11 +229,17 @@ function build_sections(array $d): array {
         'copyright' => 'render_copyright',
     ];
     $yearOn = (string)($d['site']['year_review_enabled'] ?? '1') !== '0';
+    /* B9 空板块自动隐藏（默认开，site.auto_hide_empty=0 关闭；装修中心有提示）：
+       内容型板块渲染出空状态时整板块不进导航，避免新站一排空板块 */
+    $autoHideEmpty = (string)($d['site']['auto_hide_empty'] ?? '1') !== '0';
+    $emptyable = ['works','essays','gallery','updates','friends','downloads'];
     $out = [];
     foreach ($all as $id => $fn) {
         if ($id === 'year' && !$yearOn) continue;
         if ($id !== 'about' && in_array($id, $hide, true)) continue;
-        $out[] = ['id' => $id, 'html' => $fn($d)];
+        $html = $fn($d);
+        if ($autoHideEmpty && in_array($id, $emptyable, true) && strpos($html, 'st-empty') !== false) continue;
+        $out[] = ['id' => $id, 'html' => $html];
     }
     return $out;
 }

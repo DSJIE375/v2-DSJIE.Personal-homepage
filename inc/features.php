@@ -606,6 +606,72 @@ function feat_subscribe_unsubscribe(string $email, string $token): bool {
     });
 }
 
+/** 订阅邮件摘要：优先手填摘要，没有就从正文截一段纯文本（去 Markdown 记号） */
+function feat_mail_summary(array $item, int $max = 160): string {
+    $text = trim((string)($item['excerpt'] ?? ''));
+    if ($text === '') $text = trim((string)($item['text'] ?? ''));
+    if ($text === '') $text = trim((string)($item['desc'] ?? ''));
+    if ($text === '') {
+        $raw = (string)($item['content'] ?? '');
+        // 去掉图片/链接语法与标题、引用、代码围栏等记号，只留可读文字
+        $raw = (string)preg_replace('/!\[[^\]]*\]\([^)]*\)/', '', $raw);
+        $raw = (string)preg_replace('/\[([^\]]+)\]\([^)]*\)/', '$1', $raw);
+        $raw = (string)preg_replace('/^#{1,6}\s+/m', '', $raw);
+        $raw = str_replace(['**', '__', '`', '> '], '', $raw);
+        $text = trim(strip_tags($raw));
+    }
+    $text = trim((string)preg_replace('/\s+/u', ' ', $text));
+    if (mb_strlen($text, 'UTF-8') > $max) {
+        $text = rtrim(mb_substr($text, 0, $max, 'UTF-8')) . '…';
+    }
+    return $text;
+}
+
+/**
+ * 订阅邮件封面图（绝对 URL）：依次找封面字段、正文第一张图。
+ * 找不到或地址不可靠（data:/脚本等）返回空串，邮件就不放图，不留空框。
+ */
+function feat_mail_cover_url(array $item): string {
+    $cover = '';
+    foreach (['cover', 'img', 'pic', 'image'] as $key) {
+        $v = trim((string)($item[$key] ?? ''));
+        if ($v !== '') { $cover = $v; break; }
+    }
+    if ($cover === '') {
+        $raw = (string)($item['content'] ?? $item['text'] ?? '');
+        if (preg_match('/!\[[^\]]*\]\(\s*([^)\s]+)/', $raw, $m)) $cover = trim($m[1]);
+        elseif (preg_match('/<img[^>]+src=["\']([^"\']+)["\']/i', $raw, $m)) $cover = trim($m[1]);
+    }
+    if ($cover === '' || preg_match('/[\x00-\x20\'"<>\\\\]/', $cover)) return '';
+    if (preg_match('#^https?://#i', $cover)) return $cover;
+    if (strpos($cover, '//') === 0) return 'https:' . $cover;
+    if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $cover)) return ''; // data: 等一律不用
+    $base = feat_base_url();
+    if ($base === '') return ''; // 拼不出绝对地址就不放图，免得邮件里裂图
+    return $base . '/' . ltrim($cover, '/');
+}
+
+/** 订阅提醒 HTML 邮件：封面图（有才放）+ 标题 + 摘要 + 打开按钮 + 退订 */
+function feat_subscribe_email_html(string $siteName, string $label, string $title, string $summary, string $coverUrl, string $url, string $unsub): string {
+    $coverHtml = $coverUrl !== ''
+        ? '<tr><td style="padding:0"><a href="' . e($url) . '"><img src="' . e($coverUrl) . '" alt="' . e($title) . '" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></a></td></tr>'
+        : '';
+    $summaryHtml = $summary !== ''
+        ? '<p style="margin:12px 0 0;color:#555;font-size:14px;line-height:1.8">' . e($summary) . '</p>'
+        : '';
+    return '<!doctype html><html lang="zh-CN"><body style="margin:0;padding:24px 12px;background:#f2f3f5;color:#222;font-family:Arial,\'Microsoft YaHei\',sans-serif">'
+        . '<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:0 auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden">'
+        . '<tr><td style="padding:18px 24px;background:#111827;color:#fff"><div style="font-size:12px;opacity:.72">' . e($siteName) . ' · ' . e($label) . '</div></td></tr>'
+        . $coverHtml
+        . '<tr><td style="padding:22px 24px 24px"><div style="font-size:20px;font-weight:700;line-height:1.45">' . e($title) . '</div>'
+        . $summaryHtml
+        . '<p style="margin:22px 0 0"><a href="' . e($url) . '" style="display:inline-block;padding:11px 26px;background:#111827;color:#fff;border-radius:999px;text-decoration:none;font-size:14px;font-weight:600">打开看看</a></p>'
+        . '</td></tr>'
+        . '<tr><td style="padding:14px 24px;border-top:1px solid #eee;color:#999;font-size:11px;line-height:1.7">你收到这封邮件，是因为你订阅了「' . e($siteName) . '」的更新提醒。'
+        . '<a href="' . e($unsub) . '" style="color:#999">退订</a> · 此邮件由系统自动发送，请勿直接回复。</td></tr>'
+        . '</table></body></html>';
+}
+
 /**
  * 新笔记/新动态发布后通知订阅者。同一条内容只通知一次（sent_notifications 防重复），
  * 单次最多发 200 封，避免保存时卡太久。退订链接每封都带。
@@ -638,7 +704,8 @@ function feat_notify_subscribers(string $type, array $item): void {
     $url = $type === 'essays'
         ? feat_abs_url('item.php?type=essays&id=' . rawurlencode($id))
         : feat_abs_url('index.php#updates');
-    $excerpt = trim((string)($item['excerpt'] ?? $item['text'] ?? ''));
+    $excerpt = feat_mail_summary($item);
+    $coverUrl = feat_mail_cover_url($item);
     foreach ($recipients as $s) {
         $email = (string)$s['email'];
         // 退订令牌只存哈希，邮件里需要原文链接：每次发送时轮换一枚新退订令牌
@@ -657,11 +724,8 @@ function feat_notify_subscribers(string $type, array $item): void {
             . ($excerpt !== '' ? $excerpt . "\n\n" : '')
             . "打开看看：" . $url . "\n\n"
             . "不想再收到这类邮件，点这里退订：" . $unsub . "\n";
-        $html = function_exists('notification_email_html')
-            ? notification_email_html($label . '：《' . $title . '》', $excerpt !== '' ? $excerpt : '站长发布了新内容，点链接去看看。', [
-                '打开链接' => $url,
-                '退订' => $unsub,
-            ]) : '';
+        $html = feat_subscribe_email_html($siteName, $label, $title,
+            $excerpt !== '' ? $excerpt : '站长发布了新内容，点链接去看看。', $coverUrl, $url, $unsub);
         try {
             send_notification_email($email, $label . '：《' . $title . '》', $body, $html);
         } catch (Throwable $e) { /* 单封失败不影响其他人 */ }

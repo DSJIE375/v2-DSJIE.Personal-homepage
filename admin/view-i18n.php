@@ -175,7 +175,7 @@ function view_i18n_langs(array $langs): void {
                 . '</form>';
         }
         if (empty($meta['builtin'])) {
-            echo '<form method="post" onsubmit="return confirm(\'删除这个语言会同时删掉它的全部译文，确定？\')"><input type="hidden" name="do" value="i18n_del_lang"><input type="hidden" name="p" value="langs">'
+            echo '<form method="post" data-confirm="删除这个语言会同时删掉它的全部译文，确定？"><input type="hidden" name="do" value="i18n_del_lang"><input type="hidden" name="p" value="langs">'
                 . '<input type="hidden" name="code" value="' . e((string)$code) . '"><button class="mini danger" type="submit" formnovalidate>删除</button></form>';
         }
         echo '</div></td></tr>';

@@ -18,6 +18,37 @@ sec_session_start();
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
+/**
+ * 错误提示大白话化：返回 [人话说明, 技术详情]。
+ * 原始错误文本不丢，折叠在「技术详情」里，找人帮忙时展开复制即可。
+ */
+function install_err_plain(string $err): array {
+    $rules = [
+        ['不可写|写入失败|权限', '服务器不让程序往网站目录里写文件，所以这一步没完成。先到面板里把网站目录的权限放开（属主设为 PHP 运行用户），再回来重试。'],
+        ['已损坏', '站点原来的数据文件坏了，向导不敢覆盖它，怕把你的内容弄丢。先从备份里恢复这个文件，再继续。'],
+        ['缺少站点数据模板|文件不完整', '下载的源码包不完整，少了文件。重新下载一份完整的源码包上传，再重试。'],
+        ['页面已过期', '这个页面放太久了，提交被拦下了。刷新页面，重新填一次就行。'],
+        ['次数过多', '试的次数太多了，先等一会儿再试，避免账号被别人乱猜。'],
+        ['账号或密码不正确|恢复令牌不正确', '填的内容和服务器上记的对不上。检查一下有没有打错字、大小写对不对，再重试。'],
+        ['密码', '密码这一步没通过，按下面的具体说明改一下再提交。'],
+        ['目录名|已经存在|冲突', '后台目录名不合要求，换一个别人猜不到、又没被占用的名字。'],
+        ['请填写', '有必填项还没填，补上再提交。'],
+        ['已安装', '这个站已经装好了，不用再装一遍。想改站点名或账号，看下面技术详情里的办法。'],
+    ];
+    foreach ($rules as [$pattern, $plain]) {
+        if (preg_match('/' . $pattern . '/u', $err)) return [$plain, $err];
+    }
+    return ['这一步没完成，按下面技术详情里的说明处理，或者把详情发给懂服务器的人看看。', $err];
+}
+
+/** 渲染一条错误：大白话在前，技术详情折叠 */
+function install_err_html(string $err): string {
+    if ($err === '') return '';
+    [$plain, $tech] = install_err_plain($err);
+    return '<div class="err"><b>' . h($plain) . '</b>'
+        . '<details><summary>技术详情</summary><p>' . h($tech) . '</p></details></div>';
+}
+
 function example_template_path(): string {
     // 模板是带 <?php exit;// 守卫的 .php 文件：被直接访问时只会空白退出，
     // 不会像 .json 那样被服务器当静态文件原样吐出。读取端 stripPrefix 剥守卫。
@@ -315,11 +346,29 @@ label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
 input{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:#fff}
 input:focus{outline:none;border-color:#111}
 .btn{width:100%;margin-top:22px;padding:12px;border:none;border-radius:8px;background:#111;color:#fff;font-size:15px;cursor:pointer}
-.err{margin-top:14px;padding:10px 12px;background:#fff1f0;border:1px solid #ffccc7;border-radius:8px;color:#cf1322;font-size:13px}
+.err{margin-top:14px;padding:12px 14px;background:#fff1f0;border:1px solid #ffccc7;border-radius:10px;color:#cf1322;font-size:13px;line-height:1.7}
+.err details{margin-top:8px}
+.err summary{cursor:pointer;font-size:12px;color:#a8071a}
+.err details p{margin-top:6px;font-size:12px;color:#7a271a;word-break:break-word}
 .big{font-size:16px;font-weight:700;margin-top:16px}
-.acts{margin-top:16px}
-.acts a{display:inline-block;margin:6px 8px 0 0;padding:10px 18px;background:#111;color:#fff;border-radius:8px;text-decoration:none;font-size:14px}
-.acts a.ghost{background:#fff;color:#111;border:1px solid #111}
+.done-mark{width:64px;height:64px;margin:4px auto 16px;border-radius:50%;background:#e6f7ee;color:#07c160;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800}
+.done-title{font-size:30px;text-align:center;letter-spacing:1px}
+.done-sub{text-align:center;color:#666;font-size:14px;margin-top:10px;line-height:1.7}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+.acts a{display:flex;align-items:center;justify-content:center;min-height:56px;padding:12px;background:#111;color:#fff;border-radius:12px;text-decoration:none;font-size:16px;font-weight:700}
+.acts a.ghost{background:#fff;color:#111;border:1.5px solid #111}
+@media(max-width:420px){.acts{grid-template-columns:1fr}}
+.next{margin-top:26px}
+.next h2{font-size:15px;margin-bottom:10px}
+.next ol{list-style:none;display:grid;gap:8px}
+.next li{display:flex;gap:10px;align-items:flex-start;background:#fafafa;border:1px solid #eee;border-radius:10px;padding:11px 13px;font-size:13.5px;line-height:1.65;color:#333}
+.next li b{flex:none;width:22px;height:22px;border-radius:50%;background:#111;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.warn{margin-top:18px;padding:14px 16px;background:#fff7e6;border:1.5px solid #ffd591;border-radius:12px}
+.warn h2{font-size:15px;color:#ad6800;margin-bottom:8px}
+.warn li{margin:5px 0 5px 18px;font-size:13.5px;line-height:1.7;color:#7a4a00}
+.more{margin-top:18px;border:1px solid #eee;border-radius:10px;padding:12px 14px}
+.more summary{cursor:pointer;font-size:13px;font-weight:600;color:#555}
+.more p{margin-top:8px;color:#888;font-size:12.5px;line-height:1.75}
 .hr{border-top:1px dashed #ddd;margin:20px 0 2px}
 .hint{font-size:12px;color:#999;margin-top:5px}
 .t{font-size:12px;color:#aaa;text-align:center;margin-top:18px}
@@ -329,15 +378,37 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:5px}
 <body>
 <div class="card">
 <?php if ($ok) : ?>
-<h1><?= $recovery ? '恢复完成' : ($rewrite ? '重新配置完成' : '安装完成') ?></h1>
-<p class="sub">站点「<b><?= h($form['site_name']) ?></b>」已就绪。管理员账号保存在 <code>data/admin.json</code>（密码哈希），站点身份与 SMTP 等配置保存在 <code>data/identity.php</code>，数据文件带保护前缀，上传目录已禁脚本执行。</p>
-<?php if ($exposureWarning !== '') : ?><div class="err"><?= h($exposureWarning) ?></div><?php endif; ?>
-<div class="big">接下来：</div>
-<p class="sub">① 登录后台，把示例内容换成你自己的；② <b>删除本文件 <code>install.php</code></b>；③ Nginx 部署请确认已加 <code>location ^~ /data/ { deny all; }</code> 与上传目录禁执行规则（见 docs/SECURITY.md）；④ 建议在 config.php 设置 <code>RECOVERY_KEY</code> 并离线保存，忘记密码时用它恢复。</p>
-<div class="big">忘记密码 / 恢复说明</div>
-<p class="sub">不要只删一个身份文件就指望向导开放——单文件缺失时向导要求恢复授权。正确做法：用 FTP/面板在 <code>data/</code> 里新建 <code>install-token.txt</code>，写入一串至少 16 位的随机字符，然后访问 <code>install.php</code> 并在表单里填入同一串字符重设管理员；或填写 config.php 里预设的 <code>RECOVERY_KEY</code>。恢复成功后令牌文件会自动删除。重新配置（改站点名/账号）访问 <code>install.php?rewrite=1</code> 并验证当前管理员，SMTP 等已有配置会保留。</p>
-<div class="acts"><a href="./">进入前台</a><a href="<?= h($adminPath) ?>" class="ghost">登录后台</a></div>
-<?php if ($adminNote !== '') : ?><div class="err" style="margin-top:14px"><?= h($adminNote) ?></div><?php endif; ?>
+<div class="done-mark" aria-hidden="true">✓</div>
+<h1 class="done-title"><?= $recovery ? '恢复成功' : ($rewrite ? '重新配置成功' : '安装成功') ?></h1>
+<p class="done-sub">站点「<b><?= h($form['site_name']) ?></b>」已经就绪，可以开始用了。</p>
+<div class="acts"><a href="./">看前台</a><a href="<?= h($adminPath) ?>" class="ghost">进后台</a></div>
+<?php if ($adminNote !== '') : ?><?= install_err_html($adminNote) ?><?php endif; ?>
+<div class="warn">
+<h2>⚠ 重要提醒，先做这两件</h2>
+<ul>
+<li><b>删掉安装文件 <code>install.php</code></b>：留着它，别人可能钻空子。去面板/FTP 里删掉网站根目录下的这个文件。</li>
+<li><b>管理员密码要够强</b>：别用生日、123456 这种。如果刚才设得太简单，现在就进后台改成一串长一点、没在别处用过的。</li>
+</ul>
+</div>
+<?php if ($exposureWarning !== '') : ?>
+<div class="err"><b>自检发现一个安全问题：站点的数据目录能被外人直接打开，账号和留言邮箱有被下载的风险。请尽快按技术详情里的办法给服务器加一条拦截规则。</b>
+<details><summary>技术详情</summary><p><?= h($exposureWarning) ?></p></details></div>
+<?php endif; ?>
+<div class="next">
+<h2>下一步清单</h2>
+<ol>
+<li><b>1</b><span>进后台，把示例内容换成你自己的介绍、作品和笔记。</span></li>
+<li><b>2</b><span>去「装修中心」选主色和背景，决定哪些板块显示。</span></li>
+<li><b>3</b><span>手机和电脑各打开一次首页，看看排版对不对。</span></li>
+<li><b>4</b><span>做一份备份，下载保存到网站目录之外。</span></li>
+</ol>
+</div>
+<details class="more">
+<summary>更多说明（服务器规则 / 忘记密码怎么办）</summary>
+<p>Nginx 部署请确认已加 <code>location ^~ /data/ { deny all; }</code> 与上传目录禁执行规则（见 docs/SECURITY.md）。建议在 config.php 设置 <code>RECOVERY_KEY</code> 并离线保存，忘记密码时用它恢复。</p>
+<p>忘记密码时不要只删一个身份文件就指望向导开放——单文件缺失时向导要求恢复授权。正确做法：用 FTP/面板在 <code>data/</code> 里新建 <code>install-token.txt</code>，写入一串至少 16 位的随机字符，然后访问 <code>install.php</code> 并在表单里填入同一串字符重设管理员；或填写 config.php 里预设的 <code>RECOVERY_KEY</code>。恢复成功后令牌文件会自动删除。重新配置（改站点名/账号）访问 <code>install.php?rewrite=1</code> 并验证当前管理员，SMTP 等已有配置会保留。</p>
+<p>管理员账号保存在 <code>data/admin.json</code>（密码哈希），站点身份与 SMTP 等配置保存在 <code>data/identity.php</code>，数据文件带保护前缀，上传目录已禁脚本执行。</p>
+</details>
 <?php else : ?>
 <h1><?= $recovery ? '站点恢复' : ($rewrite ? '重新配置' : '安装向导') ?></h1>
 <p class="sub"><?php
@@ -345,7 +416,7 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:5px}
     elseif ($rewrite) echo '验证当前管理员身份后，可修改站点信息与登录账号。已有 SMTP、站长口令等配置会保留；新密码留空表示保持原账号不变。';
     else echo '填写站点信息和管理员账号即可完成安装，所有内容之后都能在后台随时修改。装好后请立即删除 install.php。';
 ?></p>
-<?php if ($err !== '') : ?><div class="err"><?= h($err) ?></div><?php endif; ?>
+<?= install_err_html($err) ?>
 <form method="post" autocomplete="off">
 <?= sec_csrf_field() ?>
 <?php if ($rewrite) : ?>

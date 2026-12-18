@@ -21,7 +21,7 @@ function admin_post_backup(string $do, array &$data, string $m): ?string {
     }
     if ($do === 'backup_restore') {
         $name = (string)($_POST['name'] ?? '');
-        $r = backup_restore($name);
+        $r = backup_restore($name, (string)($_POST['backup_password'] ?? ''));
         if ($r['ok'] && !empty($r['snapshot'])) {
             return $r['msg'] . '（恢复前快照：' . $r['snapshot'] . '）';
         }
@@ -33,7 +33,17 @@ function admin_post_backup(string $do, array &$data, string $m): ?string {
     }
     if ($do === 'backup_cleanup') {
         $cfg = privacy_config();
-        $pr = privacy_prune((int)($cfg['retention_days'] ?? 180), (int)($cfg['analytics_retention_days'] ?? 90));
+    $statsRetention = load_data()['site']['stats_retention_days'] ?? null;
+        // 统计保留天数（site.stats_retention_days）设过就以它为准：0 = 永久保留、不清理日志与事件；
+        // 没设过的老站保持原行为（隐私设置里的两个保留天数）。自动清理仍走 privacy.json，见报告说明。
+        if (isset($data['site']['stats_retention_days'])) {
+            $statsDays = (int)$data['site']['stats_retention_days'];
+            $pr = $statsDays === 0
+                ? ['visits' => 0, 'events' => 0]
+                : privacy_prune($statsDays, $statsDays);
+        } else {
+            $pr = privacy_prune((int)($cfg['retention_days'] ?? 180), (int)($cfg['analytics_retention_days'] ?? 90));
+        }
         $thumbs = media_prune_thumbs(45);
         $rl = sec_rate_prune(3600);
         $bk = backup_prune(10);
@@ -47,6 +57,9 @@ function admin_post_backup(string $do, array &$data, string $m): ?string {
             'analytics_retention_days' => (string)max(7, min(3650, (int)($_POST['analytics_retention_days'] ?? 90))),
             'allow_optout' => !empty($_POST['allow_optout']) ? '1' : '0',
         ]);
+        // 统计保留天数存 site 字段（默认 365，0 = 永久保留）
+        if (!isset($data['site']) || !is_array($data['site'])) $data['site'] = [];
+        $data['site']['stats_retention_days'] = (string)max(0, min(3650, (int)($_POST['stats_retention_days'] ?? 365)));
         return $ok ? '隐私设置已保存' : '保存失败：data/ 目录不可写';
     }
     return null;
@@ -73,6 +86,78 @@ function backup_download(): void {
     header('X-Content-Type-Options: nosniff');
     @readfile($path);
     exit;
+}
+
+/**
+ * 恢复前预览摘要（B13）：只流式扫 zip 本地文件头，不把整包读进内存；
+ * 仅 data/content.json（小于 5MB 时）解出来数条目。加密备份无法预览内容。
+ * 返回 null = 备份不存在/名称不合法。
+ */
+function backup_preview_summary(string $name): ?array {
+    $path = backup_resolve($name);
+    if ($path === null) return null;
+    $out = [
+        'name' => $name,
+        'bytes' => (int)@filesize($path),
+        'time' => (int)@filemtime($path),
+        'type' => strpos($name, '_full_') !== false ? '含上传文件' : '仅数据',
+        'encrypted' => backup_is_encrypted_name($name),
+        'entries' => 0,
+        'data_files' => [],
+        'upload_files' => 0,
+        'upload_bytes' => 0,
+        'counts' => null,
+        'site_name' => '',
+    ];
+    // 文件名里的时间比 mtime 更准（拷贝备份时 mtime 会变）
+    if (preg_match('/^backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_/', $name, $tm)) {
+        $ts = strtotime($tm[1] . '-' . $tm[2] . '-' . $tm[3] . ' ' . $tm[4] . ':' . $tm[5] . ':' . $tm[6]);
+        if ($ts !== false) $out['time'] = $ts;
+    }
+    if ($out['encrypted']) return $out;
+    $fh = @fopen($path, 'rb');
+    if (!$fh) return $out;
+    while (!feof($fh)) {
+        $sig = fread($fh, 4);
+        if ($sig === false || strlen($sig) < 4 || $sig !== "PK\x03\x04") break;
+        $h = fread($fh, 26);
+        if ($h === false || strlen($h) < 26) break;
+        $p = unpack('vver/vflags/vmethod/vtime/vdate/Vcrc/Vcsize/Vsize/vnameLen/vextraLen', $h);
+        $entryName = $p['nameLen'] > 0 ? (string)fread($fh, $p['nameLen']) : '';
+        if ($p['extraLen'] > 0) fseek($fh, (int)$p['extraLen'], SEEK_CUR);
+        $csize = (int)$p['csize'];
+        $usize = (int)$p['size'];
+        $out['entries']++;
+        $entryName = str_replace('\\', '/', $entryName);
+        if (strpos($entryName, 'data/') === 0) {
+            $out['data_files'][] = basename($entryName);
+        } elseif (preg_match('#^(uploads|files)/#', $entryName)) {
+            $out['upload_files']++;
+            $out['upload_bytes'] += $usize;
+        }
+        if ($entryName === 'data/content.json' && $csize > 0 && $csize <= 5 * 1048576) {
+            $raw = (string)fread($fh, $csize);
+            $json = (int)$p['method'] === 8 ? @gzinflate($raw) : $raw;
+            if (is_string($json) && $json !== '') {
+                $json = preg_replace('/^<\?php exit;\/\//', '', trim($json)) ?? $json;
+                $decoded = json_decode($json, true);
+                if (is_array($decoded)) {
+                    $counts = [];
+                    foreach (['works' => '作品', 'essays' => '笔记', 'gallery' => '图库', 'updates' => '动态',
+                              'downloads' => '下载', 'friends' => '友链', 'messages' => '留言'] as $k => $label) {
+                        $counts[$label] = is_array($decoded[$k] ?? null) ? count($decoded[$k]) : 0;
+                    }
+                    $out['counts'] = $counts;
+                    $out['site_name'] = (string)($decoded['site']['name'] ?? '');
+                }
+            }
+        } else {
+            fseek($fh, $csize, SEEK_CUR);
+        }
+        if ($out['entries'] > 5000) break;
+    }
+    fclose($fh);
+    return $out;
 }
 
 /** 主视图 */
@@ -132,11 +217,54 @@ function view_backup(): void {
     echo '<div class="bk-sec"><h3>立即备份 <span>数据文件很小，含上传文件的备份受 200MB 上限保护</span></h3>'
         . '<form method="post" style="display:inline"><input type="hidden" name="do" value="backup_create"><input type="hidden" name="p" value="backup">'
         . '<button class="mini primary" type="submit">备份站点数据</button></form>'
-        . '<form method="post" style="display:inline;margin-left:8px" onsubmit="return confirm(\'包含 uploads 与 files 目录，文件较多时需要等待一会儿，继续？\')">'
+        . '<form method="post" style="display:inline;margin-left:8px" data-confirm="包含 uploads 与 files 目录，文件较多时需要等待一会儿，继续？">'
         . '<input type="hidden" name="do" value="backup_create"><input type="hidden" name="p" value="backup"><input type="hidden" name="with_uploads" value="1">'
         . '<button class="mini" type="submit">备份数据 + 上传文件</button></form>'
         . '<p class="bk-note">备份包含：站点内容、账号、身份与 SMTP 配置、版本日志、隐私设置、自定义垃圾词。备份文件存放在 data/backups/，只能登录后台下载。</p>'
         . '</div>';
+
+
+    // 恢复前预览（B13）：先看清这份备份是什么时候的、里面有多少内容，确认后才恢复
+    $previewName = (string)($_GET['restore_preview'] ?? '');
+    if ($previewName !== '') {
+        $pv = backup_preview_summary($previewName);
+        echo '<div class="bk-sec" id="restore-preview"><h3>恢复前预览 <span>确认无误再点恢复</span></h3>';
+        if ($pv === null) {
+            echo '<p class="bk-note">这份备份不存在或名称不合法，可能已经被删除。</p>'
+                . '<div class="bk-btns"><a class="mini" href="index.php?p=backup">返回备份记录</a></div>';
+        } else {
+            echo '<p class="bk-note" style="margin-top:0">备份时间：<b>' . date('Y-m-d H:i:s', (int)$pv['time']) . '</b>'
+                . ' · 类型：' . e($pv['type']) . ($pv['encrypted'] ? '（加密）' : '')
+                . ' · 大小：' . backup_human((int)$pv['bytes'])
+                . '<br>文件：<code>' . e($pv['name']) . '</code></p>';
+            if ($pv['encrypted']) {
+                echo '<p class="bk-note">这是加密备份，没填口令前看不到里面的条目数。填对口令点恢复后才会解密并写回。</p>';
+            } else {
+                echo '<p class="bk-note">包内共 ' . (int)$pv['entries'] . ' 个文件'
+                    . ($pv['data_files'] ? '，数据文件：' . e(implode('、', $pv['data_files'])) : '')
+                    . ($pv['upload_files'] > 0 ? '；上传文件 ' . (int)$pv['upload_files'] . ' 个（' . backup_human((int)$pv['upload_bytes']) . '）' : '')
+                    . '。</p>';
+                if (is_array($pv['counts'])) {
+                    $parts = [];
+                    foreach ($pv['counts'] as $label => $n) $parts[] = $label . ' ' . $n . ' 条';
+                    echo '<p class="bk-note">内容概要' . ($pv['site_name'] !== '' ? '（站点名：' . e($pv['site_name']) . '）' : '')
+                        . '：' . e(implode(' · ', $parts)) . '。恢复后站点会回到这份备份时的样子。</p>';
+                } else {
+                    echo '<p class="bk-note">没能读出内容概要（content.json 太大或已损坏），恢复时系统还会再校验一遍，损坏会中止。</p>';
+                }
+            }
+            echo '<form method="post" data-confirm="恢复这份备份？当前数据会先自动存一份快照，恢复错了还能退回。" data-confirm-ok="确认恢复">'
+                . '<input type="hidden" name="do" value="backup_restore"><input type="hidden" name="p" value="backup">'
+                . '<input type="hidden" name="name" value="' . e($pv['name']) . '">';
+            if ($pv['encrypted']) {
+                echo '<div class="bk-fld"><label>备份口令（加密备份必填）</label>'
+                    . '<input type="password" name="backup_password" autocomplete="off" required></div>';
+            }
+            echo '<div class="bk-btns"><button class="mini primary" type="submit">确认恢复这份备份</button>'
+                . '<a class="mini" href="index.php?p=backup">取消，不恢复了</a></div></form>';
+        }
+        echo '</div>';
+    }
 
     // 列表
     echo '<div class="bk-sec"><h3>备份记录 <span>恢复会先自动存一份当前状态</span></h3>';
@@ -150,10 +278,8 @@ function view_backup(): void {
                 . '<span class="bk-meta">' . backup_human((int)$b['bytes']) . ' · ' . date('Y-m-d H:i', (int)$b['time']) . '</span>'
                 . '<span class="bk-acts">'
                 . '<a class="mini" href="index.php?p=backup&download=' . rawurlencode($b['name']) . '">下载</a>'
-                . '<form method="post" style="display:inline" onsubmit="return confirm(\'恢复这个备份？当前数据会先自动存一份快照。\')">'
-                . '<input type="hidden" name="do" value="backup_restore"><input type="hidden" name="p" value="backup">'
-                . '<input type="hidden" name="name" value="' . e($b['name']) . '"><button class="mini" type="submit">恢复</button></form>'
-                . '<form method="post" style="display:inline" onsubmit="return confirm(\'删除这个备份文件？\')">'
+                . '<a class="mini" href="index.php?p=backup&amp;restore_preview=' . rawurlencode($b['name']) . '#restore-preview">恢复</a>'
+                . '<form method="post" style="display:inline" data-confirm="删除这个备份文件？">'
                 . '<input type="hidden" name="do" value="backup_delete"><input type="hidden" name="p" value="backup">'
                 . '<input type="hidden" name="name" value="' . e($b['name']) . '"><button class="mini danger" type="submit">删除</button></form>'
                 . '</span></div>';
@@ -165,7 +291,7 @@ function view_backup(): void {
 
     // 清理
     echo '<div class="bk-sec"><h3>数据清理 <span>按保留期删除旧记录，不影响现有内容</span></h3>'
-        . '<div class="bk-btns"><form method="post" onsubmit="return confirm(\'按保留期清理过期日志、事件、缩略图与限流记录，继续？\')">'
+        . '<div class="bk-btns"><form method="post" data-confirm="按保留期清理过期日志、事件、缩略图与限流记录，继续？">'
         . '<input type="hidden" name="do" value="backup_cleanup"><input type="hidden" name="p" value="backup">'
         . '<button class="mini" type="submit">立即清理过期数据</button></form>'
         . '<span class="bk-meta">访问日志保留 ' . (int)$cfg['retention_days'] . ' 天 · 统计事件保留 ' . (int)$cfg['analytics_retention_days'] . ' 天</span></div>'
@@ -182,7 +308,9 @@ function view_backup(): void {
         . '<div class="bk-grid">'
         . '<div class="bk-fld"><label>访问日志保留（天）</label><input type="number" name="retention_days" min="7" max="3650" value="' . (int)$cfg['retention_days'] . '"></div>'
         . '<div class="bk-fld"><label>统计事件保留（天）</label><input type="number" name="analytics_retention_days" min="7" max="3650" value="' . (int)$cfg['analytics_retention_days'] . '"></div>'
+        . '<div class="bk-fld"><label>统计保留天数（访问日志+统计事件，0 = 永久保留）</label><input type="number" name="stats_retention_days" min="0" max="3650" value="' . ($statsRetention === null ? 365 : (int)$statsRetention) . '"></div>'
         . '</div>'
+        . '<p class="bk-note">「统计保留天数」默认 365 天，填 0 表示永久保留、不清理。保存后，上面「立即清理过期数据」会按这个天数清理访问日志与统计事件（0 则跳过这两项）；没保存过这个设置的老站，清理仍按上面两个保留天数走。</p>'
         . '<div class="bk-btns"><button class="mini primary" type="submit">保存隐私设置</button>'
         . '<a class="mini" href="../privacy.php" target="_blank" rel="noopener">查看隐私说明页 ↗</a></div>'
         . '<p class="bk-note">提示开关和文案控制首页首次访问时显示的隐私提示条；访客确认后本机不再重复显示（测试时可清除浏览器的 <code>dsjie_privacy_ack</code>，或使用无痕窗口）。保留天数显示在 <code>privacy.php</code>，允许退出统计会控制隐私说明页上的退出按钮。</p>'

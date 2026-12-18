@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 先看使用文档
+    url: https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/blob/main/README.md
+    about: 安装、升级、常见问题大多在 README 里，先翻一遍能省很多时间

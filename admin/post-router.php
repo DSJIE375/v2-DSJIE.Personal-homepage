@@ -398,6 +398,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         $item[$f['key']] = fld_post($f);
                     }
                 }
+                // 站长编辑保存过 = 不再是原样示例，摘掉示例标记，一键清空不会误伤
+                if ($idx >= 0) unset($item['_sample']);
                 /* 存草稿 / 发布：草稿写 status=draft + publish_at 远未来哨兵，
                    前台已有的定时过滤会把草稿挡在前台/搜索/RSS 之外 */
                 $saveMode = (string)($_POST['save_mode'] ?? 'publish');
@@ -511,6 +513,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     foreach (['title', 'caption', 'name'] as $tk) {
                         if (!empty($copy[$tk])) { $copy[$tk] = mb_substr((string)$copy[$tk], 0, 90, 'UTF-8') . '（副本）'; break; }
                     }
+                    unset($copy['_sample']);
                     $copy['status'] = 'draft';
                     $copy['publish_at'] = ADMIN_DRAFT_PUBLISH_AT;
                     unset($copy['pinned'], $copy['featured']);
@@ -533,6 +536,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $hidden = array_values(array_diff(array_keys(admin_hideable_modules()), $show));
             $data['site']['admin_hidden_modules'] = implode(',', $hidden);
             $m = '已保存模块显示设置，导航已更新（数据未删除，随时可重新打开）';
+        } elseif ($do === 'setup_checklist_hide') {
+            $data['site']['setup_checklist_hidden'] = '1';
+            $m = '开站清单已关闭，不再显示';
+        } elseif ($do === 'clear_samples') {
+            // 一键清空示例：只删 admin_is_sample_item 命中的原样示例，逐条进回收站可恢复
+            require_once __DIR__ . '/../inc/trash.php';
+            $cleared = 0;
+            foreach (admin_sample_items($data) as $type => $rows) {
+                $ids = [];
+                foreach ($rows as $row) {
+                    trash_add($type, $row, trash_label($type, $row));
+                    $ids[(string)($row['id'] ?? '')] = true;
+                    $cleared++;
+                }
+                $data[$type] = array_values(array_filter((array)$data[$type], static function ($x) use ($ids, $type) {
+                    return !is_array($x) || !isset($ids[(string)($x['id'] ?? '')]) || !admin_is_sample_item($type, $x);
+                }));
+            }
+            $m = $cleared > 0
+                ? '已清空 ' . $cleared . ' 条示例内容，已移入回收站，7 天内可在「回收站」里恢复'
+                : '没有找到示例内容，可能已经清过了';
         } elseif ($do === 'loginlog_clear') {
             $f = admin_login_log_file();
             $m = (!is_file($f) || @unlink($f)) ? '已清空登录日志' : '清空失败：data/ 目录不可写';

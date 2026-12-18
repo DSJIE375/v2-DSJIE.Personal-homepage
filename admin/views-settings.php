@@ -112,13 +112,13 @@ function view_messages(array $rows): void {
     if (!$rows) echo ui_empty_block('还没有留言', '访客留言后会出现在这里，垃圾内容会被自动拦截。', 'empty');
     foreach ($rows as $m) {
         echo '<div class="msgbox"><div class="mhead"><b>' . e($m['qq'] ?? '') . '</b><span class="mmail">' . e($m['email'] ?? '') . '</span><span>' . e($m['time'] ?? '') . '</span>'
-           . '<form method="post" class="delf" onsubmit="return confirm(\'删除这条留言？\')">'
+           . '<form method="post" class="delf" data-confirm="删除这条留言？">'
            . '<input type="hidden" name="do" value="delete_msg"><input type="hidden" name="p" value="messages">'
            . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><button class="mini danger">删除留言</button></form></div>'
            . '<p class="mtext">' . e($m['text'] ?? '') . '</p>';
         foreach (($m['replies'] ?? []) as $r) {
             echo '<div class="mrep"><b>' . e($r['qq'] ?? '') . '</b><span>' . e($r['time'] ?? '') . '</span>　' . e($r['text'] ?? '')
-               . '<form method="post" class="delf" onsubmit="return confirm(\'删除这条回复？\')">'
+               . '<form method="post" class="delf" data-confirm="删除这条回复？">'
                . '<input type="hidden" name="do" value="delete_reply"><input type="hidden" name="p" value="messages">'
                . '<input type="hidden" name="msg_id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
                . '<button class="mini danger">删</button></form></div>';

@@ -632,6 +632,13 @@ function privacy_save(array $updates): bool {
  */
 function privacy_prune(int $visitDays = 0, int $eventDays = 0): array {
     $cfg = privacy_config();
+    /* B14 站长在备份页设的统计保留天数优先（0=永久，跳过清理） */
+    $siteDays = null;
+    try { $d0 = load_data(); if (isset($d0['site']['stats_retention_days'])) $siteDays = (int)$d0['site']['stats_retention_days']; } catch (Throwable $e) {}
+    if ($siteDays !== null && $visitDays <= 0 && $eventDays <= 0) {
+        if ($siteDays <= 0) return ['visits' => 0, 'events' => 0];
+        $visitDays = $eventDays = max(1, $siteDays);
+    }
     if ($visitDays <= 0) $visitDays = max(1, (int)($cfg['retention_days'] ?? 180));
     if ($eventDays <= 0) $eventDays = max(1, (int)($cfg['analytics_retention_days'] ?? 90));
     $visitCut = strtotime('-' . $visitDays . ' days');
