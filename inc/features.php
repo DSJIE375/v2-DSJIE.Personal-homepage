@@ -26,7 +26,8 @@ function feat_autobackup_file(): string { return dirname(DATA_FILE) . '/autoback
 
 function feat_defaults(): array {
     return ['pages' => [], 'subscribers' => [], 'friendfeed' => [],
-            'friendfeed_enabled' => '1', 'sent_notifications' => []];
+            'friendfeed_enabled' => '1', 'sent_notifications' => [],
+            'notify_retries' => []];
 }
 
 function feat_load(): array {
@@ -203,18 +204,17 @@ function feat_autobackup_run(bool $force = false): array {
     }
 
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
-    $subject = '站点自动备份 ' . date('Y-m-d');
-    $body = "这是「" . $siteName . "」的自动备份，附件就是备份文件。\n\n"
+    $subject = '自动备份 ' . date('Y-m-d');
+    $body = "附件为「" . $siteName . "」的自动备份文件。\n\n"
         . "生成时间：" . date('Y-m-d H:i') . "\n"
-        . "包含：站点内容、账号、身份与发信配置、订阅名单等数据（不含上传的图片文件）。\n\n"
-        . "恢复方法：登录后台 → 备份恢复，把这份文件放回服务器 data/backups/ 后点「恢复」；"
-        . "或者换新服务器时先装好程序，再用这份备份恢复。\n"
-        . "提醒：备份里有账号与发信配置，别转发给别人。\n";
+        . "包含：站点内容、账号、发信配置与订阅名单（不含上传图片）。\n\n"
+        . "恢复：在后台「备份恢复」中选择此文件恢复。\n"
+        . "备份含账号与发信配置，请妥善保管，勿转发他人。\n";
     $html = function_exists('notification_email_html')
-        ? notification_email_html('站点自动备份', '附件就是今天的备份文件，存好它，服务器出事也能恢复。', [
+        ? notification_email_html('自动备份', '附件为今日的自动备份文件，请妥善保管。', [
             '生成时间' => date('Y-m-d H:i'),
-            '包含内容' => '站点内容、账号、身份与发信配置、订阅名单（不含上传图片）',
-            '恢复方法' => '后台 → 备份恢复，选择这份备份恢复',
+            '包含内容' => '站点内容、账号、发信配置与订阅名单（不含上传图片）',
+            '恢复方法' => '在后台「备份恢复」中选择此文件恢复',
         ]) : '';
     $ok = send_notification_email((string)$cfg['email'], $subject, $body, $html, [
         ['name' => (string)$r['file'], 'content' => $bytes, 'mime' => 'application/zip'],
@@ -229,6 +229,12 @@ function feat_autobackup_maybe(): void {
     static $done = false;
     if ($done || PHP_SAPI === 'cli') return;
     $done = true;
+    // 订阅群发补发队列也借这个前台触发点：到期就补发一批失败者（一次只
+    // 处理一条队列，认领在锁内完成，并发访客不会重复补发），不用等站长
+    // 下次发内容。没队列/没到期时只多读一次小文件。
+    if (is_file(feat_file())) {
+        try { feat_notify_process_retries(null, 1); } catch (Throwable $e) { /* 不影响访客打开页面 */ }
+    }
     if (!is_file(feat_autobackup_file())) return;
     $c = feat_autobackup_config();
     if (!feat_autobackup_due($c, time())) return;
@@ -549,14 +555,28 @@ function feat_sub_prune_pending(array &$d, int $now = 0): int {
 }
 
 /**
+ * 这次发送是不是「结果不确定」：正文已经交给 SMTP 服务器（DATA 阶段
+ * 服务器回了 354 让发正文），但没等到最终确认回应（超时/断线）。
+ * 这种情况下邮件可能已经送达：不能回滚令牌（已送达邮件里的链接会
+ * 失效），也不能自动重发（可能收到两封）。服务器明确回 4xx/5xx 拒收、
+ * 或还没走到 DATA 阶段就失败的，都是确定没发出去，照常回滚/补发。
+ */
+function feat_mail_delivery_uncertain(array $diag): bool {
+    return (string)($diag['stage'] ?? '') === 'data'
+        && (int)($diag['code'] ?? 0) === 354;
+}
+
+/**
  * 提交订阅：先发确认邮件，点确认链接才算订阅成功（防拿别人邮箱乱订）。
- * 返回 [ok, 提示]：邮件真发出去（或已订阅/刚发过）才说「已经在路上」；
- * 发送失败如实告诉访客，并回滚令牌与发送时间，旧确认链接仍有效、可立即重发。
+ * 返回 [ok, 提示, 状态]：邮件真发出去（或已订阅/刚发过）才说「已经在路上」；
+ * 确定发送失败如实告诉访客，并回滚令牌与发送时间，旧确认链接仍有效、
+ * 可立即重发；结果不确定（可能已送达）不回滚，新旧确认链接都有效，
+ * 提示访客先查收件箱。状态供 subscribe.php 决定要不要退还限流额度。
  * 提示不暴露邮箱是否已订阅。
  */
 function feat_subscribe_result(string $email): array {
     $email = strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。'];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。', 'invalid'];
     $generic = '如果邮箱没填错，确认邮件已经在路上了，点邮件里的链接就订阅成功。没收到就看看垃圾箱。';
     $confirmToken = feat_sub_token();
     $unsubToken = feat_sub_token();
@@ -569,42 +589,56 @@ function feat_subscribe_result(string $email): array {
                 if (time() - (int)($s['last_sent'] ?? 0) < 600) return [null, ['wait', null]];
                 $prev = $s;
                 $d['subscribers'][$i]['status'] = 'pending';
+                // 旧确认令牌留作备用（confirm_hash_prev）：上一封确认邮件
+                // 若其实已送达，它的链接点了也要能确认，不被这次重发顶掉。
+                $d['subscribers'][$i]['confirm_hash_prev'] = (string)($s['confirm_hash'] ?? '');
                 $d['subscribers'][$i]['confirm_hash'] = hash('sha256', $confirmToken);
                 $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
+                $d['subscribers'][$i]['unsub_hash_prev'] = '';
                 $d['subscribers'][$i]['last_sent'] = time();
                 return [$d, ['send', $prev]];
             }
             $d['subscribers'][] = [
                 'email' => $email, 'status' => 'pending',
                 'confirm_hash' => hash('sha256', $confirmToken),
+                'confirm_hash_prev' => '',
                 'unsub_hash' => hash('sha256', $unsubToken),
+                'unsub_hash_prev' => '',
                 'created_at' => date('Y-m-d H:i'), 'last_sent' => time(),
             ];
             return [$d, ['send', null]];
         });
     } catch (Throwable $e) {
         error_log('[dsjie] subscribe storage failed: ' . $e->getMessage());
-        return [false, '订阅暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。'];
+        return [false, '订阅暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。', 'storage'];
     }
     [$act, $prevRow] = $action;
-    if ($act !== 'send') return [true, $generic];
+    if ($act !== 'send') return [true, $generic, $act];
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $link = feat_abs_url('subscribe.php?action=confirm&email=' . rawurlencode($email) . '&token=' . $confirmToken);
-    $body = "你（或有人用这个邮箱）在「" . $siteName . "」订阅了更新提醒。\n\n"
-        . "点下面链接确认订阅，之后站长发新笔记/新动态时会邮件告诉你：\n" . $link . "\n\n"
-        . "如果不是你本人操作，忽略这封邮件即可，不会订阅成功。\n" . feat_mail_private_hint();
+    $body = "您正在订阅「" . $siteName . "」的更新提醒。\n\n"
+        . "请点击以下链接确认订阅，确认后有新内容时将通过邮件通知您：\n" . $link . "\n\n"
+        . "如非本人操作，请忽略此邮件。\n" . feat_mail_private_hint();
     $html = function_exists('notification_email_html')
-        ? notification_email_html('确认订阅', '点下面的链接确认订阅，之后有新内容会邮件提醒你。不是你本人操作就忽略这封邮件。', [
+        ? notification_email_html('确认订阅', '请点击以下链接确认订阅。确认后，有新内容时将通过邮件通知您。如非本人操作，请忽略此邮件。', [
             '确认链接' => $link,
         ]) : '';
     $sent = false;
+    $diag = [];
     try {
-        $sent = send_notification_email($email, '确认订阅更新提醒', $body, $html);
+        [$sent, $diag] = send_notification_email_result($email, '确认订阅', $body, $html);
     } catch (Throwable $e) {
         error_log('[dsjie] subscribe mail failed: ' . $e->getMessage());
     }
-    if ($sent) return [true, $generic];
-    // 发送失败回滚：恢复旧令牌/旧发送时间（新邮箱则删掉这条 pending），
+    if ($sent) return [true, $generic, 'sent'];
+    if (feat_mail_delivery_uncertain($diag)) {
+        // 可能已送达：不回滚，这封邮件里的确认链接保持有效；也不说失败
+        // 催重发（重发会轮换令牌）。ok=true 是为了不退限流、不触发重试，
+        // 文案如实说明不确定。
+        return [true, '确认邮件可能已经发出去了，只是没等到服务器的确认回应。先看看收件箱和垃圾箱，'
+            . '收到就点邮件里的链接确认订阅；过一会儿还没收到，再重新提交一次。', 'uncertain'];
+    }
+    // 确定发送失败才回滚：恢复旧令牌/旧发送时间（新邮箱则删掉这条 pending），
     // 旧确认链接继续有效，访客可以立即重新提交，不被 10 分钟锁住。
     try {
         feat_update(static function (array $d) use ($email, $confirmToken, $prevRow) {
@@ -622,7 +656,7 @@ function feat_subscribe_result(string $email): array {
     } catch (Throwable $e) {
         error_log('[dsjie] subscribe rollback failed: ' . $e->getMessage());
     }
-    return [false, '确认邮件没发出去，订阅还没成功。可能是站长的发信设置有问题，请稍后再试一次，或联系站长。'];
+    return [false, '确认邮件没发出去，订阅还没成功。可能是站长的发信设置有问题，请稍后再试一次，或联系站长。', 'failed'];
 }
 
 function feat_subscribe(string $email): string {
@@ -639,10 +673,14 @@ function feat_subscribe_confirm(string $email, string $token): bool {
                 array_splice($d['subscribers'], $i, 1);
                 return [$d, false];
             }
-            if (!hash_equals((string)($s['confirm_hash'] ?? ''), hash('sha256', $token))) return [null, false];
+            // 当前令牌和上一枚备用令牌都认：重发确认邮件不作废已送达的旧链接
+            $tokenHash = hash('sha256', $token);
+            if (!hash_equals((string)($s['confirm_hash'] ?? ''), $tokenHash)
+                && !hash_equals((string)($s['confirm_hash_prev'] ?? ''), $tokenHash)) return [null, false];
             $d['subscribers'][$i]['status'] = 'confirmed';
             $d['subscribers'][$i]['confirmed_at'] = date('Y-m-d H:i');
             $d['subscribers'][$i]['confirm_hash'] = '';
+            $d['subscribers'][$i]['confirm_hash_prev'] = '';
             return [$d, true];
         }
         return [null, false];
@@ -652,11 +690,12 @@ function feat_subscribe_confirm(string $email, string $token): bool {
 /**
  * 申请退订：填邮箱后发一封带退订链接的邮件，点了才真退（防别人拿邮箱乱退）。
  * 提示统一不暴露邮箱是否已订阅；邮件只发给已确认订阅的邮箱。
- * 退订令牌轮换新的一枚，旧提醒邮件里的退订链接随之失效。
+ * 退订令牌轮换新的一枚，旧令牌留作备用：上一封邮件若其实已送达，
+ * 它里面的退订链接点了仍有效。返回 [ok, 提示, 状态]，口径同订阅。
  */
 function feat_subscribe_request_unsubscribe_result(string $email): array {
     $email = strtolower(trim($email));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。'];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return [false, '邮箱格式不太对，检查一下再提交。', 'invalid'];
     $generic = '如果这个邮箱订阅过，退订邮件已经在路上了，点邮件里的链接就退订成功。没收到就看看垃圾箱。';
     $unsubToken = feat_sub_token();
     try {
@@ -666,6 +705,7 @@ function feat_subscribe_request_unsubscribe_result(string $email): array {
                 if (($s['status'] ?? '') !== 'confirmed') return [null, ['done', null]];
                 if (time() - (int)($s['last_unsub_sent'] ?? 0) < 600) return [null, ['wait', null]];
                 $prev = $s;
+                $d['subscribers'][$i]['unsub_hash_prev'] = (string)($s['unsub_hash'] ?? '');
                 $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $unsubToken);
                 $d['subscribers'][$i]['last_unsub_sent'] = time();
                 return [$d, ['send', $prev]];
@@ -674,27 +714,34 @@ function feat_subscribe_request_unsubscribe_result(string $email): array {
         });
     } catch (Throwable $e) {
         error_log('[dsjie] unsubscribe storage failed: ' . $e->getMessage());
-        return [false, '退订暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。'];
+        return [false, '退订暂时没成功：站点数据出了点问题，请稍后再试，或联系站长。', 'storage'];
     }
     [$act, $prevRow] = $action;
-    if ($act !== 'send') return [true, $generic];
+    if ($act !== 'send') return [true, $generic, $act];
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $link = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $unsubToken);
-    $body = "你（或有人用这个邮箱）在「" . $siteName . "」申请了退订更新提醒。\n\n"
-        . "点下面链接确认退订，之后不会再收到新笔记/新动态的提醒邮件：\n" . $link . "\n\n"
-        . "如果不是你本人操作，忽略这封邮件即可，订阅不会被取消。\n" . feat_mail_private_hint();
+    $body = "您正在退订「" . $siteName . "」的更新提醒。\n\n"
+        . "请点击以下链接确认退订，退订后将不再收到更新提醒邮件：\n" . $link . "\n\n"
+        . "如非本人操作，请忽略此邮件，订阅不会取消。\n" . feat_mail_private_hint();
     $html = function_exists('notification_email_html')
-        ? notification_email_html('确认退订', '点下面的链接确认退订，之后不会再收到更新提醒。不是你本人操作就忽略这封邮件。', [
+        ? notification_email_html('确认退订', '请点击以下链接确认退订。退订后将不再收到更新提醒邮件。如非本人操作，请忽略此邮件。', [
             '退订链接' => $link,
         ]) : '';
     $sent = false;
+    $diag = [];
     try {
-        $sent = send_notification_email($email, '确认退订更新提醒', $body, $html);
+        [$sent, $diag] = send_notification_email_result($email, '确认退订', $body, $html);
     } catch (Throwable $e) {
         error_log('[dsjie] unsubscribe mail failed: ' . $e->getMessage());
     }
-    if ($sent) return [true, $generic];
-    // 发送失败回滚旧退订令牌：旧提醒邮件里的退订链接继续有效，可立即重发
+    if ($sent) return [true, $generic, 'sent'];
+    if (feat_mail_delivery_uncertain($diag)) {
+        // 可能已送达：不回滚，这封退订邮件里的链接保持有效（旧链接也
+        // 仍有效），文案如实说明不确定，不催重发。
+        return [true, '退订邮件可能已经发出去了，只是没等到服务器的确认回应。先看看收件箱和垃圾箱，'
+            . '收到就点邮件里的链接退订；过一会儿还没收到，再重新提交一次。', 'uncertain'];
+    }
+    // 确定发送失败才回滚旧退订令牌：旧提醒邮件里的退订链接继续有效，可立即重发
     try {
         feat_update(static function (array $d) use ($email, $unsubToken, $prevRow) {
             foreach ($d['subscribers'] as $i => $s) {
@@ -710,7 +757,7 @@ function feat_subscribe_request_unsubscribe_result(string $email): array {
     } catch (Throwable $e) {
         error_log('[dsjie] unsubscribe rollback failed: ' . $e->getMessage());
     }
-    return [false, '退订邮件没发出去，退订还没成功。可能是站长的发信设置有问题，请稍后再试一次，或点任意一封提醒邮件里的退订链接。'];
+    return [false, '退订邮件没发出去，退订还没成功。可能是站长的发信设置有问题，请稍后再试一次，或点任意一封提醒邮件里的退订链接。', 'failed'];
 }
 
 function feat_subscribe_request_unsubscribe(string $email): string {
@@ -722,8 +769,12 @@ function feat_subscribe_unsubscribe(string $email, string $token): bool {
     return (bool)feat_update(static function (array $d) use ($email, $token) {
         foreach ($d['subscribers'] as $i => $s) {
             if (strtolower((string)($s['email'] ?? '')) !== $email) continue;
-            if (!hash_equals((string)($s['unsub_hash'] ?? ''), hash('sha256', $token))) return [null, false];
+            // 当前令牌和上一枚备用令牌都认（已送达的旧邮件链接不失效）
+            $tokenHash = hash('sha256', $token);
+            if (!hash_equals((string)($s['unsub_hash'] ?? ''), $tokenHash)
+                && !hash_equals((string)($s['unsub_hash_prev'] ?? ''), $tokenHash)) return [null, false];
             $d['subscribers'][$i]['status'] = 'unsubscribed';
+            $d['subscribers'][$i]['unsub_hash_prev'] = '';
             return [$d, true];
         }
         return [null, false];
@@ -757,8 +808,8 @@ function feat_mail_base_is_private(): bool {
 /** 内网地址发信时的提示句（拼进邮件正文；公网地址返回空串） */
 function feat_mail_private_hint(): string {
     if (!feat_mail_base_is_private()) return '';
-    return "\n提示：本站当前用的是内网地址（" . feat_base_url()
-        . "），上面的链接在外网可能打不开。站长请在后台「站点设置」里填上正式的站点地址再发。\n";
+    return "\n提示：本站使用内网地址（" . feat_base_url()
+        . "），以上链接在外网可能无法打开。请在后台「站点设置」填写正式站点地址。\n";
 }
 
 /** 摘要纯文本化：去 Markdown 记号/代码围栏/HTML 标签，只留可读文字 */
@@ -920,53 +971,30 @@ function feat_subscribe_email_html(string $siteName, string $label, string $titl
         . $coverHtml
         . '<tr><td style="padding:22px 24px 24px"><div style="font-size:20px;font-weight:700;line-height:1.45">' . e($title) . '</div>'
         . $summaryHtml
-        . '<p style="margin:22px 0 0"><a href="' . e($url) . '" style="display:inline-block;padding:11px 26px;background:#111827;color:#fff;border-radius:999px;text-decoration:none;font-size:14px;font-weight:600">打开看看</a></p>'
+        . '<p style="margin:22px 0 0"><a href="' . e($url) . '" style="display:inline-block;padding:11px 26px;background:#111827;color:#fff;border-radius:999px;text-decoration:none;font-size:14px;font-weight:600">查看内容</a></p>'
         . '</td></tr>'
-        . '<tr><td style="padding:14px 24px;border-top:1px solid #eee;color:#999;font-size:11px;line-height:1.7">你收到这封邮件，是因为你订阅了「' . e($siteName) . '」的更新提醒。'
+        . '<tr><td style="padding:14px 24px;border-top:1px solid #eee;color:#999;font-size:11px;line-height:1.7">您收到此邮件，是因为您订阅了「' . e($siteName) . '」的更新提醒。'
         . '<a href="' . e($unsub) . '" style="color:#999">退订</a> · 此邮件由系统自动发送，请勿直接回复。</td></tr>'
         . '</table></body></html>';
 }
 
 /**
- * 新笔记/新动态发布后通知订阅者。同一条内容只通知一次（sent_notifications 防重复）。
- * 订阅者再多也全发：按 50 人一批分批发送（批间稍停，避免 SMTP 被限流），
- * 不再只发前 200 人。退订链接每封都带（令牌按批轮换，一批一次写盘）。
- * 返回汇报：[total, sent, failed, failed_emails(最多列 20 个), private_base]；
- * 有失败或站点是内网地址时，另发一封汇报邮件给站长（通知收件邮箱），并记 error_log。
+ * 给一批订阅者发同一条内容的更新提醒（首发与补发共用）。
+ * 退订链接每封都带（令牌按批轮换，一批一次写盘）：
+ * - 确定发送失败的人回滚旧令牌，旧邮件里的退订链接继续有效；
+ * - 结果不确定（可能已送达）的人保留新令牌、旧令牌留作备用，
+ *   这封和旧邮件里的退订链接都有效，且不进补发名单（防重复收到）。
+ * 返回汇报：[total, sent(含不确定), failed, uncertain,
+ *            failed_emails(最多 20), failed_all(全部失败邮箱), private_base]
  */
-function feat_notify_subscribers(string $type, array $item): array {
-    $report = ['total' => 0, 'sent' => 0, 'failed' => 0,
-               'failed_emails' => [], 'private_base' => false];
-    if (!in_array($type, ['essays', 'updates'], true)) return $report;
-    if ((string)($item['status'] ?? 'published') === 'draft') return $report;
-    $publishAt = trim((string)($item['publish_at'] ?? ''));
-    if ($publishAt !== '' && strtotime($publishAt) !== false && strtotime($publishAt) > time()) return $report;
-    $id = (string)($item['id'] ?? '');
-    if ($id === '') return $report;
-    $key = $type . ':' . $id;
-
-    // 先认领再发送：两个请求同时保存也只发一轮；顺手清过期 pending
-    $recipients = feat_update(static function (array $d) use ($key) {
-        feat_sub_prune_pending($d);
-        if (in_array($key, (array)$d['sent_notifications'], true)) return [$d, []];
-        $d['sent_notifications'][] = $key;
-        $d['sent_notifications'] = array_slice($d['sent_notifications'], -200);
-        $list = [];
-        $seen = [];
-        foreach ($d['subscribers'] as $s) {
-            if (($s['status'] ?? '') !== 'confirmed') continue;
-            $email = strtolower(trim((string)($s['email'] ?? '')));
-            if ($email === '' || isset($seen[$email])) continue;
-            $seen[$email] = true;
-            $list[] = $email;
-        }
-        return [$d, $list];
-    });
+function feat_notify_send_to(string $type, array $item, array $recipients): array {
+    $report = ['total' => count($recipients), 'sent' => 0, 'failed' => 0,
+               'uncertain' => 0, 'failed_emails' => [], 'failed_all' => [],
+               'private_base' => feat_mail_base_is_private()];
     if (!$recipients) return $report;
-    $report['total'] = count($recipients);
-    $report['private_base'] = feat_mail_base_is_private();
     if ($report['total'] > 50) @set_time_limit(600); // 人多时别被 PHP 时限中途掐断
 
+    $id = (string)($item['id'] ?? '');
     $siteName = trim((string)(load_data()['site']['name'] ?? '我的主页'));
     $title = trim((string)($item['title'] ?? '新内容'));
     $label = $type === 'essays' ? '新笔记' : '新动态';
@@ -982,50 +1010,66 @@ function feat_notify_subscribers(string $type, array $item): array {
         // 退订令牌只存哈希，邮件里需要原文链接：整批令牌一次轮换、一次写盘
         $tokens = [];
         foreach ($batch as $email) $tokens[$email] = feat_sub_token();
-        // 记住轮换前的旧令牌哈希：这批里发送失败的人回滚旧令牌，
-        // 他们旧邮件里的退订链接继续有效，不被一次失败的群发作废。
-        $prevHashes = feat_update(static function (array $d) use ($tokens) {
+        // 记住轮换前的旧令牌（当前+备用）：失败/不确定时按结果恢复或保留
+        $prevTokens = feat_update(static function (array $d) use ($tokens) {
             $prev = [];
             foreach ($d['subscribers'] as $i => $row) {
                 $email = strtolower(trim((string)($row['email'] ?? '')));
                 if (isset($tokens[$email])) {
-                    $prev[$email] = (string)($row['unsub_hash'] ?? '');
+                    $prev[$email] = [(string)($row['unsub_hash'] ?? ''),
+                                     (string)($row['unsub_hash_prev'] ?? '')];
                     $d['subscribers'][$i]['unsub_hash'] = hash('sha256', $tokens[$email]);
+                    $d['subscribers'][$i]['unsub_hash_prev'] = '';
                 }
             }
             return [$d, $prev];
         });
         $batchFailed = [];
+        $batchUncertain = [];
         foreach ($batch as $email) {
             $unsub = feat_abs_url('subscribe.php?action=unsubscribe&email=' . rawurlencode($email) . '&token=' . $tokens[$email]);
             $body = "「" . $siteName . "」发布了" . $label . "：《" . $title . "》\n\n"
                 . ($excerpt !== '' ? $excerpt . "\n\n" : '')
-                . "打开看看：" . $url . "\n"
+                . "查看内容：" . $url . "\n"
                 . $hint
-                . "\n不想再收到这类邮件，点这里退订：" . $unsub . "\n";
+                . "\n退订：" . $unsub . "\n";
             $html = feat_subscribe_email_html($siteName, $label, $title,
-                $excerpt !== '' ? $excerpt : '站长发布了新内容，点链接去看看。', $coverUrl, $url, $unsub);
+                $excerpt !== '' ? $excerpt : '本站发布了新内容，请点击下方链接查看。', $coverUrl, $url, $unsub);
             $ok = false;
+            $diag = [];
             try {
-                $ok = send_notification_email($email, $label . '：《' . $title . '》', $body, $html);
+                [$ok, $diag] = send_notification_email_result($email, $label . '：《' . $title . '》', $body, $html);
             } catch (Throwable $e) { /* 单封失败不影响其他人，下面统一汇报 */ }
             if ($ok) {
                 $report['sent']++;
+            } elseif (feat_mail_delivery_uncertain($diag)) {
+                // 可能已送达：算已发（不补发防重复），令牌不回滚
+                $report['sent']++;
+                $report['uncertain']++;
+                $batchUncertain[] = $email;
             } else {
                 $report['failed']++;
                 $batchFailed[] = $email;
+                $report['failed_all'][] = $email;
                 if (count($report['failed_emails']) < 20) $report['failed_emails'][] = $email;
             }
         }
-        if ($batchFailed) {
+        if ($batchFailed || $batchUncertain) {
             try {
-                feat_update(static function (array $d) use ($batchFailed, $tokens, $prevHashes) {
+                feat_update(static function (array $d) use ($batchFailed, $batchUncertain, $tokens, $prevTokens) {
                     foreach ($d['subscribers'] as $i => $row) {
                         $email = strtolower(trim((string)($row['email'] ?? '')));
-                        if (!in_array($email, $batchFailed, true)) continue;
-                        // 只回滚仍是本批令牌的（期间没被别的流程轮换过）
-                        if (hash_equals((string)($row['unsub_hash'] ?? ''), hash('sha256', $tokens[$email]))) {
-                            $d['subscribers'][$i]['unsub_hash'] = (string)($prevHashes[$email] ?? '');
+                        $isFailed = in_array($email, $batchFailed, true);
+                        if (!$isFailed && !in_array($email, $batchUncertain, true)) continue;
+                        // 只动仍是本批令牌的（期间没被别的流程轮换过）
+                        if (!hash_equals((string)($row['unsub_hash'] ?? ''), hash('sha256', $tokens[$email]))) continue;
+                        if ($isFailed) {
+                            // 确定没发出去：恢复旧令牌，旧邮件退订链接继续有效
+                            $d['subscribers'][$i]['unsub_hash'] = (string)($prevTokens[$email][0] ?? '');
+                            $d['subscribers'][$i]['unsub_hash_prev'] = (string)($prevTokens[$email][1] ?? '');
+                        } else {
+                            // 可能已送达：新令牌保留，旧令牌作备用，两边链接都有效
+                            $d['subscribers'][$i]['unsub_hash_prev'] = (string)($prevTokens[$email][0] ?? '');
                         }
                     }
                     return [$d, null];
@@ -1035,48 +1079,220 @@ function feat_notify_subscribers(string $type, array $item): array {
             }
         }
     }
-    // 一封都没发出去（多半 SMTP 没配好）：解除认领，修好后重新保存/触发还能补发；
-    // 部分成功则保留认领，避免已收到的人被重复轰炸，失败名单在汇报里列明。
-    if ($report['total'] > 0 && $report['sent'] === 0) {
-        try {
-            feat_update(static function (array $d) use ($key) {
-                $d['sent_notifications'] = array_values(array_filter(
-                    (array)$d['sent_notifications'],
-                    static function ($k) use ($key) { return $k !== $key; }
-                ));
+    return $report;
+}
+
+/** 群发/补发结果汇报给站长（失败名单 + 不确定 + 内网地址提醒；SMTP 本身坏了这封也发不出，error_log 兜底） */
+function feat_notify_report_owner(string $type, array $item, array $report, bool $willRetry): void {
+    $label = $type === 'essays' ? '新笔记' : '新动态';
+    $title = trim((string)($item['title'] ?? '新内容'));
+    error_log('[dsjie] 订阅群发汇报 ' . $label . '《' . $title . '》：共 ' . (int)$report['total']
+        . ' 人，成功 ' . (int)$report['sent'] . '，失败 ' . (int)$report['failed']
+        . ((int)($report['uncertain'] ?? 0) > 0 ? '，结果不确定 ' . (int)$report['uncertain'] : '')
+        . ($willRetry ? '，失败者已排队自动补发' : '')
+        . (!empty($report['private_base']) ? '；站点地址是内网地址，邮件链接外网可能打不开' : ''));
+    $owner = function_exists('identity_config')
+        ? trim((string)(identity_config()['mail_notify_to'] ?? '')) : '';
+    if ($owner === '' || !filter_var($owner, FILTER_VALIDATE_EMAIL)) return;
+    $lines = ['订阅通知发送报告', '',
+        '内容：' . $label . '《' . $title . '》',
+        '共 ' . (int)$report['total'] . ' 人，发送成功 ' . (int)$report['sent']
+            . ' 封，失败 ' . (int)$report['failed'] . ' 封。'];
+    if ((int)($report['uncertain'] ?? 0) > 0) {
+        $lines[] = '其中 ' . (int)$report['uncertain'] . ' 封结果不确定，可能已送达。为避免重复发送，不再补发。';
+    }
+    if (!empty($report['failed_emails'])) {
+        $lines[] = '失败的邮箱（最多列 20 个）：' . implode('、', $report['failed_emails']);
+        $lines[] = $willRetry
+            ? '系统将自动补发失败的邮件（最多 3 次）。请检查发信设置。'
+            : '自动补发已结束，仍未成功。如需再次发送，请联系这些订阅者。';
+    }
+    if (!empty($report['private_base'])) {
+        $lines[] = '注意：本站使用内网地址（' . feat_base_url()
+            . '），邮件链接在外网无法打开。请在后台「站点设置」填写正式站点地址。';
+    }
+    try {
+        send_notification_email($owner, '订阅通知发送报告：《' . $title . '》',
+            implode("\n", $lines) . "\n");
+    } catch (Throwable $e) { /* 汇报失败已记 error_log */ }
+}
+
+/** 把群发失败者排进补发队列（同一条内容只留一条队列，邮箱合并去重） */
+function feat_notify_queue_retries(string $type, string $id, array $failedEmails, int $attempts = 0): void {
+    $failedEmails = array_values(array_unique(array_filter(array_map(
+        static function ($e) { return strtolower(trim((string)$e)); }, $failedEmails))));
+    if (!$failedEmails) return;
+    $key = $type . ':' . $id;
+    // 补发间隔逐渐拉长：10 分钟 → 1 小时 → 6 小时
+    $delays = [600, 3600, 21600];
+    $nextTry = time() + $delays[min($attempts, count($delays) - 1)];
+    try {
+        feat_update(static function (array $d) use ($key, $type, $id, $failedEmails, $attempts, $nextTry) {
+            $queue = array_values((array)($d['notify_retries'] ?? []));
+            foreach ($queue as $i => $entry) {
+                if (!is_array($entry) || (string)($entry['key'] ?? '') !== $key) continue;
+                $queue[$i]['emails'] = array_values(array_unique(array_merge(
+                    (array)($entry['emails'] ?? []), $failedEmails)));
+                $queue[$i]['attempts'] = max((int)($entry['attempts'] ?? 0), $attempts);
+                $queue[$i]['next_try'] = min((int)($entry['next_try'] ?? $nextTry), $nextTry);
+                $d['notify_retries'] = $queue;
                 return [$d, null];
-            });
-        } catch (Throwable $e) {
-            error_log('[dsjie] notify unclaim failed: ' . $e->getMessage());
+            }
+            $queue[] = ['key' => $key, 'type' => $type, 'id' => $id,
+                        'emails' => $failedEmails, 'attempts' => $attempts,
+                        'next_try' => $nextTry];
+            // 队列封顶防无限涨：只留最近 50 条内容的补发
+            $d['notify_retries'] = array_slice($queue, -50);
+            return [$d, null];
+        });
+    } catch (Throwable $e) {
+        error_log('[dsjie] notify retry queue failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * 处理到期的补发队列：只给当时失败的人补发，已收到的人不重复。
+ * $forceKey 指定时无视到期时间立即补发那一条（站长重新保存同一条内容时）；
+ * $excludeKey 跳过某条（首发前先处理别人的队列，不动自己的）。
+ * 认领在锁内把队列条目摘下，并发触发只会有一边真正补发；补发仍失败且
+ * 没试满 3 次的重新排队（间隔拉长），试满的汇报站长后放弃。
+ * 内容已被删/改回草稿/改成定时未到的，直接丢弃队列不再补发；
+ * 期间已退订的人也不再补发。返回最后一条处理结果的汇报（没处理返回 null）。
+ */
+function feat_notify_process_retries(?string $forceKey = null, int $maxEntries = 1, ?string $excludeKey = null): ?array {
+    // 无锁预检：没有到期/指定队列就直接返回，前台每次访问不白加锁读文件；
+    // 真正认领时锁内会再核对一遍，并发下不会重复补发。
+    $hasCandidate = false;
+    foreach ((array)(feat_load()['notify_retries'] ?? []) as $row) {
+        if (!is_array($row)) continue;
+        $rowKey = (string)($row['key'] ?? '');
+        if ($excludeKey !== null && $rowKey === $excludeKey) continue;
+        if ($forceKey !== null ? $rowKey === $forceKey
+            : (int)($row['next_try'] ?? 0) <= time()) { $hasCandidate = true; break; }
+    }
+    if (!$hasCandidate) return null;
+    $lastReport = null;
+    for ($n = 0; $n < max(1, $maxEntries); $n++) {
+        $entry = feat_update(static function (array $d) use ($forceKey, $excludeKey) {
+            $queue = array_values((array)($d['notify_retries'] ?? []));
+            foreach ($queue as $i => $row) {
+                if (!is_array($row)) continue;
+                $rowKey = (string)($row['key'] ?? '');
+                if ($excludeKey !== null && $rowKey === $excludeKey) continue;
+                if ($forceKey !== null ? $rowKey !== $forceKey
+                    : (int)($row['next_try'] ?? 0) > time()) continue;
+                array_splice($queue, $i, 1);
+                $d['notify_retries'] = $queue;
+                return [$d, $row];
+            }
+            return [null, null];
+        });
+        if (!is_array($entry)) break;
+        $type = (string)($entry['type'] ?? '');
+        $id = (string)($entry['id'] ?? '');
+        if (!in_array($type, ['essays', 'updates'], true) || $id === '') continue;
+        $item = null;
+        foreach ((array)(load_data()[$type] ?? []) as $row) {
+            if (is_array($row) && (string)($row['id'] ?? '') === $id) { $item = $row; break; }
+        }
+        if ($item === null || (string)($item['status'] ?? 'published') === 'draft') continue;
+        $publishAt = trim((string)($item['publish_at'] ?? ''));
+        if ($publishAt !== '' && strtotime($publishAt) !== false && strtotime($publishAt) > time()) continue;
+        // 只补发仍在订阅的人
+        $confirmed = [];
+        foreach ((array)feat_load()['subscribers'] as $s) {
+            if (($s['status'] ?? '') === 'confirmed') {
+                $confirmed[strtolower(trim((string)($s['email'] ?? '')))] = true;
+            }
+        }
+        $recipients = [];
+        foreach ((array)($entry['emails'] ?? []) as $email) {
+            $email = strtolower(trim((string)$email));
+            if ($email !== '' && isset($confirmed[$email])) $recipients[] = $email;
+        }
+        $recipients = array_values(array_unique($recipients));
+        if (!$recipients) continue;
+        $report = feat_notify_send_to($type, $item, $recipients);
+        $lastReport = $report;
+        $attempts = (int)($entry['attempts'] ?? 0) + 1;
+        $willRetry = $report['failed'] > 0 && $attempts < 3;
+        if ($willRetry) {
+            feat_notify_queue_retries($type, $id, $report['failed_all'], $attempts);
+        }
+        // 还会继续补发的只记日志，不每轮都给站长发汇报邮件；试满/不确定才汇报
+        if (($report['failed'] > 0 && !$willRetry) || $report['uncertain'] > 0) {
+            feat_notify_report_owner($type, $item, $report, $willRetry);
+        } elseif ($report['failed'] > 0) {
+            error_log('[dsjie] 订阅补发仍失败 ' . $type . ':' . $id . ' 第 ' . $attempts
+                . ' 次，失败 ' . $report['failed'] . ' 人，已重新排队');
         }
     }
+    return $lastReport;
+}
 
-    if ($report['failed'] > 0 || $report['private_base']) {
-        error_log('[dsjie] 订阅群发汇报 ' . $label . '《' . $title . '》：共 ' . $report['total']
-            . ' 人，成功 ' . $report['sent'] . '，失败 ' . $report['failed']
-            . ($report['private_base'] ? '；站点地址是内网地址，邮件链接外网可能打不开' : ''));
-        // 汇报给站长：失败名单 + 内网地址提醒（SMTP 本身坏了这封也发不出，error_log 兜底）
-        $owner = function_exists('identity_config')
-            ? trim((string)(identity_config()['mail_notify_to'] ?? '')) : '';
-        if ($owner !== '' && filter_var($owner, FILTER_VALIDATE_EMAIL)) {
-            $lines = ['订阅更新提醒群发汇报', '',
-                '内容：' . $label . '《' . $title . '》',
-                '订阅者共 ' . $report['total'] . ' 人，成功 ' . $report['sent']
-                    . ' 封，失败 ' . $report['failed'] . ' 封。'];
-            if ($report['failed_emails']) {
-                $lines[] = '失败的邮箱（最多列 20 个）：' . implode('、', $report['failed_emails']);
-                $lines[] = '失败多半是 SMTP 配置或对方邮箱拒收；同一条内容不会自动重发，'
-                    . '修好后如需补发请手动联系这些订阅者。';
-            }
-            if ($report['private_base']) {
-                $lines[] = '注意：本站当前地址是内网地址（' . feat_base_url()
-                    . '），邮件里的链接在外网打不开。请在后台「站点设置」填上正式站点地址。';
-            }
-            try {
-                send_notification_email($owner, '订阅群发汇报：《' . $title . '》',
-                    implode("\n", $lines) . "\n");
-            } catch (Throwable $e) { /* 汇报失败已记 error_log */ }
+/**
+ * 新笔记/新动态发布后通知订阅者。同一条内容只首发一次（sent_notifications
+ * 防重复）；首发失败的人进补发队列自动补发（前台访问/下次发布/重新保存
+ * 同一条内容时触发，最多再试 3 次），已收到的人不重复收到。
+ * 订阅者再多也全发：按 50 人一批分批发送（批间稍停，避免 SMTP 被限流），
+ * 不再只发前 200 人。退订链接每封都带（令牌按批轮换，一批一次写盘）。
+ * 返回汇报：[total, sent, failed, uncertain, failed_emails(最多列 20 个),
+ *            failed_all, private_base]；有失败/不确定/内网地址时汇报站长。
+ */
+function feat_notify_subscribers(string $type, array $item): array {
+    $report = ['total' => 0, 'sent' => 0, 'failed' => 0, 'uncertain' => 0,
+               'failed_emails' => [], 'failed_all' => [], 'private_base' => false];
+    if (!in_array($type, ['essays', 'updates'], true)) return $report;
+    if ((string)($item['status'] ?? 'published') === 'draft') return $report;
+    $publishAt = trim((string)($item['publish_at'] ?? ''));
+    if ($publishAt !== '' && strtotime($publishAt) !== false && strtotime($publishAt) > time()) return $report;
+    $id = (string)($item['id'] ?? '');
+    if ($id === '') return $report;
+    $key = $type . ':' . $id;
+
+    // 顺手处理一条到期的别人的补发队列（不动自己的，下面单独处理）
+    try { feat_notify_process_retries(null, 1, $key); } catch (Throwable $e) { /* 补发失败不影响本次发布 */ }
+
+    // 先认领再发送：两个请求同时保存也只发一轮；顺手清过期 pending。
+    // 已认领过（或已有补发队列）的返回 null，改走补发通道。
+    $recipients = feat_update(static function (array $d) use ($key) {
+        feat_sub_prune_pending($d);
+        $hasRetry = false;
+        foreach ((array)($d['notify_retries'] ?? []) as $entry) {
+            if (is_array($entry) && (string)($entry['key'] ?? '') === $key) { $hasRetry = true; break; }
         }
+        if ($hasRetry || in_array($key, (array)$d['sent_notifications'], true)) return [$d, null];
+        $d['sent_notifications'][] = $key;
+        $d['sent_notifications'] = array_slice($d['sent_notifications'], -200);
+        $list = [];
+        $seen = [];
+        foreach ($d['subscribers'] as $s) {
+            if (($s['status'] ?? '') !== 'confirmed') continue;
+            $email = strtolower(trim((string)($s['email'] ?? '')));
+            if ($email === '' || isset($seen[$email])) continue;
+            $seen[$email] = true;
+            $list[] = $email;
+        }
+        return [$d, $list];
+    });
+    if ($recipients === null) {
+        // 已首发过：重新保存同一条内容 = 立即给失败者补发一次（无视间隔）
+        try {
+            $retryReport = feat_notify_process_retries($key, 1);
+            if (is_array($retryReport)) return $retryReport;
+        } catch (Throwable $e) { /* 补发失败不影响保存 */ }
+        return $report;
+    }
+    if (!$recipients) return $report;
+
+    $report = feat_notify_send_to($type, $item, $recipients);
+    // 确定失败的人排队自动补发（包括一封都没发出去的情况：SMTP 修好后
+    // 前台有人访问就会补上，不用站长记得重新保存）；结果不确定的人不
+    // 补发，避免重复收到。认领保留，已收到的人不会被重复轰炸。
+    $willRetry = $report['failed'] > 0;
+    if ($willRetry) feat_notify_queue_retries($type, $id, $report['failed_all'], 0);
+    if ($report['failed'] > 0 || $report['uncertain'] > 0 || $report['private_base']) {
+        feat_notify_report_owner($type, $item, $report, $willRetry);
     }
     return $report;
 }

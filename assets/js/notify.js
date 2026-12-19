@@ -31,7 +31,7 @@
     bar.className = 'pv-bar';
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', '隐私说明');
-    bar.innerHTML = '<p>' + esc(privacy.notice_text || '本站使用匿名统计了解访问情况，不用于广告。') +
+    bar.innerHTML = '<p>' + esc(privacy.notice_text || '本站使用匿名统计，不用于广告。') +
       ' <a href="privacy.php">了解详情</a></p>' +
       '<div class="pv-actions">' +
       (String(privacy.allow_optout || '0') === '1' ? '<button type="button" class="pv-btn" data-pv="optout">不参与统计</button>' : '') +

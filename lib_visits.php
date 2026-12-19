@@ -86,43 +86,141 @@ function visit_read(): array {
     return $out;
 }
 
-/** 累计浏览次数 +1（爬虫不计），文件锁保证并发不丢数；返回计数后的总次数 */
+/**
+ * 访问次数的唯一数据源：data/visit_days.php，按天聚合的真人访问数 {"2026-12-19": 12, ...}。
+ * 侧栏「累计浏览」= 全部天数之和；热力图 / 年度回顾 = 本年天数之和。三处读同一份，
+ * 口径天然一致（只算真人，爬虫不计）。
+ *
+ * 为什么不用旧的 counter.php 单整数：它早期回填时把爬虫行也算进了基数，之后
+ * counter_seeded 标记挡住了重算，基数永远偏大、和热力图对不上；而且原始日志
+ * 归档覆盖（visits_1.php 被新归档顶掉）或按保留期清理后，热力图从日志重算会
+ * 掉数，单整数却不掉，两边越差越多。按天聚合独立落盘，日志怎么清理都不影响。
+ *
+ * 首次生成 visit_days.php 时按现有日志的真人行回填，并把 counter.php 同步为
+ * 聚合总和——这一步就是对旧基数（含爬虫）的自动校准，以日志真人数为准。
+ * 注意：若升级前日志已被归档覆盖/清理掉一部分，回填只能算现存日志，
+ * 累计会比旧 counter.php 小；这是校准到真实口径的必然结果。
+ */
+function visit_days_path(): string {
+    return dirname(DATA_FILE) . '/visit_days.php';
+}
+
+/** 读按天聚合；文件不存在/损坏返回 null（调用方决定回填） */
+function visit_days_read(): ?array {
+    $path = visit_days_path();
+    if (!is_file($path)) return null;
+    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($path));
+    $j = json_decode(trim((string)$raw), true);
+    if (!is_array($j)) return null;
+    $days = [];
+    foreach ($j as $d => $n) {
+        if (is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && (int)$n > 0) $days[$d] = (int)$n;
+    }
+    ksort($days);
+    return $days;
+}
+
+/** 按现有日志真人行回填按天聚合（不落盘，落盘由调用方在锁内做） */
+function visit_days_backfill(): array {
+    $days = [];
+    try {
+        foreach (visit_read() as $r) {
+            if (!empty($r['bot'])) continue; // 爬虫不计，与三处展示一致
+            $d = substr((string)($r['t'] ?? ''), 0, 10);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) $days[$d] = ($days[$d] ?? 0) + 1;
+        }
+    } catch (\Throwable $e) {}
+    ksort($days);
+    return $days;
+}
+
+/**
+ * 请求内快照：同一请求里第一次读到的聚合定格，后续读都用它。
+ * 保证同页侧栏累计 / 热力图 / 回顾卡读的是同一份（含或不含本次访问都一致），
+ * 不会因渲染先后、并发访客恰好在渲染中途 +1 而差 1。
+ * visit_counter_bump 只在快照未定时写入（正常路径计数在渲染前，快照含本次访问；
+ * 若某模板先渲染后计数，快照是不含本次的旧值，三处仍一致）。
+ */
+function visit_days_snapshot(?array $set = null): ?array {
+    if ($set !== null && !isset($GLOBALS['__dsjie_visit_days_snapshot'])) {
+        $GLOBALS['__dsjie_visit_days_snapshot'] = $set;
+    }
+    return $GLOBALS['__dsjie_visit_days_snapshot'] ?? null;
+}
+
+/** 取按天聚合；还没有就回填并落盘（含对旧 counter 基数的自动校准） */
+function visit_days_load(): array {
+    $snap = visit_days_snapshot();
+    if ($snap !== null) return $snap;
+    $days = visit_days_read();
+    if ($days !== null) { visit_days_snapshot($days); return $days; }
+    $dir = dirname(DATA_FILE);
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    // 独占创建：并发首访时只有一个回填落盘，其余等它写完再读，避免互相覆盖丢数
+    $handle = @fopen(visit_days_path(), 'x');
+    if (!$handle) {
+        for ($i = 0; $i < 20; $i++) {
+            $days = visit_days_read();
+            if ($days !== null) { visit_days_snapshot($days); return $days; }
+            usleep(50000);
+        }
+        $days = visit_days_backfill();
+        visit_days_snapshot($days);
+        return $days;
+    }
+    flock($handle, LOCK_EX);
+    $days = visit_days_backfill();
+    fwrite($handle, '<?php exit;//' . json_encode($days, JSON_UNESCAPED_UNICODE));
+    fflush($handle);
+    flock($handle, LOCK_UN);
+    fclose($handle);
+    @file_put_contents($dir . '/counter.php', '<?php exit;//' . array_sum($days), LOCK_EX);
+    visit_days_snapshot($days);
+    return $days;
+}
+
+/** 累计浏览 +1（爬虫不计）：在按天聚合的今天 +1，文件锁保证并发不丢数；返回总次数 */
 function visit_counter_bump(bool $isBot): int {
     $dir = dirname(DATA_FILE);
     if (!is_dir($dir)) @mkdir($dir, 0755, true);
-    $path = $dir . '/counter.php';
-    $handle = @fopen($path, 'c+');
+    $handle = @fopen(visit_days_path(), 'c+');
     if (!$handle || !@flock($handle, LOCK_EX)) {
         if ($handle) fclose($handle);
         return visit_counter_total();
     }
     rewind($handle);
-    $raw = stream_get_contents($handle);
-    $total = (int)trim(preg_replace('/^<\?php exit;\/\//', '', (string)$raw));
-    if ($total === 0 && !isset($raw[0]) && !visit_counter_seeded()) {
-        // 首次部署：以现有访问日志行数为基数回填历史访问量（仅执行一次）
-        // 回填口径与热力图一致：只算真人（爬虫行不算），免得两边数字对不上
-        try { $total = count(array_filter(visit_read(), static function ($r) { return empty($r['bot']); })); } catch (\Throwable $e) { $total = 0; }
-        visit_counter_seeded(true);
+    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)stream_get_contents($handle));
+    $j = json_decode(trim((string)$raw), true);
+    if (is_array($j)) {
+        $days = [];
+        foreach ($j as $d => $n) {
+            if (is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && (int)$n > 0) $days[$d] = (int)$n;
+        }
+    } else {
+        // 首次：按日志真人行回填（本次访问的行还没写入日志，不会重复算），
+        // 顺带把含爬虫的旧 counter 基数校准掉
+        $days = visit_days_backfill();
     }
-    if (!$isBot) $total++;
+    if (!$isBot) {
+        $today = date('Y-m-d');
+        $days[$today] = ($days[$today] ?? 0) + 1;
+    }
+    ksort($days);
     rewind($handle);
     ftruncate($handle, 0);
-    fwrite($handle, '<?php exit;//' . $total);
+    fwrite($handle, '<?php exit;//' . json_encode($days, JSON_UNESCAPED_UNICODE));
     fflush($handle);
     flock($handle, LOCK_UN);
     fclose($handle);
+    $total = array_sum($days);
+    @file_put_contents($dir . '/counter.php', '<?php exit;//' . $total, LOCK_EX);
+    visit_days_snapshot($days); // 快照未定时定格为含本次访问的聚合，后续渲染三处一致
     return $total;
 }
 
-/** 读取累计浏览次数（O(1)：只读一个小整数文件，供首页渲染） */
+/** 读取累计浏览次数：按天聚合总和，与热力图/回顾同一数据源 */
 function visit_counter_total(): int {
-    $path = dirname(DATA_FILE) . '/counter.php';
-    if (!is_file($path)) return 0;
-    $raw = @file_get_contents($path);
-    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)$raw);
-    $n = (int)trim($raw);
-    return $n > 0 ? $n : 0;
+    return array_sum(visit_days_load());
 }
 
 /** 回填标记（counter_seeded.php 存在则历史回填已完成） */

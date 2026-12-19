@@ -106,7 +106,7 @@
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', '外观设置');
     pop.innerHTML =
-      '<div class="lk-head"><b>外观设置</b><span>默认跟随站长配色，自定义仅此浏览器可见</span></div>' +
+      '<div class="lk-head"><b>外观设置</b><span>修改仅保存在此浏览器</span></div>' +
       '<div class="lk-sec"><div class="lk-label">配色</div><div class="lk-swatches">' +
       '<button type="button" class="lk-sw lk-auto" data-accent="" title="跟随站点配色" aria-label="跟随站点配色">跟随站点</button>' +
       PRESETS.map(function (c) { return '<button type="button" class="lk-sw" data-accent="' + c + '" style="background:' + c + '" aria-label="配色 ' + c + '"></button>'; }).join('') +
@@ -118,7 +118,7 @@
       (hasBg()
         ? '<div class="lk-sec"><div class="lk-label">背景模糊 <b data-v="bgBlur"></b></div><input class="lk-range" type="range" min="0" max="20" step="1" data-k="bgBlur" aria-label="背景模糊">' +
           '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="35" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
-          '<div class="lk-fx-note" style="margin-top:5px">面板越透，壁纸透出越多（最低 35%，保证文字看得清）</div></div>'
+          '<div class="lk-fx-note" style="margin-top:5px">数值越低，面板越透明（最低 35%）</div></div>'
         : '') +
       '<div class="lk-sec"><div class="lk-label">视觉特效</div><div class="lk-fx">' +
       '<div class="lk-fx-row"><span>樱花飘落</span><button type="button" class="lk-switch" data-fx="sakura" role="switch" aria-label="樱花飘落"></button></div>' +
@@ -132,10 +132,10 @@
       '<div class="lk-fx-row"><span>萤火虫</span><button type="button" class="lk-switch" data-fx="firefly" role="switch" aria-label="萤火虫"></button></div>' +
       '<div class="lk-fx-row"><span>生日纸屑</span><button type="button" class="lk-switch" data-fx="confetti" role="switch" aria-label="生日纸屑"></button></div>' +
       '<div class="lk-fx-row"><span>季节自动</span><button type="button" class="lk-switch" data-fx="season" role="switch" aria-label="季节自动"></button></div>' +
-      '<div class="lk-fx-note">季节自动开时，飘落按季节选</div>' +
+      '<div class="lk-fx-note">开启后，飘落效果随季节变化</div>' +
       '</div></div>' +
       '<button type="button" class="lk-clear">清除本地记录</button>' +
-      '<div class="lk-clear-confirm" hidden><p>会清掉：首次访问引导、隐私同意、外观与特效偏好、节日横幅关闭记录、语言与音乐偏好、点赞与留言草稿、后台草稿与后台收藏、PWA 离线缓存等本机记录。主题/字号与后台共用，后台外观也会一起恢复默认。<br>不会清：登录状态（后台登录保持）、隐私统计拒绝选择。</p>' +
+      '<div class="lk-clear-confirm" hidden><p>将清除本机保存的引导、隐私同意、外观与特效、语言与音乐偏好、点赞、草稿、收藏和离线缓存，后台外观也会恢复默认。<br>登录状态和隐私统计选择不会清除。清除后页面将自动刷新。<br>说明：离线缓存会在刷新后重新建立；后台编辑页如在其他标签页打开，请先关闭，以免草稿再次写入。</p>' +
       '<div class="lk-clear-btns"><button type="button" class="lk-clear-yes">确认清除</button><button type="button" class="lk-clear-no">取消</button></div></div>' +
       '<button type="button" class="lk-reset">恢复默认外观</button>';
     document.body.appendChild(pop);
@@ -219,7 +219,7 @@
     var base = parseInt(UI.font_scale || '100', 10);
     if (base && base !== 100) applyFs(base);
     sync();
-    showTip('已恢复默认外观');
+    showTip('已恢复默认');
   }
 
   /* 清除本地记录：只清访客偏好/引导类键，绝不清登录状态与隐私拒绝选择。
@@ -249,18 +249,29 @@
       }
       sdrop.forEach(function (k) { sessionStorage.removeItem(k); });
     } catch (e) {}
-    /* PWA 离线缓存一并清（只清本站 dsjie-sw-*，不动别的站） */
+    /* PWA 离线缓存一并清（只清本站 dsjie-sw-*，不动别的站）；
+       等缓存删完再刷新，免得刷新抢先把旧缓存又读回来 */
+    var cacheDone = Promise.resolve();
     if (window.caches && caches.keys) {
-      caches.keys().then(function (keys) {
-        keys.forEach(function (k) { if (k.indexOf('dsjie-sw-') === 0) caches.delete(k); });
+      cacheDone = caches.keys().then(function (keys) {
+        return Promise.all(keys.filter(function (k) { return k.indexOf('dsjie-sw-') === 0; })
+          .map(function (k) { return caches.delete(k); }));
       }).catch(function () {});
     }
     /* 不动任何 cookie：后台登录 session 与 dsjie_optout 隐私选择都保留 */
     var c = pop && pop.querySelector('.lk-clear-confirm'); if (c) c.hidden = true;
-    showTip('本地记录已清除，刷新页面后生效');
+    var yes = pop && pop.querySelector('.lk-clear-yes'); if (yes) yes.disabled = true;
+    showTip('已清除，正在刷新…');
+    /* 清完自动刷新一遍：外观/引导等立刻回到默认，不用访客自己手动刷。
+       最多等缓存清理 1.5 秒，超时也刷，别卡住不动。 */
+    var reloaded = false;
+    function reloadOnce() { if (!reloaded) { reloaded = true; location.reload(); } }
+    setTimeout(reloadOnce, 1500);
+    cacheDone.then(function () { setTimeout(reloadOnce, 600); });
   }
 
   function showTip(txt) {
+    if (typeof window.showToast === 'function') { window.showToast(txt); return; }
     var t = document.getElementById('toast');
     if (!t) return;
     t.textContent = txt; t.classList.add('show');
@@ -315,7 +326,17 @@
     else pop.style.left = r.left + 'px';
   }
 
+  /* 浮层互斥：打开 Aa 前关掉语言菜单/搜索/分享/播放列表，
+     避免多个浮层叠在一起（层级标尺见 tokens.css --z-*，Aa 不再是全站最高） */
+  function closeOthers() {
+    document.querySelectorAll('.lang-pop.show').forEach(function (el) { el.classList.remove('show'); });
+    if (window.dsjieSearch && window.dsjieSearch.close) window.dsjieSearch.close();
+    document.querySelectorAll('.share-root:not([hidden])').forEach(function (el) { el.hidden = true; });
+    document.body.classList.remove('share-open');
+    document.querySelectorAll('.mz-list.on').forEach(function (el) { el.classList.remove('on'); });
+  }
   function open(btn) {
+    closeOthers();
     build(); sync();
     curBtn = btn || curBtn;
     place(curBtn);
@@ -368,6 +389,9 @@
         e.preventDefault(); e.stopPropagation();
         if (opened && curBtn === b) close(); else open(b);
       });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (opened && (e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) close();
     });
     document.addEventListener('click', function (e) {
       if (!opened) return;

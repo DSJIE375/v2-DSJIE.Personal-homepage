@@ -422,8 +422,8 @@ function view_insight(array $data = []): void {
         . '</div>';
 
     if ($m['pv'] === 0 && $m['events'] === 0) {
-        echo ui_empty_block('还没有足够的数据', '前台被访问后，这里会自动出现访问趋势、来源结构和内容排行。', 'error');
-        echo '<p class="ins-note">提示：数据来自访客浏览器上报，开启广告拦截或拒绝统计的访客不会被计入。</p></div>';
+        echo ui_empty_block('还没有足够的数据', '前台被访问后，这里会自动出现访问趋势、来源结构和内容排行。', 'empty');
+        echo '<p class="ins-note">数据来自访客浏览器上报；开启广告拦截或拒绝统计的访客不计入。</p></div>';
         return;
     }
 
@@ -508,7 +508,7 @@ function view_insight(array $data = []): void {
 
     echo '<div class="ins-block"><div class="ins-htop"><h3>热门内容</h3><span>按点赞数排</span></div>';
     if (!$deep['hot']) {
-        echo '<p class="ins-none">还没有点赞。作品和笔记卡片上有心形按钮，访客点一下就会统计到这里。</p>';
+        echo '<p class="ins-none">暂无点赞。访客在作品或笔记卡片点赞后将统计到此处。</p>';
     } else {
         $hotMap = [];
         foreach ($deep['hot'] as $h) $hotMap[$h['type'] . ' · ' . $h['title']] = $h['count'];
@@ -560,7 +560,7 @@ function view_insight(array $data = []): void {
     }
     echo '</div></div>';
 
-    echo '<p class="ins-note">数据来自访客端上报与访问日志，广告拦截或选择「不参与统计」的访客不计入；爬虫访问单独统计，不混入 PV / UV。</p>';
+    echo '<p class="ins-note">数据来自访问日志；拒绝统计的访客不计入，爬虫单独统计。</p>';
     echo '</div>';
 }
 

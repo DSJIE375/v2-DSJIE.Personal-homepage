@@ -50,7 +50,7 @@ function admin_misc_post(string $do, array &$data, string $m): string {
                 $done = true;
                 break;
             }
-            $m = $dup ? '这条回复刚刚已经发布过了，重复提交已忽略，没有发第二条。'
+            $m = $dup ? '该回复已发布，重复提交已忽略。'
                 : ($done ? '回复已发布，访客刷新留言板即可看到'
                          : '回复失败：这条留言不存在，可能已经被删除。');
         }

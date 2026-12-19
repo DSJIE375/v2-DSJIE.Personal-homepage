@@ -214,7 +214,7 @@ function format_file_size(int $bytes): string {
         : ($bytes >= 1024 ? (int)ceil($bytes / 1024) . ' KB' : $bytes . ' B');
 }
 
-/** 全部板块（顺序固定，与导航 data-i 一一对应；后台装修中心可隐藏除「关于」外的板块） */
+/** 全部板块（顺序固定，与导航 data-i 一一对应；后台装修中心可隐藏任意板块，含「关于」） */
 function build_sections(array $d): array {
     $ui = (array)($GLOBALS['__dsjie_ui'] ?? []);
     $hide = (array)($ui['hide'] ?? []);
@@ -236,16 +236,39 @@ function build_sections(array $d): array {
        内容型板块渲染出空状态时整板块不进导航，避免新站一排空板块 */
     $autoHideEmpty = (string)($d['site']['auto_hide_empty'] ?? '1') !== '0';
     // 装修预览里不自动隐藏：只有草稿的板块站长也要能看见、能点进去检查
-    if (!empty($_GET['preview'])) $autoHideEmpty = false;
-    // 友链不进自动隐藏：空友链时「申请友链」入口必须留着，不然新站永远收不到第一条
-    $emptyable = ['works','essays','gallery','updates','downloads'];
+    $isPreview = !empty($_GET['preview']);
+    if ($isPreview) $autoHideEmpty = false;
+    /* 友链不进自动隐藏：空友链时「申请友链」入口必须留着，不然新站永远收不到第一条。
+       版权也不进：版权板块里有固定的隐私说明入口，自动隐藏会把隐私入口一起藏掉，
+       页脚没填时只显示空状态盒（手动勾选隐藏版权仍可，站长自己的选择）。
+       about（简介/技能全空）、app（名称/版本/介绍/用途/安装包全空）、year（全 0）
+       与内容型板块同一口径自动隐藏。 */
+    $emptyable = ['about','works','essays','gallery','updates','downloads','app','year'];
+    /* 预览草稿提示：草稿/定时条目装配阶段已被 setup.php 过滤，预览里只剩空壳，
+       站长容易误以为内容丢了。setup.php 提前数好未发布条数放全局，预览时在板块
+       末尾标注（只报条数不露标题；公开页不输出）。 */
+    $unpub = $isPreview ? (array)($GLOBALS['__dsjie_unpublished_counts'] ?? []) : [];
     $out = [];
     foreach ($all as $id => $fn) {
         if ($id === 'year' && !$yearOn) continue;
-        if ($id !== 'about' && in_array($id, $hide, true)) continue;
+        if (in_array($id, $hide, true)) continue;
         $html = $fn($d);
-        if ($autoHideEmpty && in_array($id, $emptyable, true) && strpos($html, 'data-dsjie-empty="' . $id . '"') !== false) continue;
+        $isEmpty = strpos($html, 'data-dsjie-empty="' . $id . '"') !== false;
+        if ($autoHideEmpty && in_array($id, $emptyable, true) && $isEmpty) continue;
+        $n = (int)($unpub[$id] ?? 0);
+        if ($n > 0) {
+            $note = $isEmpty
+                ? '预览提示：有 ' . $n . ' 条草稿/定时内容未发布，访客暂时看不到。'
+                : '预览提示：另有 ' . $n . ' 条草稿/定时内容未发布。';
+            $noteHtml = "<p style='margin:14px 0 0;text-align:center;font-size:13px;line-height:1.7;color:var(--t3)'>" . e($note) . '</p>';
+            $pos = strrpos($html, '</section>');
+            $html = $pos === false ? $html . $noteHtml
+                : substr($html, 0, $pos) . $noteHtml . substr($html, $pos);
+        }
         $out[] = ['id' => $id, 'html' => $html];
     }
+    /* 兜底：板块全被隐藏/空隐藏时首页不能只剩空壳（导航与首屏都按至少一个板块写），
+       此时把「关于」放回来，哪怕它被勾了隐藏或简介为空。 */
+    if ($out === []) $out[] = ['id' => 'about', 'html' => render_about($d)];
     return $out;
 }

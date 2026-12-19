@@ -113,10 +113,10 @@ function fa_notify_review(array $row, string $status, string $note = ''): bool {
     $name = (string)($row['name'] ?? '');
     $url = (string)($row['url'] ?? '');
     $approved = $status === 'approved';
-    $subject = $approved ? '友链申请已通过' : '友链申请审核结果';
+    $subject = $approved ? '友链申请已通过' : '友链申请未通过';
     $intro = $approved
-        ? '你的友链申请已通过审核，站点已经出现在友链列表里。'
-        : '很抱歉，你的友链申请这次没有通过审核。';
+        ? '您的友链申请已通过审核，站点已加入友链列表。'
+        : '您的友链申请未通过审核。';
     $details = ['站点名称' => $name, '网址' => $url, '审核结果' => $approved ? '已通过' : '未通过'];
     if (trim($note) !== '') $details['站长留言'] = trim($note);
     $body = $intro . "\n\n站点：{$name}\n网址：{$url}"

@@ -115,7 +115,7 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
             $data['site'][$f] = $pack[$f];
         }
         $data['site']['theme_pack'] = $key;
-        return '已应用主题包「' . $pack['name'] . '」，刷新前台即可看到；不满意可在装修中心撤销回上一套外观，或撤销到最初外观。你这台浏览器里自己调过的主色/明暗/背景模糊实底/特效偏好已清掉，免得盖住主题包（只清这台，访客和其它设备不受影响）';
+        return '已应用主题包「' . $pack['name'] . '」。可在装修中心撤销。本机外观偏好已清除。';
     }
     if ($do === 'undo_theme_pack' || $do === 'undo_theme_pack_last') {
         $toLast = $do === 'undo_theme_pack_last';
@@ -245,7 +245,7 @@ function view_studio(): void {
 .stg-zoom{display:inline-flex;flex:none;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:6px;}
 .stg-zoom button{border:0;background:transparent;color:var(--t2);font-size:12px;padding:4px 9px;cursor:pointer;white-space:nowrap;}
 .stg-zoom button.on{background:var(--t1);color:var(--btntx);}
-.stg-frame-box iframe{border:0;background:#fff;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:1040px;height:700px;transform-origin:center center;flex:none;transition:width .25s,height .25s,transform .25s;}
+.stg-frame-box iframe{border:0;background:var(--bg);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:1040px;height:700px;transform-origin:center center;flex:none;transition:width .25s,height .25s,transform .25s;}
 .stg-frame-box.mobile iframe{width:390px;height:780px;}
 .stg-side{display:flex;flex-direction:column;gap:14px;}
 .stg-sec{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:var(--card);}
@@ -320,26 +320,26 @@ function view_studio(): void {
 </style>';
 
     echo '<div class="panel"><div class="ptop"><h2>可视化装修中心 <span class="num">改一个值，左边立刻变</span></h2></div>';
-    echo '<div class="stg-warn">预览是真实站点页面。这里只改外观与板块开关，不动内容；保存后访客下次刷新即可看到。建议先在预览里调顺眼再保存。</div>';
+    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；保存后访客刷新即可看到。</div>';
 
 
     // 主题包一键换装：独立表单（不能嵌进下面的装修表单），应用前可预览、可撤销
     $curPack = (string)($s['theme_pack'] ?? '');
     $packs = studio_theme_packs();
     echo '<div class="stg-sec" style="margin-bottom:14px"><h3>主题包一键换装</h3>'
-        . '<p class="stg-pack-note">点「预览效果」先在下面预览里看（不保存，预览按新访客看到的样子，不受你浏览器里的本地外观偏好影响）；点「应用」一次换好配色、圆角、默认主题和特效默认。应用前会自动存两份：最初外观（只存第一次，连换几个包也不覆盖）和上一套外观（每次应用都更新，含你在上一包基础上手动调的），不满意可分别撤销回上一套或最初。应用/撤销时，你这台浏览器里自己调过的主色、明暗、背景模糊/实底、特效偏好会清掉，免得盖住主题包以为没生效（只清这台，访客和其它设备保留各自偏好）。背景图不会被动，只给搭配建议。</p>';
+        . '<p class="stg-pack-note">「预览效果」仅供预览，不保存；「应用」将一次更换配色、圆角、默认主题与特效。应用前自动保存上一套与最初外观，可随时撤销。背景图不受影响。</p>';
     $packPrev = $s['theme_pack_prev'] ?? null;
     $packLast = $s['theme_pack_last'] ?? null;
     if (is_array($packPrev) || is_array($packLast)) {
         echo '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">';
         // 上一套与最初是同一份（只应用过一次）时只显示回最初，避免两个按钮做同一件事
         if (is_array($packLast) && $packLast !== $packPrev) {
-            echo '<form method="post" data-clear-look="1" data-confirm="撤销回上一套外观？当前这套（含应用后手动调的）会被上一套替换；最初外观的快照还在，之后还能撤销到最初。你这台浏览器里的本地外观偏好也会清掉，免得盖住恢复后的外观。" data-confirm-ok="撤销回上一套">'
+            echo '<form method="post" data-clear-look="1" data-confirm="确认撤销回上一套外观？本机外观偏好将同时清除。" data-confirm-ok="撤销回上一套">'
                 . '<input type="hidden" name="do" value="undo_theme_pack_last"><input type="hidden" name="p" value="studio">'
                 . '<button class="mini">↩ 撤销回上一套外观</button></form>';
         }
         if (is_array($packPrev)) {
-            echo '<form method="post" data-clear-look="1" data-confirm="撤销主题包，恢复到最初外观？两份快照都会清掉。你这台浏览器里的本地外观偏好也会清掉，免得盖住恢复后的外观。" data-confirm-ok="撤销到最初">'
+            echo '<form method="post" data-clear-look="1" data-confirm="确认恢复到最初外观？外观快照与本机偏好将同时清除。" data-confirm-ok="撤销到最初">'
                 . '<input type="hidden" name="do" value="undo_theme_pack"><input type="hidden" name="p" value="studio">'
                 . '<button class="mini">↩ 撤销到最初外观</button></form>';
         }
@@ -349,7 +349,7 @@ function view_studio(): void {
     $themeLabels = ['light' => '始终浅色', 'dark' => '始终深色', 'system' => '跟随系统'];
     foreach ($packs as $key => $pack) {
         $swatch = $pack['theme_color'] !== '' ? $pack['theme_color'] : '#ffffff';
-        $confirm = '应用主题包「' . $pack['name'] . '」？配色、圆角、默认主题、特效默认会一次换好。应用前的当前外观会存为「上一套」，最初外观只存第一次，之后可分别撤销回上一套或最初。你这台浏览器里自己调过的主色/明暗/背景模糊实底/特效偏好会清掉，免得盖住主题包（只清这台，不影响访客）。背景图不会被动。';
+        $confirm = '应用主题包「' . $pack['name'] . '」？将一次更换配色、圆角、默认主题与特效，并保存当前外观以便撤销。本机外观偏好将清除，背景图不受影响。';
         echo '<div class="stg-pack' . ($curPack === $key ? ' on' : '') . '">'
             . '<h4><i style="background:' . e($swatch) . '"></i>' . e($pack['name'])
             . ($curPack === $key ? '<em>当前使用</em>' : '') . '</h4>'
@@ -392,7 +392,7 @@ function view_studio(): void {
         . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
         . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
         . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" min="35" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
-        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '背景模糊是面板的毛玻璃程度；面板实底越小，壁纸透出越多、越大文字越清楚（最低 35%，再透文字就看不清了）。访客也能在前台外观设置里自己调（只影响他自己）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '勾选“默认配色”即留空并使用默认黑白灰。背景图建议用 1920×1080 以上的浅色图。</p>'
+        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '面板实底越小，背景透出越多；越大，文字越清晰（最低 35%）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '背景图建议使用 1920×1080 以上浅色图片。</p>'
         . '</div>';
 
     $festivalOn = (string)($s['festival_theme'] ?? '1') !== '0';
@@ -402,7 +402,7 @@ function view_studio(): void {
         . '<option value="">按今天日期</option><option value="spring">春节</option><option value="midautumn">中秋</option>'
         . '<option value="national">国庆</option><option value="christmas">圣诞</option><option value="newyear">元旦</option>'
         . '</select></div>'
-        . '<p class="stg-tip">简单说：到了春节、中秋、国庆、圣诞、元旦这几天，网站会自动变得有节日气氛（换配色、顶部挂一条祝福语），过完节自己恢复。访客不想看，点祝福语右边的 × 就能关掉。上面的「预览节日」是让你提前看看每个节日长什么样，只在左边预览里显示，不会真的改网站。</p>'
+        . '<p class="stg-tip">开启后，节日期间自动更换配色并显示祝福语，节后自动恢复。「预览节日」仅在预览区显示，不影响正式站点。</p>'
         . '</div>';
 
     echo '<div class="stg-sec"><h3>排版</h3>'
@@ -433,13 +433,12 @@ function view_studio(): void {
 
     echo '<div class="stg-sec stg-sec-wide"><h3>板块显隐 <span style="font-weight:400">（勾选 = 前台隐藏，不勾选 = 显示）</span></h3><div class="stg-chips">';
     foreach (studio_sections() as $key => $label) {
-        $isHidden = $key !== 'about' && in_array($key, $hide, true);
-        $fixed = $key === 'about';
-        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ($fixed ? ' disabled' : '') . ' data-hide="' . $key . '">' . e($label) . ($fixed ? '（固定显示）' : '') . '</label>';
+        $isHidden = in_array($key, $hide, true);
+        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ' data-hide="' . $key . '">' . e($label) . '</label>';
     }
     $autoHideEmpty = (string)($s['auto_hide_empty'] ?? '1') !== '0';
-    echo '</div><p class="stg-tip">想让某个板块不在前台出现，就勾选它；取消勾选就会重新显示。「关于我」是首页，固定显示，不能隐藏。</p>'
-        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（没内容的作品/笔记/图库/动态/下载先不占导航，有内容自动出现；友链不隐藏，申请入口一直留着）</label></div>';
+    echo '</div><p class="stg-tip">勾选后该板块不在前台显示，取消勾选即恢复。</p>'
+        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（有内容后自动显示；友链与版权除外）</label></div>';
 
     echo '<div class="stg-sec"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
@@ -458,7 +457,7 @@ function view_studio(): void {
     echo '</div></div>';
 
     echo '<div class="stg-sec"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
-        . '<p class="stg-tip">保存后如需恢复默认：勾选“默认配色”、圆角选「标准」、密度「宽松」、动效「开启」。</p></div>';
+        . '<p class="stg-tip">恢复默认：勾选“默认配色”，圆角选「标准」、密度选「宽松」、动效选「开启」。</p></div>';
 
     echo '</div></div></form>';
 
@@ -679,7 +678,7 @@ function view_studio(): void {
       /* 无主色包（简约白）应用后是中性深灰蓝 #111827 派生色板，预览同样按它派生，
          不能只清内联变量——那会露出站点原主色，预览偏色 */
       if(typeof applyAccent==='function') applyAccent(color||'#111827');
-      if(note) note.textContent='正在预览「'+(btn.getAttribute('data-pack-name')||'')+'」：配色、圆角、明暗、密度和背景模糊/实底都与应用后一致（特效默认应用后刷新前台可见）。只是预览变了，还没保存；满意就点该主题包的「应用」，想恢复预览刷新页面即可。';
+      if(note) note.textContent='正在预览「'+(btn.getAttribute('data-pack-name')||'')+'」，尚未保存。确认后点击「应用」。';
       box.scrollIntoView({behavior:'smooth',block:'center'});
     });
   });

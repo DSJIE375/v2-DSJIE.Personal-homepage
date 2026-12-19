@@ -34,13 +34,13 @@
   /* ---- 引导步骤（desk/mob 各自的高亮目标；无目标 = 居中卡片） ---- */
   var SITE_NAME = (typeof window.__SITE_NAME === 'string' && window.__SITE_NAME) ? window.__SITE_NAME : 'DSJIE';
   var STEPS = [
-    { title: '欢迎第一次来', text: '嗨，欢迎来到 ' + SITE_NAME + '！花 30 秒看看这里可以怎么逛。' },
-    { sel: { desk: '.side', mob: '.side' }, title: '关于我', text: '这里是自我介绍：头像、标语和联系方式；点头像下方的联系按钮就能找到我。' },
-    { sel: { desk: ['#fontBtn', '#themeBtn'], mob: ['#themeBtn', '.winbar'] }, title: '主题与字号', text: '点这里切换深色/浅色主题；旁边的 Aa 能调配色、字号、粗细和行距，改完立刻生效，只有你自己看得到，默认配色跟随站长设置。' },
-    { sel: { desk: '.winbar .srch-btn', mob: '.winbar' }, title: '全站搜索', text: '想找某一篇笔记、某张图或者某个下载？按 Ctrl + K（Mac 上 ⌘ + K），或点这个放大镜，输入关键词就能跳到对应位置。' },
-    { sel: { desk: '.navcol', mob: '.prog' }, title: '切换板块', textD: '点左侧导航列，在 关于、作品、笔记、图库、动态、友链、下载、留言、App、版权 之间切换；内容滚到底再继续滚，也能切到下一板块。', textM: '点底部悬浮的标签栏，在 关于我、作品、笔记、图库、动态、友情链接、下载、留言板、App、版权 下载 之间切换；左右滑动内容也能换板块。', introExit: true },
-    { sel: { desk: '.side .online-count', mob: '.side .online-count' }, title: '浏览统计', text: '这里显示当前在线人数和累计浏览次数；欢迎到「留言」板块留下你的脚印。' },
-    { title: '开始逛吧', text: '教程到此结束，之后不会再自动出现。想重看的话，在网址后面加 ?tour=1 再打开即可。祝你逛得开心！' }
+    { title: '欢迎使用', text: '欢迎来到 ' + SITE_NAME + '。以下为使用说明。' },
+    { sel: { desk: '.side', mob: '.side' }, title: '关于我', text: '这里显示头像、简介和联系方式。' },
+    { sel: { desk: ['#fontBtn', '#themeBtn'], mob: ['#themeBtn', '.winbar'] }, title: '主题与字号', text: '在此切换主题；点 Aa 可调整配色、字号、粗细和行距。修改仅保存在此浏览器。' },
+    { sel: { desk: '.winbar .srch-btn', mob: '.winbar' }, title: '全站搜索', text: '按 Ctrl + K（Mac：⌘ + K）或点搜索图标，输入关键词查找内容。' },
+    { sel: { desk: '.navcol', mob: '.prog' }, title: '切换板块', textD: '点左侧导航切换板块；内容滚到底后继续滚动，也可切换到下一板块。', textM: '点底部标签栏切换板块，也可左右滑动切换。', introExit: true },
+    { sel: { desk: '.side .online-count', mob: '.side .online-count' }, title: '浏览统计', text: '这里显示在线人数和累计浏览次数。' },
+    { title: '开始使用', text: '说明结束，不会再次自动显示。在网址后加 ?tour=1 可重新查看。' }
   ];
 
   /* ---- DOM ---- */

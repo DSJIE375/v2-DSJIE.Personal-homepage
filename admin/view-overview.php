@@ -74,7 +74,7 @@ function view_overview(array $data): void {
             . '<input type="hidden" name="p" value="overview">'
             . '<button class="mini" title="关闭后可在本页重新打开">关闭清单</button></form></div>';
         if ($doneN === count($checklist)) {
-            echo '<p class="hint">全部完成，站点已经是你的了。点「关闭清单」收起这张卡片。</p>';
+            echo '<p class="hint">清单已全部完成。点击「关闭清单」可收起此卡片。</p>';
         }
         echo '<ul class="setup-list">';
         foreach ($checklist as $row) {
@@ -106,7 +106,7 @@ function view_overview(array $data): void {
         . '<input type="hidden" name="do" value="quick_update"><input type="hidden" name="p" value="overview">'
         . '<label class="ov-quick-lb" for="ov-quick-text">快速发动态</label>'
         . '<input id="ov-quick-text" name="quick_text" maxlength="300" required autocomplete="off"'
-        . ' placeholder="一句话说说最近在忙什么，发布后直接出现在首页动态">'
+        . ' placeholder="输入近况，发布后将显示在首页动态">'
         . '<button class="btn">发布</button></form>';
 
     // 刚上线：近 7 天到点的定时内容（到点时已邮件提醒过站长，这里再露个脸）
@@ -141,7 +141,7 @@ function view_overview(array $data): void {
             }
             echo '</ol></div>';
         } else {
-            echo '<p class="hint">近 7 天还没有访问数据，有人打开站点后这里会自动出现热门内容。</p>';
+            echo '<p class="hint">近 7 天暂无访问数据；有访问后将显示热门内容。</p>';
         }
         echo '</div>';
     }
@@ -201,7 +201,7 @@ function view_overview(array $data): void {
     // 模块显示开关
     $hidden = admin_hidden_modules($data);
     echo '<div class="ov-sec" id="set-modules"><h3>后台模块显示</h3>'
-        . '<p class="hint">用不到的模块收起来，导航更清爽。只是隐藏后台入口：数据不删、前台不受影响，随时可重新打开。直接输旧链接仍能进入被隐藏的模块。</p>'
+        . '<p class="hint">隐藏后仅关闭后台入口，不影响数据与前台显示，可随时恢复。</p>'
         . '<form method="post" class="modform"><input type="hidden" name="do" value="save_modules"><input type="hidden" name="p" value="overview">';
     foreach (admin_hideable_modules() as $key => $label) {
         $on = !in_array($key, $hidden, true);
@@ -222,53 +222,189 @@ function view_overview(array $data): void {
     echo '</div>';
 }
 
-/** 媒体库：uploads/ + 旧目录/引用补录图片，标来源与引用状态，可复用选图、清理 uploads 内无引用 */
+/** 媒体库：全站资产（图片/音乐/歌词/视频/文件/其他），分类筛选 + 点击预览 + 信息 + 清理 uploads 内无引用 */
 function view_media(array $data): void {
     $rows = admin_media_list($data);
     $unused = array_values(array_filter($rows, static function ($r) { return !$r['used']; }));
-    // 只有 uploads/ 内的未引用图可清理；旧目录/引用补录的只显示，防误删
+    // 只有 uploads/ 内的未引用文件可清理；旧目录/引用补录的只显示，防误删
     $cleanable = array_values(array_filter($unused, static function ($r) { return !empty($r['deletable']); }));
     $cleanableSize = array_sum(array_column($cleanable, 'size'));
     $legacyCount = count(array_filter($rows, static function ($r) { return empty($r['deletable']); }));
 
-    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 张 · 未引用 ' . count($unused) . ' 张</span></h2>';
+    $kindCounts = [];
+    $sourceCounts = [];
+    foreach ($rows as $r) {
+        $kindCounts[$r['kind']] = ($kindCounts[$r['kind']] ?? 0) + 1;
+        foreach ($r['sources'] as $sk) $sourceCounts[$sk] = ($sourceCounts[$sk] ?? 0) + 1;
+    }
+
+    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 个文件 · 未引用 ' . count($unused) . ' 个</span></h2>';
     echo '<span class="media-topacts"><a class="btn ghost" href="index.php?p=media&amp;rescan=1">重新扫描</a>';
     if ($cleanable) {
-        echo '<form method="post" data-confirm="将删除 uploads/ 内全部 ' . count($cleanable) . ' 张未被引用的图片（' . admin_fmt_size((int)$cleanableSize) . '），删除后无法恢复。旧目录补录的图不会删。继续？">'
+        echo '<form method="post" data-confirm="将删除 uploads/ 内全部 ' . count($cleanable) . ' 个未被引用的文件（' . admin_fmt_size((int)$cleanableSize) . '），删除后无法恢复。旧目录补录的文件不会删。继续？" data-confirm-ok="确定清理">'
             . '<input type="hidden" name="do" value="media_clean_unused"><input type="hidden" name="p" value="media">'
             . '<button class="btn ghost danger-btn">清理未引用（' . count($cleanable) . '）</button></form>';
     }
     echo '</span></div>';
     if (isset($_GET['rescan'])) {
-        echo '<div class="flash">重新扫描完成：共扫到 ' . count($rows) . ' 张图片'
-            . ($legacyCount > 0 ? '，其中 ' . $legacyCount . ' 张来自旧目录/内容引用补录' : '') . '。</div>';
+        echo '<div class="flash">重新扫描完成：共扫到 ' . count($rows) . ' 个文件'
+            . ($legacyCount > 0 ? '，其中 ' . $legacyCount . ' 个来自旧目录/内容引用补录' : '') . '。</div>';
     }
-    echo '<p class="hint">这里汇总站内图片：uploads/ 新上传的图，加上老版本传在 files/、images/ 等旧目录、或内容里引用到的本地图片，打开媒体库会自动扫描补录显示，不用手动搬。「已引用」= 某条内容/设置正在用它；uploads/ 里的「未引用」可以安全清理，旧目录补录的图只显示不删除（防误删，要删用宝塔文件管理）。如果有图不在站内目录里，把它传到 uploads/ 就会出现在这里。写内容时也能在编辑页点「从媒体库选图」复用，或把图片直接拖进编辑框。</p>';
+    echo '<p class="hint">站内图片、音乐、歌词、视频及下载文件均在此管理。引用中的文件不可删除，未引用文件可清理。</p>';
 
     if (!$rows) {
-        echo ui_empty_block('媒体库还是空的', '上传过图片后会出现在这里，可复用、可清理。', 'empty');
+        echo ui_empty_block('媒体库还是空的', '上传过图片、音乐或文件后会出现在这里，可预览、可复用、可清理。', 'empty');
         echo '</div>';
         return;
     }
+
+    // 分类筛选：类型 chips + 来源下拉 + 引用状态 + 搜索（纯前端即时过滤）
+    echo '<div class="media-filters" role="group" aria-label="媒体库筛选">';
+    echo '<div class="media-kind-chips">';
+    echo '<button type="button" class="chip on" data-media-kind="all">全部 ' . count($rows) . '</button>';
+    foreach (admin_media_kinds() as $kind => $def) {
+        if (empty($kindCounts[$kind])) continue;
+        echo '<button type="button" class="chip" data-media-kind="' . e($kind) . '">'
+            . e($def[0]) . ' ' . (int)$kindCounts[$kind] . '</button>';
+    }
+    echo '</div>';
+    echo '<label class="media-filter-sel"><span>来源</span><select data-media-source>'
+        . '<option value="all">全部来源</option>';
+    foreach (admin_media_source_labels() as $sk => $label) {
+        if (empty($sourceCounts[$sk])) continue;
+        echo '<option value="' . e($sk) . '">' . e($label) . '（' . (int)$sourceCounts[$sk] . '）</option>';
+    }
+    echo '</select></label>';
+    echo '<label class="media-filter-sel"><span>引用</span><select data-media-used>'
+        . '<option value="all">全部</option><option value="used">已引用</option>'
+        . '<option value="unused">未引用</option></select></label>';
+    echo '<label class="media-filter-sel media-filter-search"><span>搜索</span>'
+        . '<input type="search" data-media-search placeholder="文件名 / 引用位置"></label>';
+    echo '<span class="media-filter-count" data-media-count aria-live="polite"></span>';
+    echo '</div>';
+
     echo '<div class="media-grid">';
     foreach ($rows as $r) {
-        echo '<figure class="media-card">'
-            . '<img src="../' . e($r['rel']) . '" alt="" loading="lazy" decoding="async">'
-            . '<figcaption><span class="media-name" title="' . e($r['rel']) . '">' . e($r['name']) . '</span>'
-            . '<span class="media-meta">' . admin_fmt_size($r['size']) . ' · ' . date('Y-m-d', $r['time']) . '</span>'
-            . '<span class="media-meta">来源：' . e((string)($r['source'] ?? 'uploads/')) . (empty($r['deletable']) ? ' · 只显示' : '') . '</span>'
+        $dims = ($r['width'] > 0 && $r['height'] > 0) ? $r['width'] . ' × ' . $r['height'] : '';
+        $refsText = $r['used'] ? implode('、', $r['refs']) : '未被引用';
+        $searchText = mb_strtolower($r['rel'] . ' ' . $r['name'] . ' ' . ($r['track_title'] ?? '') . ' '
+            . ($r['track_artist'] ?? '') . ' ' . $refsText . ' '
+            . implode(' ', $r['source_labels']), 'UTF-8');
+        echo '<figure class="media-card" data-kind="' . e($r['kind']) . '"'
+            . ' data-sources="' . e(implode(' ', $r['sources'])) . '"'
+            . ' data-used="' . ($r['used'] ? '1' : '0') . '"'
+            . ' data-search="' . e($searchText) . '"'
+            . ' data-rel="' . e($r['rel']) . '" data-name="' . e($r['name']) . '"'
+            . ' data-kind-label="' . e($r['kind_label']) . '"'
+            . ' data-size="' . e(admin_fmt_size($r['size'])) . '"'
+            . ' data-time="' . e(date('Y-m-d H:i', $r['time'])) . '"'
+            . ' data-dims="' . e($dims) . '" data-refs="' . e($refsText) . '"'
+            . ' data-source-labels="' . e(implode('、', $r['source_labels'])) . '"'
+            . ' data-exif="' . e((string)$r['exif']) . '">';
+        echo '<button type="button" class="media-thumb-btn" data-media-open aria-label="查看 ' . e($r['name']) . '">';
+        $extUp = strtoupper($r['ext'] !== '' ? $r['ext'] : $r['kind_label']);
+        $stem = (string)preg_replace('/\.[A-Za-z0-9]+$/', '', $r['name']);
+        if ($r['kind'] === 'image') {
+            $thumb = in_array($r['ext'], ['svg', 'ico'], true) ? $r['rel'] : media_thumb($r['rel'], 480);
+            echo '<img src="../' . e($thumb) . '" alt="" loading="lazy" decoding="async">';
+        } elseif ($r['kind'] === 'audio' && ($r['cover_rel'] ?? '') !== '') {
+            $ct = in_array(strtolower(pathinfo($r['cover_rel'], PATHINFO_EXTENSION)), ['svg', 'ico'], true)
+                ? $r['cover_rel'] : media_thumb($r['cover_rel'], 480);
+            echo '<span class="media-tile media-tile-cover" aria-hidden="true">'
+                . '<img src="../' . e($ct) . '" alt="" loading="lazy" decoding="async">'
+                . '<span class="media-tile-badge">♪ ' . e($extUp) . '</span>'
+                . '<span class="media-tile-cap"><b>' . e($r['track_title'] !== '' ? $r['track_title'] : $stem) . '</b>'
+                . ($r['track_artist'] !== '' ? '<i>' . e($r['track_artist']) . '</i>' : '')
+                . '</span></span>';
+        } elseif ($r['kind'] === 'audio') {
+            echo '<span class="media-tile media-tile-plain" aria-hidden="true">'
+                . '<span class="media-tile-badge">♪ ' . e($extUp) . '</span>'
+                . '<b class="media-tile-title">' . e($r['track_title'] !== '' ? $r['track_title'] : $stem) . '</b>'
+                . ($r['track_artist'] !== '' ? '<i class="media-tile-sub">' . e($r['track_artist']) . '</i>' : '')
+                . '</span>';
+        } elseif ($r['kind'] === 'lyrics') {
+            $lines = (array)($r['lyric_lines'] ?? []);
+            echo '<span class="media-tile media-tile-lyrics" aria-hidden="true">'
+                . '<span class="media-tile-badge">♬ 歌词</span>'
+                . '<span class="media-lyric-card">'
+                . ($lines ? implode('', array_map(static function ($l) {
+                    return '<span>' . e($l) . '</span>';
+                }, $lines)) : '<span class="media-lyric-none">（暂无歌词内容）</span>')
+                . '</span>'
+                . '<b class="media-tile-title media-tile-title-sm">'
+                . e($r['track_title'] !== '' ? $r['track_title'] : $stem) . '</b>'
+                . ($r['track_artist'] !== '' ? '<i class="media-tile-sub">' . e($r['track_artist']) . '</i>' : '')
+                . '</span>';
+        } elseif ($r['kind'] === 'video') {
+            echo '<span class="media-tile media-tile-video" aria-hidden="true">'
+                . '<video src="../' . e($r['rel']) . '#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>'
+                . '<span class="media-tile-badge">▶ ' . e($extUp) . '</span>'
+                . '<span class="media-tile-cap"><b>' . e($stem) . '</b></span>'
+                . '</span>';
+        } else {
+            echo '<span class="media-tile media-tile-plain" aria-hidden="true">'
+                . '<b class="media-tile-ext">' . e($extUp) . '</b>'
+                . '<i class="media-tile-sub media-tile-stem">' . e($stem) . '</i>'
+                . '</span>';
+        }
+        echo '</button>';
+        echo '<figcaption><span class="media-name" title="' . e($r['rel']) . '">' . e($r['name']) . '</span>'
+            . '<span class="media-meta">' . e($r['kind_label'])
+            . ($dims !== '' ? ' · ' . e($dims) : '')
+            . ' · ' . admin_fmt_size($r['size']) . ' · ' . date('Y-m-d', $r['time']) . '</span>'
+            . '<span class="media-meta">来源：' . e(implode('、', $r['source_labels']))
+            . (empty($r['deletable']) ? ' · 只显示' : '') . '</span>'
+            . '<span class="media-meta media-refs" title="' . e($refsText) . '">'
+            . ($r['used'] ? '引用：' . e($refsText) : '未被引用') . '</span>'
             . ($r['used'] ? '<span class="status-badge st-live">已引用</span>' : '<span class="status-badge st-draft">未引用</span>')
             . '<span class="media-acts">'
+            . '<button type="button" class="mini" data-media-open>查看</button>'
             . '<button type="button" class="mini" data-copy="' . e($r['rel']) . '">复制路径</button>'
-            . '<a class="mini" href="index.php?p=gallery&amp;act=new&amp;img=' . rawurlencode($r['rel']) . '">用作图库</a>';
+            . '<button type="button" class="mini" data-copy-link="' . e($r['rel']) . '">复制链接</button>';
+        if ($r['kind'] === 'image') {
+            echo '<a class="mini" href="index.php?p=gallery&amp;act=new&amp;img=' . rawurlencode($r['rel']) . '">用作图库</a>';
+        }
         if (!$r['used'] && !empty($r['deletable'])) {
-            echo '<form method="post" class="delf" data-confirm="删除这张未引用图片？删除后无法恢复。">'
+            echo '<form method="post" class="delf" data-confirm="删除这个未引用文件？删除后无法恢复。" data-confirm-ok="确定删除">'
                 . '<input type="hidden" name="do" value="media_delete"><input type="hidden" name="p" value="media">'
                 . '<input type="hidden" name="rel" value="' . e($r['rel']) . '"><button class="mini danger">删除</button></form>';
+        } elseif ($r['used'] && !empty($r['deletable'])) {
+            echo '<span class="media-meta" title="引用中：' . e($refsText) . '">引用中，不能删</span>';
         }
         echo '</span></figcaption></figure>';
     }
-    echo '</div></div>';
+    echo '</div>';
+    echo '<div class="media-empty-filter" data-media-empty hidden>'
+        . ui_empty_block('没有符合筛选的文件', '换个类型或来源，或者清空搜索再看。', 'empty')
+        . '</div>';
+
+    // 预览灯箱：大图/音频/视频/歌词 + 文件信息，左右切换、Esc/点外关闭
+    echo '<div class="media-lightbox" data-media-lightbox hidden>'
+        . '<div class="media-lb-backdrop" data-media-close></div>'
+        . '<div class="media-lb-dialog" role="dialog" aria-modal="true" aria-label="文件预览">'
+        . '<button type="button" class="media-lb-x" data-media-close aria-label="关闭预览">×</button>'
+        . '<button type="button" class="media-lb-nav media-lb-prev" data-media-prev aria-label="上一个">‹</button>'
+        . '<button type="button" class="media-lb-nav media-lb-next" data-media-next aria-label="下一个">›</button>'
+        . '<div class="media-lb-stage" data-media-stage></div>'
+        . '<div class="media-lb-info">'
+        . '<div class="media-lb-head"><b data-media-lb-name></b>'
+        . '<span class="media-lb-count" data-media-lb-count></span></div>'
+        . '<dl class="media-lb-dl">'
+        . '<div><dt>类型</dt><dd data-media-lb-kind></dd></div>'
+        . '<div class="media-lb-dims-row"><dt>尺寸</dt><dd data-media-lb-dims></dd></div>'
+        . '<div><dt>大小</dt><dd data-media-lb-size></dd></div>'
+        . '<div><dt>上传时间</dt><dd data-media-lb-time></dd></div>'
+        . '<div><dt>来源</dt><dd data-media-lb-sources></dd></div>'
+        . '<div><dt>被引用</dt><dd data-media-lb-refs></dd></div>'
+        . '<div class="media-lb-exif-row"><dt>拍摄信息</dt><dd data-media-lb-exif></dd></div>'
+        . '<div><dt>路径</dt><dd class="media-lb-path" data-media-lb-path></dd></div>'
+        . '</dl>'
+        . '<div class="media-lb-acts">'
+        . '<button type="button" class="mini" data-media-lb-copy>复制路径</button>'
+        . '<button type="button" class="mini" data-media-lb-copylink>复制链接</button>'
+        . '<a class="mini" data-media-lb-open href="#" target="_blank" rel="noopener">打开原文件 ↗</a>'
+        . '</div></div></div></div>';
+    echo '</div>';
 }
 
 /** 数据中心：访问日志 / 点击统计 / 数据分析 三页签（旧 p=visits/analytics/insight 映射到这里） */
@@ -296,7 +432,7 @@ function view_loginlog(): void {
             . '<input type="hidden" name="do" value="loginlog_clear"><input type="hidden" name="p" value="loginlog">'
             . '<button class="btn ghost danger-btn">清空日志</button></form>';
     }
-    echo '</div><p class="hint">记录每次后台登录的成功/失败（不记密码）。同一 IP 15 分钟内失败 5 次会被暂时锁定。看到陌生 IP 反复失败，建议立刻改一个更强的密码。</p>';
+    echo '</div><p class="hint">记录后台登录结果（不记录密码）。同一 IP 15 分钟内失败 5 次将暂时锁定。</p>';
     if (!$rows) {
         echo ui_empty_block('还没有登录记录', '下次登录后台后，这里会留下记录。', 'empty');
         echo '</div>';

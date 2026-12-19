@@ -13,7 +13,7 @@ function view_settings(string $sec, array $defs, array $data): void {
     }
     $appHidden = $sec === 'site' && admin_module_hidden($data, 'app');
     echo '<div class="panel"><div class="ptop"><h2>' . e($defs['label']) . '</h2></div>'
-       . '<p class="hint form-lead">改完点底部「保存」，刷新前台就能看到。每个设置都标了在前台哪里显示；不常用的高级项已折叠，点开再改。找不到设置？用顶部搜索，输入「邮箱」「备案」「背景」直达。背景图/模糊在「装修中心」，SEO 在「SEO」页，这里不再重复放。</p>'
+       . '<p class="hint form-lead">修改后点击底部「保存」生效。背景设置见「装修中心」，SEO 设置见「SEO」页。</p>'
        . '<form method="post" class="fbox" enctype="multipart/form-data" data-autosave="settings-' . e($sec) . '">'
        . '<input type="hidden" name="do" value="save_settings"><input type="hidden" name="p" value="' . e($sec) . '">'
        . '<div class="autosave-bar" hidden></div>';
@@ -42,7 +42,7 @@ function view_settings(string $sec, array $defs, array $data): void {
     if ($inAdv) echo '</details>';
     if ($sec === 'site') {
         echo '<div id="set-socials"><h3 class="sub">社交账号 <em class="fld-where">前台：侧栏与页脚</em></h3>'
-            . '<p class="hint">名称即显示文字，图标按名称自动匹配（例如 GitHub、B站、微博）。拖动 ≡ 可调整顺序；多余空行不用删，留空即可。</p>';
+            . '<p class="hint">名称为显示文字，图标按名称自动匹配。拖动 ≡ 调整顺序；多余行留空即可。</p>';
         for ($i = 0; $i < count($cur['socials'] ?? []) + 3; $i++) {
             $lb = (string)($cur['socials'][$i]['label'] ?? '');
             $ur = (string)($cur['socials'][$i]['url'] ?? '');
@@ -143,7 +143,7 @@ function view_messages(array $rows, array $site = []): void {
     foreach ($orderedRows as $m) {
         $msgPending = (string)($m['status'] ?? '') === 'pending';
         echo '<div class="msgbox"><div class="mhead"><b>' . e($m['qq'] ?? '') . '</b><span class="mmail">' . e($m['email'] ?? '') . '</span><span>' . e($m['time'] ?? '') . '</span>'
-           . '<form method="post" class="delf" data-confirm="删除这条留言？">'
+           . '<form method="post" class="delf" data-confirm="删除这条留言？会移入回收站，7 天内可恢复。">'
            . '<input type="hidden" name="do" value="delete_msg"><input type="hidden" name="p" value="messages">'
            . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><button class="mini danger">删除留言</button></form></div>'
            . '<p class="mtext">' . e($m['text'] ?? '') . '</p>';
@@ -164,13 +164,13 @@ function view_messages(array $rows, array $site = []): void {
                    . '<form method="post" class="delf"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
                    . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
                    . '<input type="hidden" name="status" value="approved"><button class="mini" type="submit">通过</button></form>'
-                   . '<form method="post" class="delf" data-confirm="拒绝这条回复？"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
+                   . '<form method="post" class="delf" data-confirm="拒绝这条回复？拒绝后这条回复会被删除，无法恢复。"><input type="hidden" name="do" value="gb_review"><input type="hidden" name="p" value="messages">'
                    . '<input type="hidden" name="id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
                    . '<input type="hidden" name="status" value="rejected"><button class="mini danger" type="submit">拒绝</button></form>' : '')
-               . '<form method="post" class="delf" data-confirm="删除这条回复？">'
+               . '<form method="post" class="delf" data-confirm="删除这条回复？删除后 5 分钟内可撤销。">'
                . '<input type="hidden" name="do" value="delete_reply"><input type="hidden" name="p" value="messages">'
                . '<input type="hidden" name="msg_id" value="' . e($m['id'] ?? '') . '"><input type="hidden" name="rid" value="' . e($r['id'] ?? '') . '">'
-               . '<button class="mini danger">删</button></form></div>';
+               . '<button class="mini danger">删除</button></form></div>';
         }
         if (!$msgPending) echo '<form method="post" class="reps"><input type="hidden" name="do" value="save_reply">'
            . '<input type="hidden" name="p" value="messages"><input type="hidden" name="msg_id" value="' . e($m['id'] ?? '') . '">'
@@ -187,7 +187,7 @@ function view_account(array $c): void {
        . '<label class="fld"><span>新密码（留空 = 不修改，至少 6 位；正式使用建议设长一点）</span><input name="pass1" type="password" autocomplete="new-password"></label>'
        . '<label class="fld"><span>确认新密码</span><input name="pass2" type="password" autocomplete="new-password"></label>'
        . '<div class="fbtns"><button class="btn">保存账号</button></div></form>'
-       . '<p class="hint">修改后立即生效；忘记密码可删除 data/admin.json 后用 config.php 中的默认账号登录。</p></div>';
+       . '<p class="hint">修改后立即生效。忘记密码时，可删除 data/admin.json 后使用 config.php 中的默认账号登录。</p></div>';
     feat_totp_admin_html();
 }
 

@@ -58,11 +58,11 @@ function s_snippet(string $text, string $needle, int $len = 90): string {
     return ($start > 0 ? '…' : '') . $out . (mb_strlen($text, 'UTF-8') > $start + $len ? '…' : '');
 }
 
-/** 板块是否被站长隐藏（ui_hide 与装修中心同一口径；about 永不隐藏） */
+/** 板块是否被站长隐藏（ui_hide 与装修中心同一口径；about 也可隐藏，与前台一致） */
 function s_hidden_sections(array $d): array {
     $hide = array_values(array_filter(array_map('trim', explode(',', (string)($d['site']['ui_hide'] ?? '')))));
     if ((string)($d['site']['year_review_enabled'] ?? '1') === '0') $hide[] = 'year';
-    return array_values(array_diff($hide, ['about']));
+    return array_values(array_unique($hide));
 }
 /** 条目是否未发布：草稿 / 定时未到 / 留言待审核（与前台渲染同一口径） */
 function s_unpublished(array $item): bool {
@@ -76,9 +76,55 @@ function s_unpublished(array $item): bool {
     return false;
 }
 
-/** 构造索引（只索引前台真正看得见的内容：隐藏板块、草稿、定时、待审核一律不进） */
-function s_index(array $d): array {
-    $hidden = s_hidden_sections($d);
+/**
+ * 因「空板块自动隐藏」不在前台导航里的板块（与 build_sections 同一口径）：
+ * 内容型板块无已发布条目、about 简介/技能全空。year 全 0 还取决于访问数，
+ * 服务端不猜，由前端按实际渲染的板块列表过滤（assets/js/search.js）。
+ * 装修预览（?preview=1）不自动隐藏，空板块在预览里看得见，搜索也放行其快捷入口；
+ * 但 preview 无鉴权，隐藏板块与草稿/定时在任何情况下都不进搜索，防泄露。
+ */
+function s_auto_hidden_sections(array $d, bool $preview): array {
+    if ($preview) return [];
+    if ((string)($d['site']['auto_hide_empty'] ?? '1') === '0') return [];
+    $out = [];
+    foreach (['works', 'essays', 'gallery', 'updates', 'downloads'] as $type) {
+        $has = false;
+        foreach ((array)($d[$type] ?? []) as $item) {
+            if (is_array($item) && !s_unpublished($item)) { $has = true; break; }
+        }
+        if (!$has) $out[] = $type;
+    }
+    $intro = trim(str_replace("\xc2\xa0", ' ', strip_tags((string)($d['about']['intro'] ?? ''))));
+    $hasSkill = false;
+    foreach (preg_split('/\r?\n/', (string)($d['about']['radar'] ?? '')) ?: [] as $line) {
+        $line = trim($line);
+        if ($line !== '' && strpos($line, ':') !== false && trim(explode(':', $line, 2)[0]) !== '') {
+            $hasSkill = true;
+            break;
+        }
+    }
+    if ($intro === '' && !$hasSkill) $out[] = 'about';
+    // app 全空与前台同一口径自动隐藏；版权不自动隐藏（隐私说明入口在里面），与 build_sections 一致
+    $site = (array)($d['site'] ?? []);
+    $appEmpty = true;
+    foreach (['app_title', 'app_version', 'app_intro', 'app_use', 'app_file'] as $f) {
+        if (trim((string)($site[$f] ?? '')) !== '') { $appEmpty = false; break; }
+    }
+    if ($appEmpty) $out[] = 'app';
+    return $out;
+}
+
+/** 搜索里不可见的板块 = 站长隐藏 + 空板块自动隐藏 */
+function s_blocked_sections(array $d, bool $preview): array {
+    return array_values(array_unique(array_merge(
+        s_hidden_sections($d),
+        s_auto_hidden_sections($d, $preview)
+    )));
+}
+
+/** 构造索引（只索引前台真正看得见的内容：隐藏/自动隐藏板块、草稿、定时、待审核一律不进） */
+function s_index(array $d, bool $preview = false): array {
+    $hidden = s_blocked_sections($d, $preview);
     $out = [];
     $counts = [];
     $GLOBALS['s_index_truncated'] = false;
@@ -98,10 +144,12 @@ function s_index(array $d): array {
     };
 
     $site = (array)($d['site'] ?? []);
-    $push('about', '关于', 'about-main',
-        (string)($site['name'] ?? '关于我'),
-        (string)($site['slogan1'] ?? '') . ' ' . (string)($site['welcome'] ?? ''),
-        (string)($d['about']['intro'] ?? '') . ' ' . (string)($d['about']['skills'] ?? '') . ' ' . (string)($d['about']['radar'] ?? ''));
+    if (!in_array('about', $hidden, true)) {
+        $push('about', '关于', 'about-main',
+            (string)($site['name'] ?? '关于我'),
+            (string)($site['slogan1'] ?? '') . ' ' . (string)($site['welcome'] ?? ''),
+            (string)($d['about']['intro'] ?? '') . ' ' . (string)($d['about']['skills'] ?? '') . ' ' . (string)($d['about']['radar'] ?? ''));
+    }
 
     foreach ((array)($d['works'] ?? []) as $w) {
         if (in_array('works', $hidden, true) || !is_array($w) || s_unpublished($w)) continue;
@@ -146,8 +194,8 @@ function s_index(array $d): array {
     return $out;
 }
 
-/** 板块快捷入口（输入「图库」「下载」这类词可直接跳板块） */
-function s_section_jump(array $d, string $q): array {
+/** 板块快捷入口（输入「图库」「下载」这类词可直接跳板块；隐藏/自动隐藏的空板块不给入口，点了也跳不过去） */
+function s_section_jump(array $d, string $q, bool $preview = false): array {
     $labels = [
         'about' => ['关于', 'about', '简介', '我'],
         'works' => ['作品', 'works', '项目', '作品集'],
@@ -161,10 +209,10 @@ function s_section_jump(array $d, string $q): array {
         'year' => ['回顾', '年度回顾', 'year', '这一年'],
         'copyright' => ['版权', 'copyright', '声明'],
     ];
-    $hidden = s_hidden_sections($d);
+    $hidden = s_blocked_sections($d, $preview);
     $hits = [];
     foreach ($labels as $sec => $words) {
-        if ($sec !== 'about' && in_array($sec, $hidden, true)) continue;
+        if (in_array($sec, $hidden, true)) continue;
         foreach ($words as $w) {
             // 单字词（如「我」）只在整词就是它时才跳板块，长句里带个「我」不算想去关于页；
             // 多字词允许包含匹配（「我想看图库」也能跳）
@@ -184,14 +232,16 @@ $data = load_data();
 // 定时发布：还没到点的内容不进搜索结果
 require_once __DIR__ . '/inc/schedule.php';
 $data = sched_filter_data($data);
-$index = s_index($data);
+// 装修预览里搜索：空板块看得见，快捷入口与预览所见一致（隐藏/草稿仍不进，见 s_auto_hidden_sections）
+$preview = !empty($_GET['preview']);
+$index = s_index($data, $preview);
 $words = array_values(array_filter(array_map('trim', preg_split('/\s+/u', $q) ?: []), static function ($x) { return $x !== ''; }));
 if (!$words) $words = [$q];
 
 $groups = [];
 
 // 1) 板块快捷跳转
-$jumps = s_section_jump($data, $q);
+$jumps = s_section_jump($data, $q, $preview);
 if ($jumps) {
     $items = [];
     foreach (array_slice($jumps, 0, 4) as $j) {

@@ -209,8 +209,8 @@ if ($act === 'add_msg' || $act === 'add_reply') {
         $mailOn = (string)($data['site']['mail_on_message'] ?? '1') === '1';
         if ($notifyTo !== '' && $mailOn && $mailAllowed($notifyTo)) {
             $subject = $pendingReview ? '新留言待审核' : '新留言通知';
-            $body = "网站收到一条新留言。" . ($pendingReview ? "（{$reviewReason}，已进审核队列，去后台留言页通过后才公开）" : '') . "\n\nQQ：{$qq}\n邮箱：{$email}\n时间：" . now_str() . "\n\n留言内容：\n{$text}\n";
-            $html = notification_email_html($subject, '访客刚刚在你的网站发表了留言。', [
+            $body = "网站收到一条新留言。" . ($pendingReview ? "（{$reviewReason}，审核通过后公开）" : '') . "\n\nQQ：{$qq}\n邮箱：{$email}\n时间：" . now_str() . "\n\n留言内容：\n{$text}\n";
+            $html = notification_email_html($subject, $pendingReview ? '网站收到一条新留言，审核通过后公开。' : '网站收到一条新留言。', [
                 '留言内容' => $text,
                 '访客邮箱' => $email,
                 'QQ' => $qq,
@@ -226,9 +226,9 @@ if ($act === 'add_msg' || $act === 'add_reply') {
         if (!$pendingReview && filter_var($replyNotification['to'], FILTER_VALIDATE_EMAIL)
             && (string)($data['site']['mail_to_visitor'] ?? '1') === '1'
             && $mailAllowed($replyNotification['to'])) {
-            $subject = '你的留言收到新回复';
-            $body = "你的留言收到了新回复。\n\n原留言：\n" . $replyNotification['original'] . "\n\n回复内容：\n" . $replyNotification['reply'] . "\n";
-            $html = notification_email_html($subject, '有人回复了你在网站上的留言。', [
+            $subject = '留言回复通知';
+            $body = "您的留言收到一条新回复。\n\n原留言：\n" . $replyNotification['original'] . "\n\n回复内容：\n" . $replyNotification['reply'] . "\n";
+            $html = notification_email_html($subject, '您的留言收到一条新回复。', [
                 '原留言' => $replyNotification['original'],
                 '回复内容' => $replyNotification['reply'],
             ]);
@@ -246,11 +246,11 @@ if ($act === 'add_msg' || $act === 'add_reply') {
         if ($notifyTo !== '' && $mailOnReply && $role === ''
             && strcasecmp($notifyTo, $email) !== 0
             && $mailAllowed($notifyTo)) {
-            $subject = $pendingReview ? '留言回复待审核' : '留言收到新回复';
-            $body = "网站留言收到一条新回复。" . ($pendingReview ? "（{$reviewReason}，已进审核队列，去后台留言页通过后才公开）" : '') . "\n\n原留言：\n" . $replyNotification['original']
+            $subject = $pendingReview ? '留言回复待审核' : '留言回复通知';
+            $body = "网站留言收到一条新回复。" . ($pendingReview ? "（{$reviewReason}，审核通过后公开）" : '') . "\n\n原留言：\n" . $replyNotification['original']
                 . "\n\n回复内容：\n" . $replyNotification['reply']
                 . "\n\n回复者 QQ：{$qq}\n回复者邮箱：{$email}\n时间：" . now_str() . "\n";
-            $html = notification_email_html($subject, '访客刚刚回复了网站上的一条留言。', [
+            $html = notification_email_html($subject, $pendingReview ? '网站留言收到一条新回复，审核通过后公开。' : '网站留言收到一条新回复。', [
                 '原留言' => $replyNotification['original'],
                 '回复内容' => $replyNotification['reply'],
                 '回复者邮箱' => $email,
@@ -280,7 +280,7 @@ if ($act === 'add_msg' || $act === 'add_reply') {
     }
     echo json_encode(['ok' => 1,
          'pending' => $pendingReview ? 1 : 0,
-         'msg' => $pendingReview ? '留言已收到，站长审核通过后就会显示' : '',
+         'msg' => $pendingReview ? '留言已提交，审核通过后显示' : '',
          'messages' => public_messages(['messages' => array_slice($allMsgs, 0, 20)]),
          'total' => count($allMsgs),
          'message' => $pendingReview ? null : $one], JSON_UNESCAPED_UNICODE);

@@ -123,10 +123,26 @@ function render_year(array $d): string {
         $hot = array_slice($hot, 0, 5);
     }
 
+    /* 全 0（今年没内容也没访问）：只给空状态，不再摆 5 张 0 值卡和生成长图按钮，
+       免得新站生成一张全 0 分享图；data-dsjie-empty="year" 让 build_sections
+       按空板块自动隐藏口径处理（关自动隐藏/预览时看到空状态盒）。 */
+    if ($total === 0 && $visits === 0) {
+        $desc = '今年暂无新内容。';
+        if ($sampleExcluded > 0) {
+            $desc .= '统计不含示例内容（共 ' . $sampleExcluded . ' 条）。';
+        }
+        $empty = str_replace('<div class="stbox st-empty"',
+            '<div class="stbox st-empty" data-dsjie-empty="year"',
+            ui_empty_block('暂无内容', $desc));
+        $h = "<section class='sect'>" . sect_head('年度回顾', 'YEAR IN REVIEW') . $empty;
+        if (function_exists('render_heatmap_html')) $h .= render_heatmap_html();
+        return $h . "</section>";
+    }
+
     $h = "<section class='sect'>" . sect_head('年度回顾', 'YEAR IN REVIEW');
     $h .= "<div class='yr-hero'><span class='yr-zodiac' data-zodiac-slot aria-hidden='true'></span>"
         . "<div class='yr-hero-tx'><b>" . e($nick) . ' 的 ' . $year . "</b>"
-        . "<span>这一年，一共留下了 " . $total . " 条内容</span></div></div>";
+        . "<span>今年共 " . $total . " 条内容</span></div></div>";
 
     $cards = [
         ['笔记', $counts['essays'], '篇'],
@@ -142,7 +158,7 @@ function render_year(array $d): string {
     }
     $h .= "</div>";
     if ($sampleExcluded > 0) {
-        $h .= "<p class='yr-note'>统计不含示例内容（前台还能看到的 " . $sampleExcluded . " 条示例没算进来）。</p>";
+        $h .= "<p class='yr-note'>统计不含示例内容（共 " . $sampleExcluded . " 条）。</p>";
     }
 
     if ($contentTotal > 0) {
@@ -166,10 +182,10 @@ function render_year(array $d): string {
     }
 
     if ($busyDay !== '' && $busyN > 0) {
-        $h .= "<p class='yr-note'>最热闹的一天是 " . e($busyDay) . "，那天有 " . $busyN . " 次访问。</p>";
+        $h .= "<p class='yr-note'>访问最多：" . e($busyDay) . "，共 " . $busyN . " 次访问。</p>";
     }
     if ($total === 0) {
-        $h .= "<p class='yr-note'>今年还没有新内容，回顾先空着——发第一篇之后这里就会热闹起来。</p>";
+        $h .= "<p class='yr-note'>今年暂无新内容。</p>";
     }
 
     if (function_exists('render_heatmap_html')) {
@@ -201,7 +217,7 @@ function render_year(array $d): string {
     ];
     $h .= "<div class='yr-share' style='margin-top:18px;text-align:center'>"
         . "<button type='button' data-year-share-btn style='min-height:44px;padding:0 26px;border:0;border-radius:999px;background:var(--btnbg,#111);color:var(--btntx,#fff);font-size:14px;font-weight:700;cursor:pointer'>生成分享长图</button>"
-        . "<p data-year-share-status aria-live='polite' style='margin:8px 0 0;color:var(--t3,#888);font-size:12px'>把这一年的回顾做成一张图，保存下来发给朋友看。</p>"
+        . "<p data-year-share-status aria-live='polite' style='margin:8px 0 0;color:var(--t3,#888);font-size:12px'>生成年度回顾图片，可保存分享。</p>"
         . "<script type='application/json' data-year-share-data>"
         . json_encode($shareData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE)
         . "</script></div>";

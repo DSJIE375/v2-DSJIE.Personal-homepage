@@ -56,7 +56,7 @@ body.lbody{min-height:100vh;min-height:100svh;display:flex;align-items:center;ju
 .lback{display:inline-block;margin-top:18px;font-size:13px;color:var(--t3);}
 .lback:hover{color:var(--t1);}
 
-/* 布局：复刻前台框架 — stage/desk/window 窗口 + side 个人区 + navcol 图标导航 + content/scroll 内容区 */
+/* 布局：复刻前台框架 — stage/desk/window 窗口 + navcol 图标导航 + content/scroll 内容区 */
 body.apage{min-height:100vh;}
 /* 后台不走前台 loader 流程：覆盖 base.css 的 .stage{opacity:0}，
    否则登录后整页 DOM 正常但画面全白（data-loaded 只有前台 JS 会设置）。 */
@@ -70,25 +70,14 @@ body.apage{min-height:100vh;}
 .winbar{flex:none;height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;min-width:0;overflow:visible;border-bottom:1px solid var(--border);}.winbar>*{min-width:0;}.winbar .dots,.winbar .newmenu,.winbar .theme-btn{flex:none;}
 .dots{display:flex;gap:7px;}
 .dots i{width:11px;height:11px;border-radius:50%;background:var(--tint);border:1px solid var(--border);}
-.wintitle{flex:0 1 auto;min-width:0;text-align:center;font-size:13px;color:var(--t3);letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.wintitle{flex:0 1 auto;min-width:0;display:flex;align-items:baseline;font-size:13px;color:var(--t3);letter-spacing:.5px;white-space:nowrap;}
+.win-site{min-width:0;overflow:hidden;text-overflow:ellipsis;}
+.win-module{flex:none;}
 .theme-btn{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--t2);border:1px solid var(--border);transition:.2s;flex:none;background:transparent;}
 .theme-btn:hover{color:var(--t1);border-color:var(--t1);}
 .theme-btn svg{width:17px;height:17px;transition:transform .4s cubic-bezier(.28,.11,.32,1);}
 .theme-btn.turn svg{transform:rotate(180deg);}
 .winbody{flex:1;display:flex;min-height:0;}
-
-/* side：个人资料区（与前台 240px 侧栏同框架） */
-.side{flex:none;width:240px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:32px 24px 24px;text-align:center;overflow-y:auto;}
-.avatar{width:80px;height:80px;border-radius:50%;overflow:hidden;position:relative;background:var(--tint);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--t1);font-family:'Segoe Script','Brush Script MT','Comic Sans MS',cursive;font-size:26px;font-style:italic;flex:none;}
-.dname{font-size:24px;font-weight:700;color:var(--t1);margin-top:16px;letter-spacing:1px;}
-.dslogan{font-size:13px;color:var(--t3);margin-top:8px;max-width:190px;}
-.btnrow{width:100%;margin-top:22px;display:flex;flex-direction:column;gap:12px;}
-.contact{width:100%;height:44px;border:1px solid var(--t1);border-radius:980px;color:var(--t1);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;transition:.2s;background:transparent;text-decoration:none;}
-.contact:hover{background:var(--t1);color:var(--btntx);}
-.contact.alt{border-color:var(--border);color:var(--t2);}
-.contact.alt:hover{background:var(--tint);color:var(--t1);border-color:var(--t1);opacity:1;}
-.online-count{margin-top:auto;padding-top:24px;font-size:12px;color:var(--t3);}
-.online-count strong{color:var(--t1);font-weight:600;}
 
 /* navcol：图标竖导航（与前台 68px 导航列同框架） */
 .navcol{flex:none;width:68px;border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:14px 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;}
@@ -252,7 +241,7 @@ body.apage{min-height:100vh;}
 .fbox .fldgroup,.fbox .fbtns,.fbox .srow,.fbox .sub,.fbox .swrows,.fbox .fld:has(textarea),.fbox .fld:has(.colorrow){grid-column:1/-1;}
 
 
-/* ---------- 手机端（≤767px）：窗口满屏，side/navcol 变成顶部结构（与前台移动端同一套逻辑） ---------- */
+/* ---------- 手机端（≤767px）：窗口满屏，navcol 变成顶部结构（与前台移动端同一套逻辑） ---------- */
 @media (max-width:767px){
   body.apage{padding:0;}
   .desk{padding:0;min-height:100svh;}
@@ -260,13 +249,6 @@ body.apage{min-height:100vh;}
   .winbar{height:44px;padding:0 14px;}
   .wintitle{font-size:12px;}
   .winbody{flex-direction:column;}
-  .side{width:100%;border-right:none;border-bottom:1px solid var(--border);flex-direction:row;flex-wrap:wrap;align-items:center;text-align:left;padding:12px 14px;gap:10px;overflow:visible;}
-  .avatar{width:44px;height:44px;font-size:17px;}
-  .dname{margin-top:0;font-size:17px;letter-spacing:.5px;}
-  .dslogan{display:none;}
-  .btnrow{order:2;width:auto;margin-top:0;margin-left:auto;flex-direction:row;gap:8px;}
-  .contact{width:auto;height:34px;padding:0 14px;font-size:13px;white-space:nowrap;}
-  .online-count{order:3;width:100%;margin-top:0;padding-top:0;font-size:11.5px;}
   .navcol{order:4;width:100%;border-right:none;border-bottom:1px solid var(--border);flex-direction:row;padding:8px 10px;overflow-x:auto;overflow-y:hidden;}
   .navlogo{display:none;}
   .navitems{flex-direction:row;flex-wrap:nowrap;gap:6px;padding:0;justify-content:flex-start;}
@@ -301,7 +283,6 @@ body.apage{font-family:"MiSans Global","PingFang SC","Microsoft YaHei",system-ui
 .font-pop.show{display:flex;}
 .font-pop .freset{padding:7px 10px;border-radius:8px;font-size:12px;color:var(--t2);background:var(--tint);cursor:pointer;transition:.15s;}
 .font-pop .freset:hover{color:var(--t1);}
-.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;}
 
 /* ---------- 手机端导航：与前台同款 — 右上角汉堡按钮，点击展开模块面板 ---------- */
 .mmenu{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--t1);display:none;align-items:center;justify-content:center;cursor:pointer;transition:.2s;flex:none;padding:0;}
@@ -380,8 +361,6 @@ body.dragging-on{user-select:none;}
 /* ===== 宽度限制：后台窗口上限 1040（.window）；768-900 紧凑桌面防重叠，窄区表格可横向滚动 ===== */
 @media (min-width:768px) and (max-width:900px){
   .desk{padding:16px 10px;}
-  .side{width:200px;padding:22px 12px 18px;}
-  .dname{font-size:19px;}
   .navcol{width:54px;}
   .navbtn{min-width:46px;width:auto;}
   .scroll{padding:16px 12px 40px;}
@@ -762,9 +741,14 @@ html[data-theme="dark"] .sw i{background:#454b55;}
 /* 常用收藏 */
 .fav-box{width:100%;margin-top:20px;text-align:left;}
 .fav-box h3{font-size:12px;color:var(--t3);letter-spacing:1px;margin-bottom:8px;}
-.fav-list{display:flex;flex-direction:column;gap:4px;}
-.fav-list a{font-size:13px;color:var(--t2);padding:7px 10px;border-radius:9px;background:var(--tint);}
-.fav-list a:hover{color:var(--t1);}
+.fav-list{display:flex;flex-direction:column;gap:4px;overscroll-behavior:contain;}
+.fav-row{display:flex;align-items:stretch;gap:2px;border-radius:9px;background:var(--tint);}
+.fav-link{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:13px;color:var(--t2);padding:7px 4px 7px 10px;border-radius:9px;}
+.fav-link:hover{color:var(--t1);}
+.fav-name{overflow-wrap:anywhere;line-height:1.35;}
+.fav-mod{font-size:10px;color:var(--t3);letter-spacing:.5px;}
+.fav-x{flex:none;width:22px;font-size:15px;line-height:1;color:var(--t3);border-radius:9px;cursor:pointer;}
+.fav-x:hover{color:var(--danger);}
 /* 手机菜单分组 */
 .admin-nav-group{grid-column:1/-1;font-size:11px;color:var(--t3);letter-spacing:2px;padding:8px 2px 0;font-weight:700;}
 .mitem{position:relative;}
@@ -966,7 +950,7 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 }
 
 /* =====================================================================
-   双端一致性收尾：顶栏搜索 / 手机侧栏 / 中宽表格 / 编辑器 / 媒体按钮
+   双端一致性收尾：顶栏搜索 / 中宽表格 / 编辑器 / 媒体按钮
    ===================================================================== */
 /* 媒体卡操作按钮高度统一（复制/用作图库/删除同一行高） */
 .media-acts form{display:inline-flex;}
@@ -991,12 +975,6 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
   .dots{display:none;}
   .winbar{gap:6px;}
   .admin-search{margin:0 4px;}
-  /* 侧栏限高可滚；站名省略；常用设置限高内部滚动，不再把内容区顶没 */
-  .side{flex:none;max-height:42svh;overflow-y:auto;}
-  .dname{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-  .fav-box{order:4;width:100%;margin-top:4px;max-height:104px;overflow-y:auto;}
-  .fav-list{flex-direction:row;flex-wrap:wrap;}
-  .fav-list a{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   /* toast 在底部胶囊栏之上 */
   .admin-toast{bottom:var(--admin-bottom);}
   /* 批量/排序控件 16px，iOS 聚焦不放大 */
@@ -1214,25 +1192,34 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 /* ===== 去掉最左个人资料栏：导航+内容左移，内容变宽 =====
    查看前台/退出挪顶栏右侧紧凑按钮；站名+当前模块顶栏左侧小字；
    常用收藏挪导航列底部。竖排导航与手势/过渡不变。 */
-.wintitle{text-align:left;flex:0 1 auto;max-width:280px;}
+.wintitle{flex:0 1 auto;max-width:280px;}
 .wintitle .win-module strong{color:var(--t1);font-weight:600;}
 .win-act{flex:none;height:34px;padding:0 11px;border:1px solid var(--border);border-radius:980px;display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;color:var(--t2);background:transparent;text-decoration:none;transition:.2s;white-space:nowrap;}
 .win-act svg{width:15px;height:15px;flex:none;}
 .win-act:hover{color:var(--t1);border-color:var(--t1);}
 .logoutf{flex:none;display:flex;margin:0;}
-/* 常用收藏：导航列底部小块，标签截断不撑宽导航 */
-.navcol .fav-box{width:100%;margin:0;padding:9px 7px 2px;border-top:1px solid var(--border);text-align:center;}
-.navcol .fav-box h3{font-size:10px;letter-spacing:2px;margin-bottom:6px;}
-.navcol .fav-list{gap:3px;max-height:132px;overflow-y:auto;scrollbar-width:none;}
+/* 常用收藏：导航列底部小块。限高收紧（旧版满盒约159px，吃掉约3个导航项）：
+   列表最多约96px、矮窗口再收，超出的在盒内滚动（overscroll 不串到主导航）；
+   标题完整换行显示 + 所属模块小字 + × 取消，不再只剩4–5个字难分辨。 */
+.navcol .fav-box{flex:none;width:100%;margin:0;padding:8px 6px 6px;border-top:1px solid var(--border);text-align:center;}
+.navcol .fav-box h3{font-size:10px;letter-spacing:2px;margin-bottom:5px;}
+.navcol .fav-list{gap:3px;max-height:min(96px,16vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;}
 .navcol .fav-list::-webkit-scrollbar{display:none;}
-.navcol .fav-list a{font-size:11px;padding:6px 7px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;}
+.navcol .fav-row{border-radius:8px;text-align:left;}
+.navcol .fav-link{font-size:11px;padding:5px 2px 5px 7px;border-radius:8px;}
+.navcol .fav-mod{font-size:9.5px;}
+.navcol .fav-x{width:18px;font-size:13px;border-radius:8px;}
+@media (max-height:640px){
+  .navcol .fav-list{max-height:64px;}
+  .navcol .fav-box{padding-top:6px;}
+}
 /* 内容变宽后表单两列更舒展，不挤成三列；阅读型说明限宽 */
 .fbox{grid-template-columns:repeat(auto-fit,minmax(330px,1fr));}
 .adv-box{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));}
 .form-lead,.fld .sub{max-width:78ch;}
 @media (min-width:768px) and (max-width:900px){
-  .wintitle{max-width:150px;}
-  .wintitle .win-module{display:none;}
+  /* 紧凑档也不藏当前模块：只让站名段截断，模块名始终完整 */
+  .wintitle{max-width:170px;}
   .win-act{padding:0 9px;}
 }
 @media (max-width:767px){
@@ -1242,20 +1229,21 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
   .fbox{grid-template-columns:1fr;}
 }
 
-/* ===== 导航列滚动条与前台统一：平时透明隐藏，hover 导航列或用户
+/* ===== 导航列滚动条与前台统一：平时透明隐藏，hover 导航列表本身或用户
    正在滚动（scrollbar.js 加 .nav-scrolling）时才淡淡出现，停下淡出。
-   原规则是 width:0/none 完全隐藏；改为保留 6px 占位 + 滑块透明，
-   出现/消失时按钮不横跳。padding-left:5px 补偿右侧占位使按钮与
-   logo 同轴居中（88 列宽-1 边框-5 补偿-6 滚动条=76 按钮宽；
-   768–900 紧凑档 80-1-5-6=68 同理）。收藏小列表同行为，
-   但只在悬停它自己时显形，避免与主导航两条同时出现。 */
+   保留 6px 占位 + 滑块透明，出现/消失时按钮不横跳。
+   补偿留 3px 余量：padding-left:8px（旧5px零余量），按钮宽改
+   width:100%/max-width:73px（88 列宽-1 边框-8 补偿-6 滚动条=73；
+   768–900 紧凑档 80-1-8-6=65）。Firefox 细滚动条宽于 6px 时内容区
+   变窄、胶囊跟着收窄，右缘不再被裁。主条只在悬停导航列表时显形，
+   悬停收藏列表只显收藏条，两条不再同时出现。 */
 @media (min-width:768px){
-  .navcol>.navitems{padding-left:5px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
-  .navcol:hover>.navitems,.navcol>.navitems.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  .navcol>.navitems{padding-left:8px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
+  .navcol>.navitems:hover,.navcol>.navitems.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
   .navcol>.navitems::-webkit-scrollbar{width:6px;height:6px;}
   .navcol>.navitems::-webkit-scrollbar-track{background:transparent;}
   .navcol>.navitems::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease;}
-  .navcol:hover>.navitems::-webkit-scrollbar-thumb,.navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+  .navcol>.navitems:hover::-webkit-scrollbar-thumb,.navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
   .navcol>.navitems::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
   .navcol .fav-list{scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
   .navcol .fav-list:hover,.navcol .fav-list.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
@@ -1264,6 +1252,10 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
   .navcol .fav-list::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease;}
   .navcol .fav-list:hover::-webkit-scrollbar-thumb,.navcol .fav-list.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
   .navcol .fav-list::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+  .navcol .navbtn{width:100%;min-width:0;max-width:73px;}
+}
+@media (min-width:768px) and (max-width:900px){
+  .navcol .navbtn{max-width:65px;}
 }
 
 /* ===== 第三轮修复：手机顶栏两行 + 常用收藏手机入口 =====
@@ -1277,8 +1269,13 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
 .fav-panel{display:none;}
 @media (max-width:767px){
   .winbar{flex-wrap:wrap;height:auto;padding:8px 10px;gap:8px 4px;}
-  .winbar .dots,.winbar .wintitle{display:none;}
-  .admin-search{order:10;flex:1 1 100%;margin:0;}
+  .winbar .dots{display:none;}
+  /* 手机第二行：当前模块名 + 搜索框同行（站名藏起，模块名完整显示） */
+  .winbar .wintitle{display:flex;order:10;flex:none;max-width:34vw;font-size:12.5px;align-self:center;}
+  .winbar .win-site,.winbar .win-sep{display:none;}
+  .admin-search{order:10;flex:1 1 0;min-width:0;margin:0;}
+  /* 退出与前台拉开一点间距防误触（配合图标区分 + 退出确认） */
+  .winbar .logoutf{margin-left:4px;}
   .admin-search input{height:40px;}
   .admin-search-pop{top:calc(108px + env(safe-area-inset-top,0px));z-index:860;}
   .winbar .theme-btn{width:40px;height:40px;}
@@ -1296,12 +1293,263 @@ html[data-theme="dark"] .autosave-bar{background:#713f12;color:#fde68a;}
   .fav-panel[hidden]{display:none;}
   .fav-panel-head{font-size:12px;color:var(--t3);padding:8px 10px 4px;}
   .fav-panel-list{display:flex;flex-direction:column;gap:2px;}
-  .fav-panel-list a{display:flex;align-items:center;min-height:44px;padding:8px 10px;border-radius:10px;font-size:14px;color:var(--t1);text-decoration:none;}
-  .fav-panel-list a:active{background:var(--tint);}
+  .fav-panel-list .fav-row{background:transparent;border-radius:10px;}
+  .fav-panel-list .fav-link{min-height:44px;justify-content:center;padding:8px 4px 8px 10px;border-radius:10px;font-size:14px;color:var(--t1);text-decoration:none;}
+  .fav-panel-list .fav-mod{font-size:11px;}
+  .fav-panel-list .fav-x{width:40px;font-size:18px;border-radius:10px;}
+  .fav-panel-list .fav-row:active{background:var(--tint);}
   .fav-panel-empty{font-size:13px;color:var(--t2);line-height:1.75;padding:6px 10px 10px;}
   .fav-panel-hint{font-size:12px;color:var(--t3);line-height:1.7;padding:8px 10px 6px;border-top:1px solid var(--border);margin-top:6px;}
 }
 @media (max-width:380px){
+  .winbar{padding:8px;gap:8px 3px;}
   .newmenu-top{padding:0 7px;font-size:12px;}
   .fav-btn{padding:0 7px;font-size:12px;}
+}
+
+/* ===== 后台毛玻璃统一（与前台同风格）=====
+   后台灰色实底卡片/区块一律换：1px 浅色细边框 var(--border) + 半透明毛玻璃底
+   var(--glass) + 轻阴影；输入框/浮层/弹窗用 --glass-strong（更实，保可读）；
+   列表行悬停用 --glass-hover。深浅色走变量自动适配，装修中心改 --card/--border
+   时自动跟随；设了背景图时 setup.php 的面板半透明规则在后面输出、仍按站长
+   面板实底程度生效，这里补的 backdrop 模糊让透进来的图不糊字。
+   变量在此重定义一份与 tokens.css 对齐：登录页/数据恢复页只加载本文件，
+   不加载 tokens.css；主后台两份同值不冲突。
+   选择器统一带 body 前缀提一档优先级：各视图的内嵌 <style> 在正文里输出、
+   晚于本文件，同特异性会被它们盖回去。功能/布局/尺寸一律不动。 */
+:root{--glass:color-mix(in srgb,var(--card) 55%,transparent);
+  --glass-strong:color-mix(in srgb,var(--card) 82%,transparent);
+  --glass-hover:color-mix(in srgb,var(--card) 68%,transparent);
+  --glass-blur:blur(12px) saturate(1.1);
+  --sh8:0 6px 18px rgba(0,0,0,.08);}
+html[data-theme="dark"]{--sh8:0 6px 18px rgba(0,0,0,.22);}
+@media (prefers-color-scheme:dark){
+  html:not([data-theme="light"]){--sh8:0 6px 18px rgba(0,0,0,.22);}
+}
+/* 主窗/登录卡/恢复卡：更实毛玻璃 + 模糊，背景图透出但不糊字；
+   手机端主窗满屏（圆角/边框原规则在媒体查询里，这里不碰尺寸） */
+body .window,body .lbox,body .rec{
+  background:var(--glass-strong);border:1px solid var(--border);
+  backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1);
+}
+@media (max-width:767px){body .window{border:none;}}
+/* 顶栏/导航列本身透明（在主窗内），只给顶栏小按钮一层玻璃底与前台顶栏一致 */
+body .theme-btn,body .win-act,body .fav-btn{background:var(--glass);}
+/* 导航 logo 粘顶遮罩与新窗底同色，不再露实色光晕 */
+body .navlogo{box-shadow:0 0 0 6px var(--glass-strong);}
+/* 大卡片/区块 */
+body .ov-card,body .ov-sec,body .ov-quick,body .analytics-summary>div,
+body .v3card,body .msgbox,body .sortmode,body .batchbar,body .exp-item,
+body .seo-block,body .md-editor,body .swrows,body .media-card,
+body .media-picker,body .preview-box,body .stbox,body .empty,
+body .guard,body .bk-card,body .bk-sec,body .ins-kpi,body .ins-block,
+body .mz-panel,body .mz-note,body .mz-row,body .pfcard,body .rel-card,
+body .rel-sec,body .rel-alert,body .rel-notes,body .rel-subdetails,
+body .stg-warn,body .stg-sec,body .stg-pack,body .vst,body .i18n-note,
+body .upgrade-progress,body .adv-box{
+  background:var(--glass);border:1px solid var(--border);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:var(--sh8);
+}
+/* 空状态/高级设置保留虚线边框语义（只换底） */
+body .stbox,body .empty,body .adv-box,body .batchbar{border-style:dashed;box-shadow:none;}
+/* 概览热/警告卡边框色保留（上面的统一边框别盖掉语义色） */
+body .ov-card.ov-hot{border-color:#f59e0b;}
+body .ov-card.ov-warn{border-color:var(--danger);}
+body .ov-justlive{border-color:#22c55e;}
+/* 小卡/小件：同风格不加阴影、不叠模糊（数量多，叠模糊费性能也显脏） */
+body .ov-count,body .ov-week-nums>*,body .mrep,body .fld .cur,
+body .mini,body .chip,body .datatab,body .tabs .tab,body .vbtn,
+body .rel-btn,body .file-pick-btn,body .srow .sh,body .st-btn,
+body .i18n-chip,body .mitem:not(.on),body .fav-row,body .fld-where,
+body .ov-type,body .tagline .tg,body .mz-idx,body .st-ico,
+body .media-pick-item,body .md-tools,body .stg-bar,body .stg-preview,
+body .admin-confirm .ac-note,body .lerr{
+  background:var(--glass);border:1px solid var(--border);
+}
+body .lerr{border-color:var(--danger);}
+body .media-pick-item{border-width:2px;border-color:transparent;}
+body .media-pick-item:hover{border-color:var(--t1);}
+/* 登录方式标签原规则带 !important，这里同级压回（选中态保持实色按钮） */
+body .ltab:not(.on){background:var(--glass)!important;}
+/* 图片占位底/进度条轨道：灰底换玻璃悬停底 */
+body .media-card img,body .thumb,body .statbar-t,body .ins-bar .bt,
+body .ins-step .bar,body .i18n-cov i{background:var(--glass-hover);}
+/* 表单输入框：更实毛玻璃，聚焦边框走主色 */
+body .fld input,body .fld textarea,body .fld select,body .srow input,
+body .reps textarea,body .lbox input,body .admin-search input,
+body .ov-quick input,body .batchbar .bin,body .batchbar .binsel,
+body .sortmode select,body .colorrow .fcolor,body .bk-fld input,
+body .bk-fld textarea,body .i18n-form input,body .i18n-form select,
+body .i18n-tbl textarea,body .stg-row input[type=text],
+body .stg-row select,body .stg-title-inputs input,body .guard textarea,
+body .rec input[type=password]{
+  background:var(--glass-strong);border:1px solid var(--border);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+}
+body .fld input:focus,body .fld textarea:focus,body .fld select:focus,
+body .srow input:focus,body .reps textarea:focus,body .lbox input:focus,
+body .admin-search input:focus,body .ov-quick input:focus{border-color:var(--t1);}
+/* Markdown 预览/代码：预览玻璃底，代码更实保可读 */
+body .md-preview{background:var(--glass);}
+body .md-preview pre,body .md-src{background:var(--glass-strong);}
+body .md-tools button{background:var(--glass-strong);border:1px solid var(--border);}
+body .md-tools button:hover{background:var(--glass-hover);border-color:var(--t1);}
+body .md-tools .md-toggle.on{background:var(--btnbg,var(--t1));}
+/* 浮层/弹窗/下拉：更实毛玻璃，正文长读不累 */
+body .admin-search-pop,body .newmenu-pop,body .font-pop,body .fav-panel,
+body .mmenu-panel,body .admin-confirm,body .prog,body .sticky-save{
+  background:var(--glass-strong);border:1px solid var(--border);
+  backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1);
+}
+body .mmenu-panel{border-left:none;border-right:none;border-top:none;}
+body .font-pop .freset{background:var(--glass);}
+body .ac-btns button{background:var(--glass);}
+body .ac-btns .ac-ok{background:var(--btnbg);}
+body .ac-btns .ac-ok.danger{background:var(--danger);}
+/* 表格：行悬停换玻璃悬停底；吸顶表头更实玻璃+模糊，滚过行字不透出来 */
+body .tbl tr:hover td{background:var(--glass-hover);}
+body .tblscroll>.tbl thead th,body .analytics-table-wrap .tbl thead th{
+  background:var(--glass-strong);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+}
+@media (max-width:767px){
+  /* 手机表格卡片式：每行一张玻璃卡，悬停不再整行变色 */
+  body .tbl tr{background:var(--glass);border:1px solid var(--border);
+    backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);}
+  body .tbl tr:hover td{background:transparent;}
+  body .tblscroll>.tbl thead th{backdrop-filter:none;-webkit-backdrop-filter:none;}
+}
+/* 列表行/菜单项悬停：灰底换玻璃悬停底（选中态实色不动） */
+body .navbtn:not(.on):hover,body .search-row:hover,body .search-row.first,
+body .newmenu-pop a:hover,body .swrow:hover,body .prog .pd:hover,
+body .fav-panel-list .fav-row:active{background:var(--glass-hover);}
+body .mini:hover,body .chip.on,body .datatab.on,body .tabs .tab.on{
+  background:var(--t1);color:var(--btntx);border-color:var(--t1);
+}
+body .mini.danger{background:transparent;border-color:transparent;}
+body .mini.danger:hover{background:var(--danger);color:#fff;border-color:var(--danger);}
+/* 不支持 backdrop-filter 的浏览器：退回实底，绝不透明到看不清字 */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  body .window,body .lbox,body .rec,body .admin-search-pop,body .newmenu-pop,
+  body .font-pop,body .fav-panel,body .mmenu-panel,body .admin-confirm,
+  body .prog,body .sticky-save,body .fld input,body .fld textarea,
+  body .fld select,body .srow input,body .reps textarea,body .lbox input,
+  body .admin-search input,body .ov-quick input,body .batchbar .bin,
+  body .batchbar .binsel,body .sortmode select,body .bk-fld input,
+  body .bk-fld textarea,body .i18n-form input,body .i18n-form select,
+  body .i18n-tbl textarea,body .guard textarea,body .md-src,
+  body .md-preview pre,body .tblscroll>.tbl thead th,
+  body .analytics-table-wrap .tbl thead th{background:var(--card);}
+  body .ov-card,body .ov-sec,body .ov-quick,body .analytics-summary>div,
+  body .v3card,body .msgbox,body .sortmode,body .batchbar,body .exp-item,
+  body .seo-block,body .md-editor,body .swrows,body .media-card,
+  body .media-picker,body .preview-box,body .stbox,body .empty,
+  body .guard,body .bk-card,body .bk-sec,body .ins-kpi,body .ins-block,
+  body .mz-panel,body .mz-note,body .mz-row,body .pfcard,body .rel-card,
+  body .rel-sec,body .rel-alert,body .rel-notes,body .rel-subdetails,
+  body .stg-warn,body .stg-sec,body .stg-pack,body .vst,body .i18n-note,
+  body .upgrade-progress,body .adv-box,body .ov-count,body .ov-week-nums>*,
+  body .mrep,body .fld .cur,body .mini,body .chip,body .datatab,
+  body .tabs .tab,body .vbtn,body .rel-btn,body .file-pick-btn,
+  body .srow .sh,body .st-btn,body .i18n-chip,body .mitem:not(.on),
+  body .fav-row,body .md-preview,body .md-tools,body .stg-bar,
+  body .stg-preview,body .theme-btn,body .win-act,body .fav-btn{background:var(--tint);}
+  body .ltab:not(.on){background:var(--tint)!important;}
+  @media (max-width:767px){body .tbl tr{background:var(--tint);}}
+}
+
+/* 媒体库分类筛选 + 预览灯箱（毛玻璃，与前台/后台统一） */
+.media-filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:16px}
+.media-kind-chips{display:flex;flex-wrap:wrap;gap:6px}
+.media-filter-sel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--t2)}
+.media-filter-sel select,.media-filter-sel input{height:34px;border:1px solid var(--border);border-radius:980px;background:var(--glass-strong,var(--card));color:var(--t1);font-size:12.5px;padding:0 12px;outline:none;backdrop-filter:var(--glass-blur,none);-webkit-backdrop-filter:var(--glass-blur,none)}
+.media-filter-sel select:focus,.media-filter-sel input:focus{border-color:var(--t1)}
+.media-filter-search input{width:170px}
+.media-filter-count{font-size:12px;color:var(--t3);margin-left:auto}
+.media-card[hidden]{display:none}
+.media-thumb-btn{display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+.media-thumb-btn:focus-visible{outline:2px solid var(--t1);outline-offset:-2px}
+.media-tile{height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--glass-hover,var(--tint));color:var(--t2)}
+.media-tile b{font-size:34px;line-height:1;font-weight:400}
+.media-tile i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:1px;color:var(--t3)}
+.media-refs{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-empty-filter{margin-top:16px}
+body.media-lb-open{overflow:hidden}
+.media-lightbox{position:fixed;inset:0;z-index:870;display:flex;align-items:center;justify-content:center;padding:18px}
+.media-lightbox[hidden]{display:none}
+.media-lb-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.5);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.media-lb-dialog{position:relative;width:min(920px,100%);max-height:min(92vh,92dvh);overflow:auto;border:1px solid var(--border);border-radius:20px;background:var(--glass-strong,var(--card));backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1);box-shadow:0 24px 60px rgba(0,0,0,.28);padding:18px}
+.media-lb-stage{display:flex;align-items:center;justify-content:center;min-height:180px;border:1px solid var(--border);border-radius:16px;background:var(--glass,var(--tint));overflow:hidden}
+.media-lb-stage img{max-width:100%;max-height:min(58vh,58dvh);object-fit:contain;display:block}
+.media-lb-stage audio{width:min(520px,92%);margin:36px 0}
+.media-lb-stage video{max-width:100%;max-height:min(58vh,58dvh);display:block;background:#000}
+.media-lb-lyrics{width:100%;max-height:min(52vh,52dvh);overflow:auto;margin:0;padding:18px 20px;font-size:13px;line-height:1.9;color:var(--t1);white-space:pre-wrap;overflow-wrap:anywhere}
+.media-lb-file{display:flex;flex-direction:column;align-items:center;gap:10px;padding:44px 20px;color:var(--t2);font-size:13px;text-align:center}
+.media-lb-file b{font-size:30px;letter-spacing:2px;color:var(--t1)}
+.media-lb-info{padding:14px 4px 2px}
+.media-lb-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.media-lb-head b{font-size:15px;color:var(--t1);overflow-wrap:anywhere}
+.media-lb-count{font-size:12px;color:var(--t3)}
+.media-lb-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:8px 18px;margin:12px 0}
+.media-lb-dl>div{display:flex;gap:8px;font-size:12.5px;min-width:0}
+.media-lb-dl dt{flex:none;color:var(--t3);font-weight:700}
+.media-lb-dl dd{margin:0;color:var(--t1);min-width:0;overflow-wrap:anywhere}
+.media-lb-path{word-break:break-all}
+.media-lb-acts{display:flex;gap:8px;flex-wrap:wrap}
+.media-lb-x{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border:1px solid var(--border);border-radius:50%;background:var(--glass-strong,var(--card));color:var(--t1);font-size:20px;line-height:1;cursor:pointer}
+.media-lb-nav{position:absolute;top:38%;z-index:2;width:40px;height:40px;border:1px solid var(--border);border-radius:50%;background:var(--glass-strong,var(--card));color:var(--t1);font-size:24px;line-height:1;cursor:pointer}
+.media-lb-nav:disabled{opacity:.35;cursor:default}
+.media-lb-prev{left:10px}
+.media-lb-next{right:10px}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .media-lb-dialog,.media-lb-x,.media-lb-nav,.media-filter-sel select,.media-filter-sel input{background:var(--card)}
+  .media-lb-stage,.media-tile{background:var(--tint)}
+}
+@media (max-width:767px){
+  .media-tile{height:100px}
+  .media-filter-search{flex:1 1 160px}
+  .media-filter-search input{width:100%;height:40px;font-size:16px}
+  .media-filter-sel select{height:40px;font-size:14px}
+  .media-filter-count{margin-left:0}
+  .media-lightbox{padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));align-items:flex-end}
+  .media-lb-dialog{max-height:min(94vh,94dvh);padding:14px;border-radius:18px}
+  .media-lb-stage img,.media-lb-stage video{max-height:min(48vh,48dvh)}
+  .media-lb-nav{top:auto;bottom:14px}
+  .media-lb-prev{left:14px}
+  .media-lb-next{right:14px}
+  .media-lb-acts{padding:0 52px;justify-content:center}
+}
+
+/* 媒体库图块分辨：封面/歌名/歌词预览/视频首帧/文件大字（无背景色，统一毛玻璃浅底+细边框） */
+.media-tile{position:relative;overflow:hidden;text-align:center;padding:12px;box-sizing:border-box}
+.media-tile-plain,.media-tile-lyrics{background:var(--glass,var(--tint));border-bottom:1px solid var(--border);backdrop-filter:var(--glass-blur,none);-webkit-backdrop-filter:var(--glass-blur,none);color:var(--t2)}
+.media-tile-badge{position:absolute;top:8px;left:8px;z-index:2;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.32);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.media-tile-plain .media-tile-badge,.media-tile-lyrics .media-tile-badge{padding:1px 7px;border:1px solid var(--border);background:var(--glass-strong,var(--card));color:var(--t2)}
+.media-tile b.media-tile-title{font-size:15.5px;line-height:1.4;font-weight:700;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.media-tile .media-tile-title,.media-tile .media-tile-ext{color:var(--t1)}
+.media-tile b.media-tile-title-sm{font-size:14px;-webkit-line-clamp:2}
+.media-tile-sub{font-style:normal;font-size:12px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-tile .media-tile-sub{color:var(--t3)}
+.media-tile b.media-tile-ext{font-size:20px;font-weight:700;letter-spacing:1.5px;line-height:1.2}
+.media-tile-cover{padding:0;display:block;background:var(--glass,var(--tint))}
+.media-tile-cover img{width:100%;height:130px;object-fit:cover;display:block}
+.media-tile-cap{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;gap:1px;padding:18px 10px 8px;text-align:left;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.62))}
+.media-tile-cap b{font-size:13.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-tile-cap i{font-style:normal;font-size:11.5px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-tile-lyrics{gap:4px;justify-content:flex-start;padding-top:28px;padding-bottom:8px}
+.media-lyric-card{display:flex;flex-direction:column;gap:2px;width:100%;max-width:100%;box-sizing:border-box;padding:6px 10px;flex:none;border:1px solid var(--border);border-radius:12px;background:var(--glass-strong,var(--card));backdrop-filter:var(--glass-blur,none);-webkit-backdrop-filter:var(--glass-blur,none);color:var(--t2);font-size:12.5px;line-height:1.55;text-align:left}
+.media-lyric-card span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-lyric-none{opacity:.6}
+.media-tile-video{padding:0;display:block;background:var(--glass,var(--tint));border-bottom:1px solid var(--border)}
+.media-tile-video video{width:100%;height:130px;object-fit:cover;display:block;pointer-events:none}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .media-tile-plain,.media-tile-lyrics,.media-tile-cover,.media-tile-video{background:var(--tint)}
+  .media-tile-plain .media-tile-badge,.media-tile-lyrics .media-tile-badge,.media-lyric-card{background:var(--card)}
+}
+@media (max-width:767px){
+  .media-tile-cover img,.media-tile-video video{height:100px}
+  .media-tile b.media-tile-title{font-size:14.5px}
+  .media-tile b.media-tile-title-sm{font-size:13.5px}
+  .media-lyric-card{font-size:11.5px;padding:5px 8px}
 }

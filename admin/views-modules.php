@@ -24,7 +24,7 @@ function view_trash(): void {
             . '<input type="hidden" name="do" value="trash_empty"><input type="hidden" name="p" value="trash">'
             . '<button class="mini danger">清空回收站</button></form>' : '')
         . '</div>'
-        . '<p class="hint">删除的内容会先进这里，7 天内随时可以恢复；超过 7 天自动清掉。恢复时如果原条目还在，会自动生成一条新记录，不会覆盖现有内容。</p>';
+        . '<p class="hint">删除内容保留 7 天，可随时恢复；逾期自动清除。</p>';
 
     if (!$rows) {
         echo ui_empty_block('回收站是空的', '在内容管理里删除条目后，会先出现在这里，7 天内可恢复。', 'empty');
@@ -80,7 +80,7 @@ function view_seo(array $data): void {
     echo '<form method="post" class="fbox"><input type="hidden" name="do" value="seo_save"><input type="hidden" name="p" value="seo">';
     echo '<div class="fldgroup">站点与静态文件</div>';
     echo '<label class="fld"><span class="fld-title">站点网址 <em class="fld-where">前台：sitemap/分享链接</em></span>'
-        . '<input name="site_url" value="' . e((string)($site['site_url'] ?? '')) . '" placeholder="https://example.com"><small class="hint">生成 sitemap（给搜索引擎的页面清单）用；换域名后改这里，再点上方「重新生成」。留空自动识别当前域名。</small></label>';
+        . '<input name="site_url" value="' . e((string)($site['site_url'] ?? '')) . '" placeholder="https://example.com"><small class="hint">用于生成 sitemap 与分享链接；换域名后请修改并重新生成。留空自动识别当前域名。</small></label>';
 
     echo '<div class="fldgroup">页面级 SEO（留空 = 用下面「全站默认」）</div>';
     foreach (seo_page_keys() as $key => $label) {
@@ -95,7 +95,7 @@ function view_seo(array $data): void {
     echo '<div class="fldgroup">全站默认（每页没单独填时用这套）</div>';
     echo '<label class="fld"><span class="fld-title">网站标题 <em class="fld-where">前台：搜索结果</em></span><input name="seo_title" value="' . e((string)($site['seo_title'] ?? '')) . '"><small class="hint">搜索引擎和分享卡片里显示的标题；留空用站点名。</small></label>';
     echo '<label class="fld"><span class="fld-title">关键词 <em class="fld-where">前台：搜索结果</em></span><input name="seo_keywords" value="' . e((string)($site['seo_keywords'] ?? '')) . '"><small class="hint">逗号分隔，例如「个人主页,作品,笔记」。</small></label>';
-    echo '<label class="fld"><span class="fld-title">网站描述 <em class="fld-where">前台：搜索结果</em></span><textarea name="seo_desc" rows="2">' . e((string)($site['seo_desc'] ?? '')) . '</textarea><small class="hint">搜索结果里标题下面那段话，一两句说清这个站是做什么的。</small></label>';
+    echo '<label class="fld"><span class="fld-title">网站描述 <em class="fld-where">前台：搜索结果</em></span><textarea name="seo_desc" rows="2">' . e((string)($site['seo_desc'] ?? '')) . '</textarea><small class="hint">显示在搜索结果标题下方，请用一两句介绍本站。</small></label>';
     echo '<label class="fld"><span class="fld-title">百度站长验证码 <em class="fld-where">前台：页面源码</em></span><input name="baidu_verify" value="' . e((string)($site['baidu_verify'] ?? '')) . '"><small class="hint">百度站长平台给的验证码（meta 的 content 值）；留空不输出。</small></label>';
 
     echo '<div class="fldgroup">第三方统计（填了自动注入前台，不用改模板）</div>';
@@ -104,7 +104,7 @@ function view_seo(array $data): void {
     echo '<label class="fld"><span class="fld-title">Cloudflare 统计 Token <em class="fld-where">前台：统计代码</em></span><input name="stat_cf_analytics" value="' . e((string)($site['stat_cf_analytics'] ?? '')) . '"></label>';
     echo '<div class="fbtns"><button class="btn">保存 SEO 设置</button></div></form>';
 
-    echo '<p class="hint">保存或发布内容时会自动重写 sitemap.xml；内容没变但想手动更新，点上面的「重新生成」。笔记和作品都提供了独立页面（item.php），所以每篇都能被单独收录。</p>';
+    echo '<p class="hint">内容变更时自动更新 sitemap.xml，也可手动重新生成。</p>';
     echo '</div>';
 }
 
@@ -119,7 +119,7 @@ function view_mail(array $data): void {
     echo '<p class="hint">' . ($status === ''
         ? '发信邮箱已配置好，通知发到：' . e($to !== '' ? $to : '未填写')
         : '发信邮箱还没配好：' . e($status)) . '</p>';
-    echo '<p class="hint">发信服务器、账号、授权码在「站点设置 → 邮件通知（高级）」里填（顶部搜索「SMTP」直达）。这里只控制哪些事要发邮件提醒。</p>';
+    echo '<p class="hint">发信服务器、账号与授权码在「站点设置 → 邮件通知（高级）」中填写；本页仅控制提醒事项。</p>';
     $lastMail = smtp_last_result();
     if ($lastMail) {
         $catLabels = ['ok' => '成功', 'config' => '配置问题', 'connect' => '连不上服务器', 'tls' => '加密连接失败',
@@ -159,7 +159,7 @@ function view_mail(array $data): void {
         . '<label class="fld"><span class="fld-title">收件邮箱</span><input name="test_to" placeholder="you@example.com"></label>'
         . '<div class="fbtns"><button class="btn ghost">发送测试邮件</button></div></form>';
 
-    echo '<p class="hint">发信失败最常见的原因：授权码过期、端口被主机封（465/587 都试试）、发件邮箱和 SMTP 账号不一致。后台保存留言/回复时如果发信失败会直接提示原因。</p>';
+    echo '<p class="hint">发信失败请检查授权码、端口（465/587）及发件邮箱是否与 SMTP 账号一致。</p>';
     echo '</div>';
 }
 
@@ -167,7 +167,7 @@ function view_mail(array $data): void {
 function view_export(array $data): void {
     $counts = export_counts($data);
     echo '<div class="panel"><div class="ptop"><h2>数据导入 / 导出</h2></div>'
-        . '<p class="hint">选好内容和格式，点导出就会下载。JSON 是完整字段（换站可直接导入），CSV 用 Excel 打开不乱码，Markdown 适合把笔记搬去别的写作工具。留言导出时邮箱会自动打码。</p>'
+        . '<p class="hint">选择内容与格式后导出。留言中的邮箱将自动脱敏。</p>'
         . '<form method="get" action="index.php" class="fbox">'
         . '<input type="hidden" name="p" value="export"><input type="hidden" name="download" value="1">'
         . '<div class="fldgroup">选择内容</div><div class="exp-grid">';
@@ -181,10 +181,7 @@ function view_export(array $data): void {
 
     /* Markdown 导入：上传 .md 或粘贴文本，导入为草稿，检查后再发布 */
     echo '<div class="fldgroup">Markdown 导入</div>'
-        . '<p class="hint">把别处的文章搬进来：选 .md 文件（可多选，一次最多 ' . IMPORT_MD_MAX_FILES . ' 个、每个不超过 1 MB），'
-        . '或者直接把 Markdown 文本粘贴到下面。标题取文中的一级标题（# 开头那行），没有就用文件名；'
-        . '文件头部的日期 / 标签（front-matter）会自动认。导入后都是草稿，前台不会直接显示，'
-        . '去「笔记」或「动态」列表检查没问题了再点发布。同名同日期的已有条目会跳过，不会重复导入。</p>'
+        . '<p class="hint">可上传 .md 文件（可多选，最多 ' . IMPORT_MD_MAX_FILES . ' 个、每个不超过 1 MB）或粘贴 Markdown 文本。标题取一级标题，无标题时用文件名；front-matter 中的日期与标签会自动识别。导入后为草稿，同名同日期条目将跳过。</p>'
         . '<form method="post" enctype="multipart/form-data" class="fbox">'
         . '<input type="hidden" name="do" value="import_md"><input type="hidden" name="p" value="export">'
         . '<label class="fld"><span>导入到</span><select name="import_target">'
@@ -196,12 +193,12 @@ function view_export(array $data): void {
         . '<label class="fld"><span>粘贴文本的标题（可选）</span>'
         . '<input name="md_title" placeholder="文本里没有 # 标题时用这个"></label>'
         . '<div class="fbtns"><button class="btn">导入为草稿</button>'
-        . '<span class="hint">文件和粘贴文本可以同时填，会一起导入；导入结果会提示成功和跳过了几篇。</span></div></form>';
+        . '<span class="hint">文件与粘贴文本可同时提交；结果将提示导入与跳过数量。</span></div></form>';
 
     echo '<div class="fldgroup">整站数据都在哪</div>'
         . '<p class="hint">内容：data/content.json · 账号：data/admin.json · 身份与 SMTP：data/identity.php · 歌单：data/music.json · 回收站：data/trash.json · 点赞：data/likes.json<br>'
         . '图片：uploads/ · 附件与安装包：files/ · 音频：uploads/music/<br>'
-        . '整站搬家 = 打包整个目录（或用「备份恢复」勾选包含 uploads），到新站解压覆盖即可。</p>';
+        . '整站迁移：打包整个目录（或在「备份恢复」中勾选包含 uploads），在新站解压覆盖即可。</p>';
     echo '</div>';
 }
 
@@ -222,8 +219,8 @@ function upgrade_progress_panel(): string {
 .upgrade-progress-track span{display:block;width:0;height:100%;border-radius:99px;background:var(--t1);transition:width .25s ease}
 .upgrade-progress-track.is-indeterminate span{width:35%;animation:upgrade-progress-move 1.2s ease-in-out infinite alternate}
 @keyframes upgrade-progress-move{from{transform:translateX(-5%)}to{transform:translateX(195%)}}
-.upgrade-progress.is-error{border-color:#d66}
-.upgrade-progress.is-error b{color:#c33}
+.upgrade-progress.is-error{border-color:var(--danger)}
+.upgrade-progress.is-error b{color:var(--danger)}
 </style>
 <script>
 (function(){
@@ -376,13 +373,13 @@ function view_upgrade_block(): void {
         . '<a class="rel-btn" href="' . e($releasesUrl) . '" target="_blank" rel="noopener noreferrer">手动下载 / 查看 Releases ↗</a>'
         . '</div>'
         . upgrade_progress_panel()
-        . '<p class="rel-note">升级只覆盖程序文件；data/、uploads/、files/、config.php 不会被改动。在线升级前会自动备份。</p>';
+        . '<p class="rel-note">升级仅覆盖程序文件，不改动 data/、uploads/、files/ 与 config.php；升级前自动备份。</p>';
 
     if (!empty($meta['last_error'])) {
         echo '<div class="rel-alert"><b>最近检查失败' . (!empty($meta['attempted_at']) ? '（' . e((string)$meta['attempted_at']) . '）' : '') . '</b><p>'
             . e((string)$meta['last_error']) . ($remote !== '' ? ' 上次成功读取的版本信息仍保留。' : '') . '</p></div>';
     } elseif ($remote === '') {
-        echo '<div class="rel-alert"><b>尚无版本信息</b><p>点击“检查更新”读取 GitHub 正式 Release；如果服务器无法连接 GitHub，可展开下方的手动升级方式。</p></div>';
+        echo '<div class="rel-alert"><b>尚无版本信息</b><p>点击“检查更新”读取 GitHub Release；无法连接时可使用下方手动升级。</p></div>';
     } elseif ($pending) {
         echo '<div class="rel-alert"><b>发现新版本 ' . e($remote) . '</b><p>' . e((string)$meta['remote_title']) . '。建议先备份，再选择一键升级或下载升级包手动更新。</p></div>';
     }
@@ -405,7 +402,7 @@ function view_upgrade_block(): void {
     }
 
     echo '<details class="rel-details"><summary>手动升级与上传升级包</summary>'
-        . '<p class="rel-note">服务器无法自动下载时，可从 Release 页面下载 ZIP，在此上传；也可以手动解压，只覆盖程序文件。</p>'
+        . '<p class="rel-note">无法自动下载时，可从 Release 下载 ZIP 后在此上传，或手动解压覆盖程序文件。</p>'
         . '<form method="post" enctype="multipart/form-data" class="fbox narrow">'
         . '<input type="hidden" name="do" value="upgrade_upload"><input type="hidden" name="p" value="release">'
         . '<label class="fld"><span>选择升级包（.zip）</span><input type="file" name="pkg" accept=".zip" required></label>'
@@ -425,7 +422,7 @@ function view_upgrade_block(): void {
 
     echo '<details class="rel-subdetails"><summary>回滚点（' . count($points) . '）</summary>';
     if (!$points) {
-        echo '<p class="hint">还没有回滚点。每次升级前会自动备份被覆盖的程序文件。</p>';
+        echo '<p class="hint">尚无回滚点。每次升级前会自动备份被覆盖的程序文件。</p>';
     } else {
         echo '<div class="tblwrap"><table class="tbl"><thead><tr><th>时间</th><th>目录</th><th class="ops">操作</th></tr></thead><tbody>';
         foreach (array_slice($points, 0, 8) as $p) {
@@ -448,7 +445,7 @@ function view_friendapps(): void {
     $others = array_values(array_filter($rows, static function ($r) { return ($r['status'] ?? '') !== 'pending'; }));
 
     echo '<div class="panel"><div class="ptop"><h2>友链申请 <span class="num">待审核 ' . count($pending) . ' 条</span></h2></div>'
-        . '<p class="hint">申请入口：前台「友链」板块的「申请友链」按钮，或直接发 <code>friend-apply.php</code> 这个地址给朋友。审核通过后会自动写进友链列表。</p>';
+        . '<p class="hint">申请入口位于前台「友链」板块。审核通过后自动加入友链列表。</p>';
 
     if (!$pending) {
         echo ui_empty_block('没有待审核的申请', '有人提交申请后会出现在这里，同时（开启邮件通知时）会发一封邮件提醒你。', 'empty');
@@ -525,7 +522,7 @@ function view_linkcheck_panel(): void {
         . ' · 未检测 ' . $counts['none'] . '</span></h2>'
         . '<span style="display:flex;gap:8px;flex-wrap:wrap">'
         . ($downVisible > 0
-            ? '<form method="post" data-confirm="' . e($hideConfirm) . '" data-confirm-ok="确认隐藏">'
+            ? '<form method="post" data-confirm="' . e($hideConfirm) . '" data-confirm-ok="确定隐藏">'
                 . '<input type="hidden" name="do" value="linkcheck_hide_down"><input type="hidden" name="p" value="friendapps">'
                 . '<button class="btn ghost">隐藏全部失效（' . $downVisible . '）</button></form>'
             : '')
@@ -539,10 +536,7 @@ function view_linkcheck_panel(): void {
         . '<div style="height:8px;border-radius:99px;background:var(--tint);overflow:hidden">'
         . '<div id="linkcheckBar" style="height:100%;width:0;background:var(--t1);transition:width .3s"></div></div>'
         . '<p class="hint" id="linkcheckText" role="status" aria-live="polite" style="margin-top:6px"></p></div>'
-        . '<p class="hint">点「检测全部」会一条一条访问友链网址看还活不活，进度会实时显示，每条结果立即保存（中途关页面，已测完的不丢）。'
-        . '慢站会多等一会儿，超时/连不上还会自动重试一次，两次都失败才判失效。'
-        . '对方返回 403 这类拦截（站点还在、只是不让检测）会算正常；打不开、域名没了、页面不存在算失效。'
-        . '失效的可以一键隐藏：前台不再显示，数据不删，对方恢复后点「恢复显示」即可。改过网址的友链会自动回到「未检测」。友链的新增和编辑在「内容 → 友链」。</p>';
+        . '<p class="hint">逐条检测友链可用性，结果实时保存。失效友链可一键隐藏，数据保留。友链的新增与编辑见「内容 → 友链」。</p>';
 
     if (!$friends) {
         echo ui_empty_block('还没有友链', '先到「内容 → 友链」新增，或通过上面的申请审核，之后就能在这里检测了。', 'empty',
@@ -657,20 +651,18 @@ function view_admin_access_block(): void {
     echo '<div class="v3stats"><div class="v3card"><span>当前后台地址</span><b class="sm">' . e(admin_dir_url()) . '</b></div>'
         . '<div class="v3card"><span>站点根目录可写</span><b class="sm">' . ($writable ? '是' : '否（改名需要可写）') . '</b></div></div>';
 
-    echo '<p class="hint">改名后 <code>/admin/</code> 就不存在了，扫描器扫不到后台入口。'
-        . '改名会真实移动服务器上的目录，并自动更新 config.php；配置写不进去时会把目录改回来，不会把你锁在外面。'
-        . '忘了新地址就打开站点根目录的 config.php 看 <code>ADMIN_DIR</code>。</p>';
+    echo '<p class="hint">改名后 <code>/admin/</code> 将不存在。系统会移动目录并更新 config.php；写入失败时自动恢复原目录。忘记新地址时，请查看根目录 config.php 中的 <code>ADMIN_DIR</code>。</p>';
 
-    echo '<form method="post" class="fbox narrow" data-confirm="确认修改后台地址？改完要用新地址登录。">'
+    echo '<form method="post" class="fbox narrow" data-confirm="修改后台地址？改完要用新地址登录。">'
         . '<input type="hidden" name="do" value="adminshell_change"><input type="hidden" name="p" value="site">'
         . '<label class="fld"><span>新的后台目录名（字母/数字/下划线/短横线，2-32 位）</span>'
         . '<input name="new_dir" value="" placeholder="例如 my-panel-2026" required pattern="[A-Za-z0-9_\\-]{2,32}"></label>'
         . '<div class="fbtns"><button class="btn">修改后台地址</button></div></form>';
 
     echo '<ul class="v3ul">'
-        . '<li>后台登录密码设长一点（12 位以上，别用生日/QQ 号）。</li>'
-        . '<li>服务器上给 config.php 和 data/ 收紧权限（755 目录 / 604 文件），别用 777。</li>'
-        . '<li>改完名后到「SEO 管理」重新生成 robots.txt，Disallow 会自动写成新目录。</li>'
-        . '<li>装个 CDN 或 WAF 限制后台路径的访问频率，能挡掉大部分撞库。</li>'
+        . '<li>后台密码建议 12 位以上，避免使用生日或 QQ 号。</li>'
+        . '<li>config.php 与 data/ 请收紧权限（目录 755、文件 604），不要使用 777。</li>'
+        . '<li>改名后请在「SEO 管理」重新生成 robots.txt。</li>'
+        . '<li>可通过 CDN 或 WAF 限制后台路径访问频率，减少撞库尝试。</li>'
         . '</ul>';
 }

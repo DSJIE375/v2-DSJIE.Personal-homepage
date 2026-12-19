@@ -27,6 +27,25 @@ try {
 }
 // 自动备份到期检查（没到期几乎无开销；失败不影响打开页面）
 feat_autobackup_maybe();
+/* 未发布条数（草稿/定时未到）：过滤前先数好，供装修预览在空壳板块上标注
+   「有 N 条还没发布」（helpers.php build_sections 只在 ?preview 时输出，只报条数）。
+   公开页不输出这个数，草稿标题/正文任何情况下都不进前台。 */
+$GLOBALS['__dsjie_unpublished_counts'] = [];
+foreach (['works', 'essays', 'gallery', 'updates', 'downloads', 'friends'] as $__t) {
+    $__n = 0;
+    foreach ((array)($data[$__t] ?? []) as $__item) {
+        if (!is_array($__item)) continue;
+        if (strtolower(trim((string)($__item['status'] ?? ''))) === 'draft') { $__n++; continue; }
+        // 与 home_filter_unpublished 同一口径（strtotime 解析 publish_at）
+        $__at = trim((string)($__item['publish_at'] ?? ''));
+        if ($__at !== '') {
+            $__ts = strtotime(str_replace(['/', '.'], '-', $__at));
+            if ($__ts !== false && $__ts > time()) $__n++;
+        }
+    }
+    if ($__n > 0) $GLOBALS['__dsjie_unpublished_counts'][$__t] = $__n;
+}
+unset($__t, $__n, $__item, $__at, $__ts);
 // 定时发布：还没到点的内容前台一律不出现（后台照常可见）
 $data = sched_filter_data($data);
 // 草稿兜底：status=draft / 未来 publish_at 的条目首页不渲染（helpers.php，覆盖全部内容类型）
@@ -59,7 +78,9 @@ $radar = parse_radar($data['about']['radar'] ?? '');
 $gbook = public_messages($data);
 $content_version = is_file(DATA_FILE) ? (string)hash_file('sha256', DATA_FILE) : '';
 $site_version = hash('sha256', (string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-$about_html = $sections[0]['html'];
+/* 首屏预渲染第一个可见板块（「关于」可被隐藏/空隐藏，不再假设它排第一；
+   build_sections 已兜底至少返回一个板块，这里仍防空数组） */
+$about_html = $sections[0]['html'] ?? '';
 $enc = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 // 头像：优先显示上传的图片，未上传则显示文字。

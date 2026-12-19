@@ -9,10 +9,13 @@
 var SWV = new URL(self.location.href).searchParams.get('v') || 'v9';
 var CACHE = 'dsjie-sw-' + SWV;
 var STATIC_RE = /\.(css|js|png|jpg|jpeg|svg|webp|ico|woff2?|ttf)$/i;
-var PRECACHE = ['./', './manifest.php', './manifest.json',
-  './assets/brand/dsjie-icon-192.png', './assets/brand/dsjie-icon-512.png',
-  /* 兜底静态清单：首页 HTML 解析失败时至少有样式/核心脚本，不裸奔。
-     正常路径走 precacheFromHome()，按首页实际引用的带版本号地址精确预缓存。 */
+/* 核心清单：每次都预缓存（首页本体由 precacheFromHome 顺手存，不在这里重复抓） */
+var PRECACHE_CORE = ['./manifest.php',
+  './assets/brand/dsjie-icon-192.png', './assets/brand/dsjie-icon-512.png'];
+/* 兜底静态清单：只在首页 HTML 解析不到带版本号资源时才用。
+   正常路径按首页实际引用的带版本号地址精确预缓存，不再把同一批 CSS/JS
+   以无版本号地址再存一份（旧版两份共约 830KB）。 */
+var PRECACHE_FALLBACK = [
   './assets/css/tokens.css', './assets/css/base.css', './assets/css/layout.css',
   './assets/css/components.css', './custom/custom.css',
   './assets/js/theme-init.js', './assets/js/home.js', './assets/js/runtime.js',
@@ -21,12 +24,51 @@ var PRECACHE = ['./', './manifest.php', './manifest.json',
 
 /* 从首页 HTML 里抠出实际引用的 CSS/JS（带 ?v= 版本号，与页面请求地址完全一致，
    缓存才能命中；写死无版本号地址会和带参请求对不上，离线照样裸页） */
+/* MiSans 是 98 个 woff2 分片（共约 5.5MB），全预缓存太重。
+   只预缓存首页文字实际用到的分片：解析字体 CSS 的 unicode-range，
+   与首页 HTML 里的字符求交集，命中的分片才存（通常十几片）。
+   其余分片在线用到时由 fetch 的 stale-while-revalidate 顺手缓存。 */
+function precacheFonts(cache, html, cssUrl) {
+  return fetch(cssUrl, { credentials: 'same-origin' }).then(function (r) {
+    if (!r || !r.ok) return null;
+    return r.text().then(function (css) {
+      var charSet = {};
+      for (var i = 0; i < html.length; i++) charSet[html.codePointAt(i)] = true;
+      var chars = Object.keys(charSet).map(Number).sort(function (x, y) { return x - y; });
+      var wanted = {};
+      var blockRe = /url\(["']?([^"')]+\.woff2)["']?\)[^}]*?unicode-range:([^;}]+)/gi;
+      var m;
+      while ((m = blockRe.exec(css)) !== null) {
+        var ranges = m[2].split(',');
+        var hit = false;
+        for (var j = 0; j < ranges.length && !hit; j++) {
+          var rm = /U\+([0-9a-f]+)(?:-([0-9a-f]+))?/i.exec(ranges[j].trim());
+          if (!rm) continue;
+          var lo = parseInt(rm[1], 16), hi = rm[2] ? parseInt(rm[2], 16) : lo;
+          for (var k = 0; k < chars.length; k++) {
+            if (chars[k] > hi) break;
+            if (chars[k] >= lo) { hit = true; break; }
+          }
+        }
+        if (hit) {
+          try { wanted[new URL(m[1], cssUrl).href] = true; } catch (err) {}
+        }
+      }
+      var list = Object.keys(wanted).slice(0, 48);
+      return Promise.all(list.map(function (u) {
+        return cache.add(u).catch(function () {});
+      }));
+    });
+  }).catch(function () { return null; });
+}
+
 function precacheFromHome(cache) {
   return fetch('./', { credentials: 'same-origin' }).then(function (r) {
-    if (!r || !r.ok) return null;
+    if (!r || !r.ok) return 0;
     var copy = r.clone();
     return r.text().then(function (html) {
       var urls = {};
+      var fontCss = null;
       var re = /(?:href|src)=["']([^"']+\.(?:css|js)(?:\?[^"']*)?)["']/gi;
       var m;
       while ((m = re.exec(html)) !== null) {
@@ -35,14 +77,19 @@ function precacheFromHome(cache) {
           if (u.origin !== self.location.origin) continue;
           if (u.pathname.indexOf('/assets/') === -1 && u.pathname.indexOf('/custom/') === -1) continue;
           urls[u.href] = true;
+          if (/misans[^/]*\.css$/i.test(u.pathname)) fontCss = u.href;
         } catch (err) {}
       }
       var list = Object.keys(urls).slice(0, 60);
       return Promise.all(list.map(function (u) {
         return cache.add(u).catch(function () {});
-      })).then(function () { return cache.put('./', copy).catch(function () {}); });
+      })).then(function () {
+        return cache.put('./', copy).catch(function () {});
+      }).then(function () {
+        return fontCss ? precacheFonts(cache, html, fontCss) : null;
+      }).then(function () { return list.length; });
     });
-  }).catch(function () { return null; });
+  }).catch(function () { return 0; });
 }
 
 function isHomeNavigation(url) {
@@ -84,9 +131,12 @@ self.addEventListener('install', function (e) {
   self.skipWaiting();
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
-      // 先按首页实际引用预缓存 CSS/JS，再补兜底清单；单个失败不拖垮整批
-      return precacheFromHome(c).then(function () {
-        return Promise.all(PRECACHE.map(function (u) {
+      // 先按首页实际引用（带版本号）预缓存；解析不到才退回无版本号兜底清单，
+      // 两份只存一份。核心清单（manifest/图标）始终补齐，单个失败不拖垮整批。
+      return precacheFromHome(c).then(function (count) {
+        var list = PRECACHE_CORE.slice();
+        if (!count) list = list.concat(PRECACHE_FALLBACK, ['./']);
+        return Promise.all(list.map(function (u) {
           return c.add(u).catch(function () {});
         }));
       });

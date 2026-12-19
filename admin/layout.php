@@ -25,13 +25,10 @@ try {
         . '.rec .flash{border:1px solid var(--border,#ddd);border-radius:10px;padding:11px 14px;margin:0 0 16px;font-size:14px}</style>'
         . '</head><body><div class="rec"><h1>站点数据文件已损坏</h1>'
         . '<p>' . e($e->getMessage()) . '</p>'
-        . '<p>别担心：损坏的原文件还保留着（同目录下还有一份隔离副本和上一版备份 content.json.prev），'
-        . '系统没有拿空数据覆盖它。现在可以从下面的备份恢复，恢复前会自动再存一份当前状态快照。</p>';
+        . '<p>损坏的原文件、隔离副本和上一版备份（content.json.prev）均已保留，未被空数据覆盖。请从下方备份恢复，恢复前将自动保存当前状态快照。</p>';
     if ($flash !== '') echo '<div class="flash">' . e($flash) . '</div>';
     if (!$backups) {
-        echo '<p>data/backups/ 里还没有备份文件。可以把备份文件放回服务器 data/backups/ 后刷新本页；'
-            . '或者检查 data/content.json.prev（上一版）与 content.json.corrupt-*（隔离副本），'
-            . '确认哪份是好的后改名回 content.json。</p>';
+        echo '<p>data/backups/ 中尚无备份文件。请将备份放回该目录后刷新本页，或检查 content.json.prev 与 content.json.corrupt-*，确认可用后改名为 content.json。</p>';
     }
     foreach ($backups as $b) {
         echo '<div class="row"><div style="flex:1;min-width:220px"><code>' . e($b['name']) . '</code>'
@@ -184,8 +181,9 @@ echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="
 
 echo '<div class="stage"><div class="desk"><div class="window">'
    . '<div class="winbar"><div class="dots"><i></i><i></i><i></i></div>'
-   /* 原最左个人资料栏已去掉：顶栏左侧只留站名小字 + 当前模块 */
-   . '<div class="wintitle">' . e($s['name']) . ' 后台<span class="win-module"> · <strong id="adminCurrentModule">' . e($moduleLabel) . '</strong></span></div>'
+   /* 顶栏左侧站名小字 + 当前模块：站名段可截断、模块段不截断
+      （模块是最有用的信息，不能先被省略号吃掉）；title 给全称，JS 切换模块时同步 */
+   . '<div class="wintitle" title="' . e($s['name'] . ' 后台 · ' . $moduleLabel) . '"><span class="win-site">' . e($s['name']) . ' 后台</span><span class="win-module"><span class="win-sep"> · </span><strong id="adminCurrentModule">' . e($moduleLabel) . '</strong></span></div>'
    . '<div class="admin-search"><input id="adminSearch" type="search" placeholder="搜设置…" title="搜设置：邮箱 / 备案 / 背景 / SMTP…" autocomplete="off" aria-label="后台全局搜索">'
    . '<div class="admin-search-pop" id="adminSearchPop" hidden></div></div>'
    . admin_new_menu_html('btn newmenu-top')
@@ -195,9 +193,11 @@ echo '<div class="stage"><div class="desk"><div class="window">'
    . '<button class="theme-btn mmenu" id="mMenuBtn" aria-label="菜单"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>'
    . '<button class="theme-btn font-btn" id="fontBtnDesk" aria-label="外观设置">Aa</button>'
    . '<button class="theme-btn" id="aTheme" aria-label="切换主题">' . $themetog . '</button>'
-   /* 查看前台 / 退出登录：原资料栏按钮挪顶栏右侧紧凑小按钮 */
-   . '<a class="win-act" href="../index.php" target="_blank" rel="noopener" title="查看前台" aria-label="查看前台"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4L10 14"/><path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5"/></svg><span>前台</span></a>'
-   . '<form method="post" class="logoutf"><button name="do" value="logout" class="win-act" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span>退出</span></button></form>'
+   /* 查看前台 / 退出登录：顶栏右侧紧凑小按钮。两钮图标刻意拉开长相
+      （前台=眼睛、退出=门+箭头），手机纯图标时也不容易认错/误触；
+      手机端退出另有确认弹窗（admin.js），桌面带文字一键退出。 */
+   . '<a class="win-act" href="../index.php" target="_blank" rel="noopener" title="查看前台" aria-label="查看前台"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg><span>前台</span></a>'
+   . '<form method="post" class="logoutf"><button name="do" value="logout" class="win-act" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg><span>退出</span></button></form>'
    . '</div>';
 
 /* 常用收藏面板（手机顶栏「常用」钮打开；列表由 admin.js 按收藏渲染，
@@ -205,8 +205,8 @@ echo '<div class="stage"><div class="desk"><div class="window">'
 echo '<div class="fav-panel" id="favPanel" hidden>'
    . '<div class="fav-panel-head">常用设置</div>'
    . '<div class="fav-panel-list" id="favPanelList"></div>'
-   . '<p class="fav-panel-empty" id="favPanelEmpty" hidden>还没有收藏。先在上方搜索框搜到常用设置，点结果旁边的 ☆，就会收藏到这里，下次点「常用」直达。</p>'
-   . '<p class="fav-panel-hint">在搜索结果旁点 ☆ 收藏、点 ★ 取消收藏。</p>'
+   . '<p class="fav-panel-empty" id="favPanelEmpty" hidden>暂无收藏。在搜索结果中点击 ☆ 即可添加。</p>'
+   . '<p class="fav-panel-hint">在搜索结果旁点 ☆ 收藏；点每条右边的 × 取消收藏。</p>'
    . '</div>';
 
 /* 手机端菜单：与桌面同一套 7 组导航 */

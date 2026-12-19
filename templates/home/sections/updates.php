@@ -5,16 +5,15 @@
 
 /** 动态 */
 function render_updates(array $d): string {
-    $h = "<section class='sect'>" . sect_head('动态', 'UPDATES') . "<div class='timeline'>";
-    $hasItems = false;
+    $items = '';
     foreach (ordered_content_items($d, 'updates') as $u) {
-        $hasItems = true;
         $pin = content_badges_html($u);
-        $h .= "<div class='tlitem' data-id='" . e((string)($u['id'] ?? '')) . "'><span class='tldate'>" . e(str_replace('.', '-', (string)($u['date'] ?? ''))) . '</span>'
+        $items .= "<div class='tlitem' data-id='" . e((string)($u['id'] ?? '')) . "'><span class='tldate'>" . e(str_replace('.', '-', (string)($u['date'] ?? ''))) . '</span>'
             . '<div class="tlbody"><h4>' . $pin . e($u['title'] ?? '') . '</h4>'
             . '<p>' . e($u['text'] ?? '') . '</p></div></div>';
     }
-    if (!$hasItems) $h .= ui_section_empty('updates');
-    $h = fold_apply($h, 'tlitem', 5);
-    return $h . '</div></section>';
+    $h = "<section class='sect'>" . sect_head('动态', 'UPDATES');
+    /* 空状态不进 .timeline：否则空盒挂在时间轴竖线旁，像一条假动态 */
+    if ($items === '') return $h . ui_section_empty('updates') . '</section>';
+    return $h . fold_apply("<div class='timeline'>" . $items . '</div>', 'tlitem', 5) . '</section>';
 }

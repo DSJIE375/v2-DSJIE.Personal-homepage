@@ -271,7 +271,7 @@ function gpost(payload, okCb, submitButton){
         } else if(j.messages) gData = j.messages;
         okCb && okCb(j);
       } else { showToast((j && j.msg) || '操作失败'); } })
-    .catch(function(){ showToast('网络异常，请稍后重试'); })
+    .catch(function(){ showToast('网络异常，请重试'); })
     .finally(function(){
       if (submitButton) {
         submitButton.disabled = false;
@@ -292,7 +292,7 @@ function gMsgHTML(m){
   var reps = replies.length ? '<div class="greplies">'+visibleReplies.map(gReplyHTML).join('')+
     (replies.length > 3 ? '<button class="showmore foldbtn" type="button" data-replies-toggle data-message-id="'+gesc(m.id)+'" data-open="'+(openReplies ? '1' : '0')+'">'+
     (openReplies ? '收起回复' : '查看更多回复（还有 '+(replies.length - 3)+' 条）')+'</button>' : '')+'</div>' : '';
-  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号"><input class="gif remail" type="text" placeholder="你的邮箱"></div><textarea class="gif rtext" rows="2" maxlength="200" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（站长/开发者填，普通回复可留空）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
+  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号"><input class="gif remail" type="text" placeholder="你的邮箱"></div><textarea class="gif rtext" rows="2" maxlength="200" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（可选）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
 }
 /* 切板块/热更新保留草稿与阅读位置：表单值（不含密码）、展开的回复框、折叠展开状态、滚动位置，
    按板块 id 存内存里，回来时恢复。留言列表重绘（查看更多等）也走同一套，不冲回复草稿。 */
@@ -370,7 +370,7 @@ function gPaint(){
   var total = gTotalCount();
   var visible = window.__gVisible || 5;
   var n = Math.min(visible, a.length);
-  var html = a.length ? a.slice(0, n).map(gMsgHTML).join('') : '<div class="stbox st-empty" role="status"><span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/></svg></span><p class="st-title">还没有留言</p><p class="st-desc">来都来了，说一句吧。</p></div>';
+  var html = a.length ? a.slice(0, n).map(gMsgHTML).join('') : '<div class="stbox st-empty" role="status"><span class="st-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8"/></svg></span><p class="st-title">还没有留言</p><p class="st-desc">欢迎发表留言。</p></div>';
   if (total > visible) {
     html += '<button class="showmore foldbtn" type="button" data-gfold data-open="0">'
       + (gLoadingMore ? '正在加载…' : '查看更多（还有 ' + (total - visible) + ' 条）') + '</button>';
@@ -408,14 +408,14 @@ function toggleGuestbookMore(button){
         if (!j.messages.length) gTotal = gAll().length;
       } else {
         window.__gVisible = Math.max(5, window.__gVisible - 10);
-        showToast((j && j.msg) || '留言加载失败，请重试');
+        showToast((j && j.msg) || '加载失败，请重试');
       }
       gPaint();
     })
     .catch(function(){
       gLoadingMore = false;
       window.__gVisible = Math.max(5, window.__gVisible - 10);
-      showToast('留言加载失败，请重试');
+      showToast('加载失败，请重试');
       gPaint();
     });
 }
@@ -451,10 +451,10 @@ document.addEventListener('submit', function(e){
     var qq=f.querySelector('.gqq').value.trim(), mail=f.querySelector('.gemail').value.trim(), txt=f.querySelector('.gtext').value.trim();
     var gpEl=f.querySelector('.gpass'), pw=gpEl?gpEl.value.trim():'';
     if(!gOKqq(qq)){ showToast('QQ 号需为 5-12 位数字'); f.querySelector('.gqq').focus(); return; }
-    if(!gOKmail(mail)){ showToast('邮箱必填，格式如 name@qq.com'); f.querySelector('.gemail').focus(); return; }
+    if(!gOKmail(mail)){ showToast('请填写正确的邮箱'); f.querySelector('.gemail').focus(); return; }
     if(!txt){ showToast('留言内容不能为空'); f.querySelector('.gtext').focus(); return; }
-    if(gpEl && !gpEl.hidden && !pw){ showToast('请填写身份口令（在留言内容下面）'); gpEl.focus(); return; }
-    gpost({action:'add_msg', qq:qq, email:mail, text:txt, pass:pw}, function(j){ analyticsTrack('guestbook_submit','发表留言','guestbook'); gPaint(); f.reset(); showToast(j && j.pending ? (j.msg || '留言已收到，站长审核通过后就会显示') : '留言成功，感谢！'); }, submitButton);
+    if(gpEl && !gpEl.hidden && !pw){ showToast('请填写身份校验码'); gpEl.focus(); return; }
+    gpost({action:'add_msg', qq:qq, email:mail, text:txt, pass:pw}, function(j){ analyticsTrack('guestbook_submit','发表留言','guestbook'); gPaint(); f.reset(); showToast(j && j.pending ? (j.msg || '留言已提交，审核通过后显示') : '留言已发布'); }, submitButton);
     return;
   }
   if(f.classList.contains('gres')){
@@ -466,10 +466,10 @@ document.addEventListener('submit', function(e){
     var rq=f.querySelector('.rqq').value.trim(), rm=f.querySelector('.remail').value.trim(), rt=f.querySelector('.rtext').value.trim();
     var rpEl=f.querySelector('.rpass'), rpw=rpEl?rpEl.value.trim():'';
     if(!gOKqq(rq)){ showToast('QQ 号需为 5-12 位数字'); f.querySelector('.rqq').focus(); return; }
-    if(!gOKmail(rm)){ showToast('邮箱必填，格式如 name@qq.com'); f.querySelector('.remail').focus(); return; }
+    if(!gOKmail(rm)){ showToast('请填写正确的邮箱'); f.querySelector('.remail').focus(); return; }
     if(!rt){ showToast('回复内容不能为空'); f.querySelector('.rtext').focus(); return; }
-    if(rpEl && !rpEl.hidden && !rpw){ showToast('请填写身份口令（在回复内容下面）'); rpEl.focus(); return; }
-    gpost({action:'add_reply', id:id, qq:rq, email:rm, text:rt, pass:rpw}, function(j){ analyticsTrack('guestbook_reply','提交回复','guestbook'); gPaint(); if(j && j.pending){ showToast(j.msg || '回复已收到，站长审核通过后就会显示'); } else { showToast('回复成功！'); } }, submitButton);
+    if(rpEl && !rpEl.hidden && !rpw){ showToast('请填写身份校验码'); rpEl.focus(); return; }
+    gpost({action:'add_reply', id:id, qq:rq, email:rm, text:rt, pass:rpw}, function(j){ analyticsTrack('guestbook_reply','提交回复','guestbook'); gPaint(); if(j && j.pending){ showToast(j.msg || '回复已提交，审核通过后显示'); } else { showToast('回复已发布'); } }, submitButton);
   }
 });
 document.addEventListener('click', function(e){
@@ -527,7 +527,7 @@ function drawRadar(){
   if(seen) return;
   setTimeout(function(){
     var mob = window.matchMedia && window.matchMedia('(max-width:767px)').matches;
-    g.textContent = mob ? '内容滑到底后，继续上滑即可切换板块' : '滚动到底后，继续滚轮下滚即可切换板块';
+    g.textContent = mob ? '滑到底后继续上滑，可切换板块' : '滚到底后继续滚动，可切换板块';
     g.classList.add('show');
     setTimeout(function(){ g.classList.remove('show'); }, 4200);
     try{ localStorage.setItem('dsjie_guide','1'); }catch(e){}
@@ -1003,7 +1003,7 @@ document.addEventListener('click', function(e){
   if(!b || b.classList.contains('loading')) return;
   var name = b.getAttribute('data-name') || '文件';
   var url = b.getAttribute('data-url') || '';
-  if(!url || /^(javascript|data|vbscript):/i.test(url.trim())){ showToast('该文件待站长上传，请在后台「下载」中添加'); return; }
+  if(!url || /^(javascript|data|vbscript):/i.test(url.trim())){ showToast('文件暂未上传'); return; }
   analyticsTrack('download',name,SECTIONS[cur] ? SECTIONS[cur].id : 'downloads');
   var a = document.createElement('a');
   a.href = url;
@@ -1059,13 +1059,33 @@ if(window.matchMedia){
   else if(colorScheme.addListener) colorScheme.addListener(followSystem);
 }
 
+/* toast 队列：连发逐条显示（每条约 2.6s），不再互相覆盖；
+   与当前/队尾相同文案去重，队列最多积压 3 条，多的丢最旧的待显条。 */
+var toastQueue = [], toastShowing = false;
 function showToast(msg){
+  msg = String(msg == null ? '' : msg);
+  if (!msg) return;
   var t = document.getElementById('toast');
-  t.textContent = msg;
+  if (!t) return;
+  if ((toastShowing && t.textContent === msg) || toastQueue[toastQueue.length - 1] === msg) return;
+  toastQueue.push(msg);
+  if (toastQueue.length > 3) toastQueue.splice(0, toastQueue.length - 3);
+  if (!toastShowing) nextToast();
+}
+function nextToast(){
+  var t = document.getElementById('toast');
+  if (!t || !toastQueue.length) { toastShowing = false; return; }
+  toastShowing = true;
+  t.textContent = toastQueue.shift();
   t.classList.add('show');
   clearTimeout(t._h);
-  t._h = setTimeout(function(){ t.classList.remove('show'); }, 3200);
+  t._h = setTimeout(function(){
+    t.classList.remove('show');
+    /* 等淡出（.3s 过渡）过半再显下一条，两条之间有呼吸感不粘连 */
+    setTimeout(nextToast, 180);
+  }, 2600);
 }
+window.showToast = showToast;
 
 /* 首屏揭幕：脚本在 body 末尾，执行到这里 DOM 已就绪，不再写死等 900ms。
    双 rAF 等浏览器画完第一帧（loader）再揭幕，保留 .6s fadeup 淡入、不闪；
@@ -1092,7 +1112,7 @@ document.addEventListener('click', function(e){
   var b = e.target && e.target.closest && (e.target.closest('.contact'));
   if(!b) return;
   var u = b.getAttribute('data-curl') || '';
-  if(u){ location.href = u; } else { showToast('链接暂未配置，请在后台「站点设置」填写'); }
+  if(u){ location.href = u; } else { showToast('链接暂未设置'); }
 });
 
 var contentVersion = window.__CONTENT_VERSION || '';

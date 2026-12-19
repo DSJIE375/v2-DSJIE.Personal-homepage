@@ -251,6 +251,26 @@ function sec_rate_reset(string $bucket, string $identity): void {
     }
 }
 
+/**
+ * 退还最近一次计数（锁内移除最新一条）。
+ * 订阅邮件确定没发出去时用：这次提交不该占用 IP/邮箱限流额度，访客修好
+ * 问题后能立即重发；只退一格，不像 sec_rate_reset 那样把同一 IP 之前成功
+ * 提交的计数也一并清掉（共享网络下别人/自己先前的额度不受影响）。
+ */
+function sec_rate_refund(string $bucket, string $identity): void {
+    $key = $bucket . '|' . $identity;
+    try {
+        DsjieStorage::updateJson(sec_limit_file(), static function ($all) use ($key) {
+            if (!is_array($all) || empty($all[$key]) || !is_array($all[$key])) return null;
+            array_pop($all[$key]);
+            if (!$all[$key]) unset($all[$key]);
+            return $all;
+        }, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    } catch (DsjieStorageException $e) {
+        error_log('[dsjie] ratelimit storage error: ' . $e->getMessage());
+    }
+}
+
 /** 过期限流记录清理（由后台维护中心调用） */
 function sec_rate_prune(int $window = 3600): int {
     $now = time();
@@ -512,12 +532,29 @@ function spam_check(string $text, array $data, array $ctx = []): array {
     }
     if ($hitWord !== '') return ['ok' => false, 'reason' => '内容包含疑似广告或推广信息，已拦截', 'score' => 100];
 
-    // 3) 链接密度：超过 2 条链接，或链接字符占比过高
-    $urls = preg_match_all('#(https?://|www\.)[^\s<>\'"]+#iu', $text, $mch);
-    if ($urls > 2) return ['ok' => false, 'reason' => '链接太多了，最多允许 2 条', 'score' => 100];
+    // 3) 链接密度：超过 2 条链接，或链接字符占比过高。
+    //    裸域名（example.com、foo.xyz/path）也算链接：以前只认 http(s)://
+    //    和 www.，写裸域名就能绕过「带链接进审核」。裸域名只认常见后缀，
+    //    避免把 photo.jpg、index.php、版本号这类正常文本误判成链接；
+    //    邮箱里的域名部分不算（前面紧跟 @ 的排除），完整链接里的域名
+    //    先遮掉再找裸域名，不重复计数。
+    $urls = (int)preg_match_all('#(https?://|www\.)[^\s<>\'"]+#iu', $text, $mch);
+    $linkTexts = $urls > 0 ? $mch[0] : [];
+    $masked = $text;
+    foreach ($linkTexts as $u) $masked = str_replace($u, str_repeat(' ', mb_strlen($u, 'UTF-8')), $masked);
+    $tlds = 'com|cn|net|org|io|co|me|tv|cc|xyz|top|site|online|shop|vip|club|info|biz|app|dev|ai|gg|link|click|store|tech|blog|news|live|fun|work|world|today|life|pro|mobi|name|wang|ren|xin|icu|buzz|monster|quest|sbs|cfd|bond|cyou|hair|makeup|skin|beauty|fit|guru|expert|agency|company|group|media|network|systems|solutions|services|support|email|host|website|space|press|wiki|zone|city|land|house|school|college|university|academy|institute|center|centre|global|international|asia|eu|uk|us|jp|kr|tw|hk|sg|my|id|vn|th|ph|in|au|ca|de|fr|it|es|nl|ru|br|mx|za|ae|sa|tr|pl|se|no|dk|fi|ch|at|be|nz|ie|pt|gr|cz|hu|ro|bg|hr|sk|si|lt|lv|ee|is|lu|mt|cy';
+    $bare = (int)preg_match_all(
+        '#(?<![\w@.\-])(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+(?:' . $tlds . ')(?::\d{1,5})?(?:/[^\s<>\'"]*)?(?![a-z0-9\-])#iu',
+        $masked, $bmch);
+    if ($bare > 0) {
+        // 路径尾巴上粘着的中文标点不算链接的一部分，不影响计数，只影响占比
+        foreach ($bmch[0] as $u) $linkTexts[] = rtrim($u, '，。！？；：、）】》');
+        $urls += $bare;
+    }
+    if ($urls > 2) return ['ok' => false, 'reason' => '链接太多了，最多允许 2 条', 'score' => 100, 'links' => $urls];
+    $urlLen = 0;
     if ($urls > 0) {
-        $urlLen = 0;
-        foreach ($mch[0] as $u) $urlLen += mb_strlen($u, 'UTF-8');
+        foreach ($linkTexts as $u) $urlLen += mb_strlen($u, 'UTF-8');
         if ($chars > 0 && ($urlLen / $chars) > 0.6) $score += 40;
     }
 
@@ -568,17 +605,32 @@ function spam_check(string $text, array $data, array $ctx = []): array {
     $maxPer10m = (int)($ctx['max_per_10min'] ?? 5);
     if ($recent >= $maxPer10m) return ['ok' => false, 'reason' => '同一网络提交太频繁，请稍后再试', 'score' => 100];
 
-    // 7) 纯符号 / 纯表情 / 无意义英文串
+    // 7) 纯符号 / 纯表情 / 纯英文长句
     if (preg_match('/^[\p{P}\p{S}\s]+$/u', $text)) return ['ok' => false, 'reason' => '内容需要有实际文字', 'score' => 100];
-    if ($chars > 20 && !preg_match('/[\x{4e00}-\x{9fa5}]/u', $text) && preg_match('/^[A-Za-z\s]+$/', $text)) {
+    // 纯英文长句单独出现也进待审核（40 分，见 api.php 的审核线），不再直接
+    // 公开：SEO 灌水留言大多是整段英文。旧版只认「字母+空格」且只给 30 分，
+    // 带标点的正常英文长句直接放行。短英文（Nice site!）不误伤：要够长
+    // （≥60 个英文字母或 ≥12 个英文词）且中文占比很低才算。
+    $enLetters = (int)preg_match_all('/[A-Za-z]/', $text);
+    $enWords = (int)preg_match_all("/[A-Za-z]{2,}(?:'[A-Za-z]+)?/", $text);
+    $cjk = (int)preg_match_all('/[\x{4e00}-\x{9fff}]/u', $text);
+    if (($enLetters >= 60 || $enWords >= 12) && $cjk * 4 < $enLetters) {
+        $score += 40;
+    } elseif ($chars > 20 && $cjk === 0 && preg_match('/^[A-Za-z\s]+$/', $text)) {
         $score += 30;
     }
 
-    // 8) 疑似隐藏联系方式（连续数字串 + 微信/手机字样已在黑名单覆盖，这里兜底 11 位手机号）
-    if (preg_match('/(?<!\d)1[3-9]\d{9}(?!\d)/', $text) && mb_stripos($text, '电话', 0, 'UTF-8') !== false) $score += 25;
+    // 8) 疑似隐藏联系方式：手机号/座机单独出现也进待审核（40 分），不再
+    //    要求同时出现「电话」二字才计分。认带 +86、空格/横线分隔的写法；
+    //    QQ 号、日期、订单号的位数和开头对不上，不误伤。
+    $phoneText = (string)preg_replace('/(?<=\d)[\s\-](?=\d)/', '', $text);
+    if (preg_match('/(?<!\d)(?:\+?86)?1[3-9]\d{9}(?!\d)/', $phoneText)
+        || preg_match('/(?<!\d)0\d{2,3}[- ]\d{7,8}(?!\d)/', $text)) {
+        $score += 40;
+    }
 
     // 9) 垃圾评分真正接线：组合特征分够高直接拦截（单项特征只进待审核，见 api.php）
-    //    链接占比40 + 重复字符50 + 纯英文串30 + 手机号25，任意两项叠加基本都是广告
+    //    链接占比40 + 重复字符50 + 纯英文长句40 + 电话40，任意两项叠加基本都是广告
     if ($score >= 70) {
         return ['ok' => false, 'reason' => '内容疑似广告或灌水，已拦截', 'score' => $score, 'links' => (int)$urls];
     }

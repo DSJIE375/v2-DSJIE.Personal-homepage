@@ -1,6 +1,7 @@
 <?php
 /** 访问日志视图（kind=visits）：统计卡 + 按 IP 汇总表 + 最近明细；数据源 data/visits.php */
 require_once __DIR__ . '/../lib_visits.php';
+require_once __DIR__ . '/../inc/ui.php';
 function view_visits(): void {
     $rows  = visit_read();   // 新 → 旧
     $total = count($rows);
@@ -49,7 +50,7 @@ tr.vbot td{opacity:.62;}
        . '<button class="vbtn" onclick="location.reload()">刷新</button></div>';
 
     if ($total === 0) {
-        echo '<p class="empty">还没有访问记录。前台被打开后会自动记录 IP、时间、设备、浏览器和来路。</p></div>';
+        echo ui_empty_block('还没有访问记录', '前台被打开后会自动记录 IP、时间、设备、浏览器和来路。', 'empty') . '</div>';
         return;
     }
 

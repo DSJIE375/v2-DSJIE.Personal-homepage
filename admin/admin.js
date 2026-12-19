@@ -27,18 +27,49 @@
 
   /* ---------- 自绘确认弹窗（替代原生 confirm，手机上按钮够大好点） ----------
      adminConfirm(msg, {okText, danger, note}) -> Promise<boolean>
-     note 是「可恢复说明」：没传时按文案自动判断（回收站/快照/无法恢复）。 */
+     危险判定按动作语义，不按单个关键词：
+       不可逆（无法恢复/无法撤销）→ 红；可恢复（进回收站/有快照/留历史/
+       数据不删/可撤销）→ 不红，哪怕文案里有「删除/清空/回滚」；
+       两者都没写明时，才按删除/清空/清理/移除/拒绝这类破坏性动作判红。
+     确认按钮名贴合动作（确定清空/确定回滚/确定恢复…），不再一律「确定删除」。
+     可恢复性直接写在正文里，不再自动补一条与正文重复的说明；
+     note 只在调用方传了正文之外的补充说明时才显示。
+     表单可用 data-confirm-ok / data-confirm-danger="1|0" 显式覆盖判定。 */
+  function confirmSemantics(msg) {
+    var irreversible = /无法恢复|不能恢复|不可恢复|无法撤销|不能撤销/.test(msg);
+    var recoverable = !irreversible && /移入回收站|进回收站|入回收站|回收站里恢复|快照|自动备份|自动存一份|先留一份|留一份历史|不会丢|数据不删|不会被改动|不会被删除|还能退回|可恢复|可以恢复|可撤销|撤销回|恢复显示/.test(msg);
+    var danger = irreversible ? true
+      : recoverable ? false
+      : /彻底删除|清空|清理|删除|移除|拒绝/.test(msg);
+    var verb = '';
+    if (/拒绝/.test(msg)) verb = '拒绝';
+    else if (/彻底删除/.test(msg)) verb = '彻底删除';
+    else if (/清空/.test(msg) && !recoverable) verb = '清空';
+    else if (/移入回收站|进回收站/.test(msg)) verb = '移入回收站';
+    else if (/清理/.test(msg)) verb = '清理';
+    else if (/回滚/.test(msg)) verb = '回滚';
+    else if (/还原/.test(msg)) verb = '还原';
+    else if (/隐藏/.test(msg)) verb = '隐藏';
+    /* 删除/移除排在恢复/撤销前：「删除后无法恢复」「删除后可撤销」的动作是删除，
+       不能被后半句的「恢复/撤销」抢走按钮名 */
+    else if (/删除/.test(msg)) verb = '删除';
+    else if (/移除/.test(msg)) verb = '移除';
+    else if (/恢复/.test(msg)) verb = '恢复';
+    else if (/撤销/.test(msg)) verb = '撤销';
+    else if (/修改/.test(msg)) verb = '修改';
+    else if (/生成/.test(msg)) verb = '生成';
+    else if (/升级/.test(msg)) verb = '升级';
+    else if (/应用/.test(msg)) verb = '应用';
+    else if (/继续/.test(msg)) verb = '继续';
+    return { danger: danger, okText: verb ? '确定' + verb : '确定' };
+  }
   var confirmOpen = null;
   function adminConfirm(msg, opts) {
     opts = opts || {};
     if (confirmOpen) return confirmOpen; /* 同一时间只开一个 */
     var note = opts.note || '';
-    if (!note) {
-      if (/无法恢复|不能恢复|无法撤销/.test(msg)) note = '这一步无法撤销，请确认后再继续。';
-      else if (/回收站/.test(msg)) note = '删除后会进回收站，7 天内可以恢复。';
-      else if (/快照|自动备份|留一份|不会丢|数据不删|随时可恢复|可恢复/.test(msg)) note = '这一步有退路：系统会先留一份，或数据本身不删除，可恢复。';
-    }
-    var danger = opts.danger || /删除|清空|彻底|移除|回滚/.test(msg);
+    var sem = confirmSemantics(msg);
+    var danger = opts.danger !== undefined ? !!opts.danger : sem.danger;
     var prevFocus = document.activeElement;
     confirmOpen = new Promise(function (resolve) {
       var mask = document.createElement('div');
@@ -51,7 +82,7 @@
       mask.querySelector('#acTitle').textContent = opts.title || '确认操作？';
       mask.querySelector('#acMsg').textContent = msg;
       if (note) mask.querySelector('.ac-note').textContent = note;
-      mask.querySelector('.ac-ok').textContent = opts.okText || (danger ? '确定删除' : '确定');
+      mask.querySelector('.ac-ok').textContent = opts.okText || sem.okText;
       document.body.appendChild(mask);
       requestAnimationFrame(function () { mask.classList.add('show'); });
       function done(ok) {
@@ -98,6 +129,27 @@
     }).then(function (ok) { if (ok) fn(); });
     return false;
   }
+
+  /* 手机顶栏退出是纯图标钮、紧挨「前台」，误触就直接退出：手机端先确认，
+     桌面端按钮带文字不易误触，保持一键退出。有未保存修改时一并提醒。 */
+  $$('.logoutf').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (window.innerWidth > 767 || form.dataset.logoutOk === '1') return;
+      e.preventDefault();
+      e.stopPropagation();
+      var btn = form.querySelector('button[name="do"]');
+      adminConfirm(dirtyForms.size ? '有未保存的修改，确定退出登录吗？' : '确定退出登录吗？', {
+        okText: '确定退出',
+        note: dirtyForms.size ? '修改已自动保存为本机草稿，重新登录后可恢复。' : ''
+      }).then(function (ok) {
+        if (!ok) return;
+        form.dataset.logoutOk = '1';
+        dirtyForms.delete(form);
+        if (form.requestSubmit && btn) { try { form.requestSubmit(btn); return; } catch (err) {} }
+        form.submit();
+      });
+    }, true);
+  });
 
   /* ---------- 单页切换（按 data-p，不再依赖顺序） ---------- */
   var sects = $$('.asect');
@@ -158,10 +210,13 @@
     var span = btn ? btn.querySelector('span') : null;
     var name = span ? span.textContent.trim() : '';
     if (!name) return;
-    var label = $('#adminCurrentModule') || $('.side .online-count strong');
+    var label = $('#adminCurrentModule');
     if (label) label.textContent = name;
     var site = (window.ADMIN_SITE_NAME || '').trim();
     document.title = name + ' · 后台' + (site ? ' · ' + site : '');
+    /* 顶栏站名可被截断，title 始终给全称（站名 + 当前模块） */
+    var wt = $('.wintitle');
+    if (wt) wt.title = (site ? site + ' 后台 · ' : '后台 · ') + name;
   }
   function go(p, anchor, force) {
     /* 数据中心页签锚点：当前页签不是目标时整页切过去 */
@@ -281,7 +336,7 @@
   });
   var gestureCoolingUntil = 0;
   function gestureOverlayOpen() {
-    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden]), .admin-confirm-mask, .fav-panel:not([hidden])')
+    return !!document.querySelector('.mmenu-panel.open, .newmenu.open, .font-pop.show, .media-picker:not([hidden]), .media-lightbox:not([hidden]), .admin-confirm-mask, .fav-panel:not([hidden])')
       || (searchPop && !searchPop.hidden)
       || (searchInput && document.activeElement === searchInput);
   }
@@ -331,7 +386,7 @@
   var swipe = null;
   function swipeBlockedTarget(node) {
     if (!node || !node.closest) return true;
-    if (node.closest('input, textarea, select, [contenteditable], .md-src, .media-picker, .sh, .prog')) return true;
+    if (node.closest('input, textarea, select, [contenteditable], .md-src, .media-picker, .media-lightbox, .sh, .prog')) return true;
     var el = node;
     while (el && el !== scrollBox && el !== document.body) {
       if (el.nodeType === 1 && el.scrollWidth > el.clientWidth + 1) {
@@ -597,6 +652,50 @@
     saveFavs(list);
     renderFavBox();
   }
+  /* 收藏所属模块名：从左导航入口取，同前缀收藏靠它分辨（标题本身相同时不重复显示） */
+  function favModuleLabel(f) {
+    var b = navButtonFor(f.p, '');
+    var s = b ? b.querySelector('span') : null;
+    var name = s ? s.textContent.trim() : '';
+    return name && name !== f.t ? name : '';
+  }
+  /* 一条收藏：完整标题（可换行，不再只剩 4–5 个字）+ 所属模块 + 取消收藏钮 */
+  function favRow(f, inPanel) {
+    var mod = favModuleLabel(f);
+    var row = document.createElement('div');
+    row.className = 'fav-row';
+    var a = document.createElement('a');
+    a.className = 'fav-link';
+    a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
+    a.title = (mod ? mod + ' · ' : '') + f.t;
+    var name = document.createElement('span');
+    name.className = 'fav-name';
+    name.textContent = '★ ' + f.t;
+    a.appendChild(name);
+    if (mod) {
+      var m = document.createElement('span');
+      m.className = 'fav-mod';
+      m.textContent = mod;
+      a.appendChild(m);
+    }
+    a.addEventListener('click', function (e) {
+      if (inPanel) closeFavPanel();
+      if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
+    });
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'fav-x';
+    x.textContent = '×';
+    x.title = '取消收藏';
+    x.setAttribute('aria-label', '取消收藏「' + f.t + '」');
+    x.addEventListener('click', function () {
+      toggleFav(f);
+      toast('已取消收藏：' + f.t);
+    });
+    row.appendChild(a);
+    row.appendChild(x);
+    return row;
+  }
   function renderFavBox() {
     var list = favs();
     /* 桌面：导航列底部收藏盒 */
@@ -604,34 +703,18 @@
     if (box && listEl) {
       box.hidden = !list.length;
       listEl.innerHTML = '';
-      list.forEach(function (f) {
-        var a = document.createElement('a');
-        a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
-        a.textContent = '★ ' + f.t;
-        a.title = f.t;
-        a.addEventListener('click', function (e) {
-          if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
-        });
-        listEl.appendChild(a);
-      });
+      list.forEach(function (f) { listEl.appendChild(favRow(f, false)); });
     }
     /* 手机：顶栏「常用」面板（同一份收藏数据；空收藏显示添加方法，不点了没反应） */
     var panelList = $('#favPanelList'), panelEmpty = $('#favPanelEmpty');
     if (panelList) {
       panelList.innerHTML = '';
-      list.forEach(function (f) {
-        var a = document.createElement('a');
-        a.href = 'index.php?p=' + f.p + (f.a ? '#' + f.a : '');
-        a.textContent = '★ ' + f.t;
-        a.title = f.t;
-        a.addEventListener('click', function (e) {
-          closeFavPanel();
-          if (sects.length) { e.preventDefault(); go(f.p, f.a || ''); }
-        });
-        panelList.appendChild(a);
-      });
+      list.forEach(function (f) { panelList.appendChild(favRow(f, true)); });
       if (panelEmpty) panelEmpty.hidden = !!list.length;
     }
+    /* 收藏盒出现/消失会改变导航可见高度：贴底的当前项可能被顶出可见区，
+       布局落定后把当前项滚回可见（增删第一条收藏、首次加载都走这里） */
+    if (window.requestAnimationFrame) requestAnimationFrame(function () { keepNavVisible(); });
   }
   function closeFavPanel() {
     var panel = $('#favPanel'), btn = $('#favBtn');
@@ -680,7 +763,7 @@
           return (r.t + ' ' + r.k + ' ' + r.d).toLowerCase().indexOf(q) !== -1;
         }).slice(0, 12);
         if (!results.length) {
-          searchPop.innerHTML = '<div class="search-empty">没找到「' + q.replace(/</g, '&lt;') + '」，换个说法试试：邮箱 / 备案 / 背景 / 密码</div>';
+          searchPop.innerHTML = '<div class="search-empty">没找到「' + q.replace(/</g, '&lt;') + '」，请更换关键词，例如：邮箱 / 备案 / 背景 / 密码</div>';
           searchPop.hidden = false;
           return;
         }
@@ -744,7 +827,8 @@
 
   /* ---------- 危险操作二次确认（自绘弹窗接管所有表单提交型确认） ----------
      用法：<form data-confirm="…"> 或提交按钮 data-confirm="…"
-     可选：data-confirm-ok="按钮文案" data-confirm-note="可恢复说明" */
+     可选：data-confirm-ok="按钮文案" data-confirm-note="补充说明"
+           data-confirm-danger="1|0"（显式指定是否红字，覆盖语义判定） */
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
@@ -756,9 +840,11 @@
     if (!msg) return;
     e.preventDefault();
     e.stopPropagation();
+    var dangerAttr = src.getAttribute('data-confirm-danger');
     adminConfirm(msg, {
       okText: src.getAttribute('data-confirm-ok') || '',
-      note: src.getAttribute('data-confirm-note') || ''
+      note: src.getAttribute('data-confirm-note') || '',
+      danger: dangerAttr === null ? undefined : dangerAttr === '1'
     }).then(function (ok) {
       if (!ok) return;
       form.dataset.confirmDone = '1';
@@ -793,19 +879,24 @@
     b.addEventListener('click', function () { b.closest('.flash').remove(); });
   });
 
-  /* 复制路径 */
+  /* 复制路径 / 复制链接 */
+  function copyText(text, label) {
+    function done() { toast(label + text); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { toast('复制失败，路径是：' + text, false); });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，路径是：' + text, false); }
+      ta.remove();
+    }
+  }
   $$('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () { copyText(b.getAttribute('data-copy'), '已复制路径：'); });
+  });
+  $$('[data-copy-link]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var text = b.getAttribute('data-copy');
-      function done() { toast('已复制图片路径：' + text); }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () { toast('复制失败，路径是：' + text, false); });
-      } else {
-        var ta = document.createElement('textarea');
-        ta.value = text; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，路径是：' + text, false); }
-        ta.remove();
-      }
+      copyText(window.location.origin + '/' + b.getAttribute('data-copy-link'), '已复制链接：');
     });
   });
 
@@ -924,6 +1015,190 @@
     });
   });
 
+  /* ---------- 媒体库：分类筛选 + 点击预览灯箱 ---------- */
+  (function () {
+    var grid = $('.media-grid');
+    var box = $('[data-media-lightbox]');
+    if (!grid || !box) return;
+    var cards = $$('.media-card', grid);
+    var kindBtns = $$('[data-media-kind]');
+    var sourceSel = $('[data-media-source]');
+    var usedSel = $('[data-media-used]');
+    var searchInput = $('[data-media-search]');
+    var countEl = $('[data-media-count]');
+    var emptyEl = $('[data-media-empty]');
+    var curKind = 'all';
+
+    function visibleCards() {
+      return cards.filter(function (c) { return !c.hidden; });
+    }
+    function applyFilter() {
+      var src = sourceSel ? sourceSel.value : 'all';
+      var used = usedSel ? usedSel.value : 'all';
+      var q = searchInput ? searchInput.value.trim().toLowerCase() : '';
+      var n = 0;
+      cards.forEach(function (c) {
+        var ok = (curKind === 'all' || c.getAttribute('data-kind') === curKind)
+          && (src === 'all' || (' ' + (c.getAttribute('data-sources') || '') + ' ').indexOf(' ' + src + ' ') !== -1)
+          && (used === 'all' || c.getAttribute('data-used') === (used === 'used' ? '1' : '0'))
+          && (q === '' || (c.getAttribute('data-search') || '').indexOf(q) !== -1);
+        c.hidden = !ok;
+        if (ok) n++;
+      });
+      if (countEl) countEl.textContent = '显示 ' + n + ' / ' + cards.length + ' 个';
+      if (emptyEl) emptyEl.hidden = n !== 0;
+    }
+    kindBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        curKind = b.getAttribute('data-media-kind') || 'all';
+        kindBtns.forEach(function (x) { x.classList.toggle('on', x === b); });
+        applyFilter();
+      });
+    });
+    [sourceSel, usedSel].forEach(function (sel) {
+      if (sel) sel.addEventListener('change', applyFilter);
+    });
+    if (searchInput) searchInput.addEventListener('input', applyFilter);
+    applyFilter();
+
+    /* 灯箱 */
+    var stage = $('[data-media-stage]', box);
+    var list = [];
+    var idx = 0;
+    var lastFocus = null;
+
+    function stopMedia() {
+      $$('audio, video', stage).forEach(function (m) { try { m.pause(); } catch (e) {} });
+    }
+    function setText(sel, text) {
+      var el = $(sel, box);
+      if (el) el.textContent = text || '';
+    }
+    function render() {
+      var card = list[idx];
+      if (!card) return;
+      stopMedia();
+      var rel = card.getAttribute('data-rel') || '';
+      var kind = card.getAttribute('data-kind') || 'other';
+      var url = '../' + rel.split('/').map(encodeURIComponent).join('/');
+      stage.innerHTML = '';
+      if (kind === 'image') {
+        var img = document.createElement('img');
+        img.src = url;
+        img.alt = card.getAttribute('data-name') || '';
+        stage.appendChild(img);
+      } else if (kind === 'audio') {
+        var audio = document.createElement('audio');
+        audio.controls = true;
+        audio.preload = 'metadata';
+        audio.src = url;
+        stage.appendChild(audio);
+      } else if (kind === 'video') {
+        var video = document.createElement('video');
+        video.controls = true;
+        video.preload = 'metadata';
+        video.playsInline = true;
+        video.src = url;
+        stage.appendChild(video);
+      } else if (kind === 'lyrics') {
+        var pre = document.createElement('pre');
+        pre.className = 'media-lb-lyrics';
+        pre.textContent = '歌词加载中…';
+        stage.appendChild(pre);
+        fetch(url, { credentials: 'same-origin' })
+          .then(function (r) { if (!r.ok) throw new Error('bad'); return r.text(); })
+          .then(function (t) { pre.textContent = t.slice(0, 20000) || '（歌词文件是空的）'; })
+          .catch(function () { pre.textContent = '歌词读取失败，点「打开原文件」查看。'; });
+      } else {
+        var tile = document.createElement('div');
+        tile.className = 'media-lb-file';
+        var ext = (rel.split('.').pop() || '').toUpperCase();
+        tile.innerHTML = '<b></b><span>这个类型不能在线预览，点「打开原文件」查看或下载。</span>';
+        tile.querySelector('b').textContent = ext || '文件';
+        stage.appendChild(tile);
+      }
+      setText('[data-media-lb-name]', card.getAttribute('data-name'));
+      setText('[data-media-lb-count]', (idx + 1) + ' / ' + list.length);
+      setText('[data-media-lb-kind]', card.getAttribute('data-kind-label'));
+      setText('[data-media-lb-dims]', card.getAttribute('data-dims'));
+      setText('[data-media-lb-size]', card.getAttribute('data-size'));
+      setText('[data-media-lb-time]', card.getAttribute('data-time'));
+      setText('[data-media-lb-sources]', card.getAttribute('data-source-labels'));
+      setText('[data-media-lb-refs]', card.getAttribute('data-refs'));
+      setText('[data-media-lb-exif]', card.getAttribute('data-exif'));
+      setText('[data-media-lb-path]', rel);
+      var dimsRow = $('.media-lb-dims-row', box);
+      if (dimsRow) dimsRow.hidden = !card.getAttribute('data-dims');
+      var exifRow = $('.media-lb-exif-row', box);
+      if (exifRow) exifRow.hidden = !card.getAttribute('data-exif');
+      var open = $('[data-media-lb-open]', box);
+      if (open) open.href = url;
+      var prev = $('[data-media-prev]', box);
+      var next = $('[data-media-next]', box);
+      if (prev) prev.disabled = list.length < 2;
+      if (next) next.disabled = list.length < 2;
+    }
+    function openBox(card) {
+      list = visibleCards();
+      idx = Math.max(0, list.indexOf(card));
+      lastFocus = document.activeElement;
+      box.hidden = false;
+      document.body.classList.add('media-lb-open');
+      render();
+      var x = $('.media-lb-x', box);
+      if (x) x.focus();
+    }
+    function closeBox() {
+      stopMedia();
+      box.hidden = true;
+      stage.innerHTML = '';
+      document.body.classList.remove('media-lb-open');
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    function step(dir) {
+      if (list.length < 2) return;
+      idx = (idx + dir + list.length) % list.length;
+      render();
+    }
+    cards.forEach(function (card) {
+      $$('[data-media-open]', card).forEach(function (btn) {
+        btn.addEventListener('click', function () { openBox(card); });
+      });
+    });
+    $$('[data-media-close]', box).forEach(function (el) {
+      el.addEventListener('click', closeBox);
+    });
+    var prevBtn = $('[data-media-prev]', box);
+    var nextBtn = $('[data-media-next]', box);
+    if (prevBtn) prevBtn.addEventListener('click', function () { step(-1); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { step(1); });
+    var copyBtn = $('[data-media-lb-copy]', box);
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+      if (list[idx]) copyText(list[idx].getAttribute('data-rel'), '已复制路径：');
+    });
+    var copyLinkBtn = $('[data-media-lb-copylink]', box);
+    if (copyLinkBtn) copyLinkBtn.addEventListener('click', function () {
+      if (list[idx]) copyText(window.location.origin + '/' + list[idx].getAttribute('data-rel'), '已复制链接：');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (box.hidden) return;
+      if (e.key === 'Escape') closeBox();
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+    });
+    var touchX = null;
+    box.addEventListener('touchstart', function (e) {
+      touchX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : null;
+    }, { passive: true });
+    box.addEventListener('touchend', function (e) {
+      if (touchX === null || !e.changedTouches || !e.changedTouches[0]) return;
+      if (e.target && e.target.closest && e.target.closest('audio, video, button, a, select, input')) { touchX = null; return; }
+      var dx = e.changedTouches[0].clientX - touchX;
+      touchX = null;
+      if (Math.abs(dx) > 56) step(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
+
   /* ---------- 编辑自动存草稿（localStorage，不含密码/文件） ---------- */
   $$('form[data-autosave]').forEach(function (form) {
     var key = 'dsjie_admin_draft_' + form.getAttribute('data-autosave');
@@ -1023,7 +1298,7 @@
 
 /* 音乐页文件选择：原生按钮英文 Choose Files，换中文按钮 + 已选文件名 */
 (function () {
-  document.querySelectorAll('input[type="file"][name="audio[]"],input[type="file"][name="audio_one"],input[type="file"][name="lyrics_file"]').forEach(function (input) {
+  document.querySelectorAll('input[type="file"][name="audio"],input[type="file"][name="audio_one"],input[type="file"][name="lyrics_file"],input[type="file"][name="cover_file"]').forEach(function (input) {
     if (input.dataset.filePick) return;
     input.dataset.filePick = '1';
     var wrap = document.createElement('span');
@@ -1031,7 +1306,7 @@
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'file-pick-btn';
-    btn.textContent = input.multiple ? '选择音频文件' : '选择文件';
+    btn.textContent = '选择文件';
     var name = document.createElement('span');
     name.className = 'file-pick-name';
     name.textContent = '未选择文件';

@@ -42,8 +42,8 @@ if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_mat
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="DSJIE 个人主页：一个不需要数据库、不需要构建工具、上传就能跑的个人主页 / 作品集 / 笔记站。作品、笔记、图库、动态、音乐与留言都在一个主页里，后台装修中心改外观。">
-<meta name="theme-color" content="#ffffff">
+<meta name="description" content="DSJIE 个人主页：无需数据库和构建工具，上传即可运行。作品、笔记、图库、动态、音乐与留言集中在一个主页，外观在后台装修中心调整。">
+<meta name="theme-color" id="introThemeColor" content="#ffffff">
 <title>DSJIE. 个人主页 · 项目介绍</title>
 <script>
 (function(){
@@ -51,6 +51,8 @@ if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_mat
   try { saved = localStorage.getItem('dsjie_theme'); } catch (e) {}
   var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-intro-theme', dark ? 'dark' : 'light');
+  var tc = document.getElementById('introThemeColor');
+  if (tc) tc.setAttribute('content', dark ? '#0a0a0a' : '#ffffff');
 })();
 </script>
 <link rel="icon" href="../assets/brand/dsjie-icon-192.png">
@@ -64,8 +66,8 @@ html.intro-root{
   --intro-tint:#f3f4f6;
   --intro-card:#fff;
   --intro-ink:#111827;
-  --intro-muted:#6b7280;
-  --intro-faint:#9ca3af;
+  --intro-muted:#4b5563;
+  --intro-faint:#5f6b7a;
   --intro-line:#e5e7eb;
   --intro-accent:#111827;
   --intro-accent-ink:#fff;
@@ -80,7 +82,7 @@ html.intro-root[data-intro-theme="dark"]{
   --intro-card:#171717;
   --intro-ink:#f5f5f5;
   --intro-muted:#a3a3a3;
-  --intro-faint:#737373;
+  --intro-faint:#a3a3a3;
   --intro-line:#2a2a2a;
   --intro-accent:#f5f5f5;
   --intro-accent-ink:#111827;
@@ -107,7 +109,7 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-brand-copy{display:grid;gap:1px}
 .intro-page .intro-brand-copy>b{font-size:13px;line-height:1.25}
 .intro-page .intro-brand small{display:block;color:var(--intro-faint);font-size:8px;font-weight:600;letter-spacing:.12em}
-.intro-page .intro-nav{display:flex;align-items:center;gap:22px;color:var(--intro-muted);font-size:11px}
+.intro-page .intro-nav{display:flex;align-items:center;gap:18px;color:var(--intro-muted);font-size:12px;margin-left:auto}
 .intro-page .intro-nav a,.intro-page .intro-footer a{transition:color .18s ease}
 .intro-page .intro-nav a:hover,.intro-page .intro-footer a:hover{color:var(--intro-ink)}
 .intro-page .intro-theme{height:34px;padding:0 12px;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-card);color:var(--intro-ink);cursor:pointer;font-size:11px}
@@ -122,7 +124,7 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-button{min-height:43px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-card);font-size:11px;font-weight:700;transition:transform .18s ease,box-shadow .18s ease}
 .intro-page .intro-button:hover{transform:translateY(-2px);box-shadow:var(--intro-shadow)}
 .intro-page .intro-button-primary{border-color:var(--intro-accent);background:var(--intro-accent);color:var(--intro-accent-ink)}
-.intro-page .intro-proof{margin-top:27px;display:flex;flex-wrap:wrap;gap:10px 17px;color:var(--intro-faint);font-size:10px}
+.intro-page .intro-proof{margin-top:27px;display:flex;flex-wrap:wrap;gap:10px 17px;color:var(--intro-faint);font-size:11px}
 .intro-page .intro-proof b{margin-right:4px;color:var(--intro-ink)}
 .intro-page .intro-art{position:relative;min-width:0;padding:20px 11px 26px}
 .intro-page .intro-browser{overflow:hidden;border:1px solid var(--intro-line);border-radius:18px;background:var(--intro-card);box-shadow:var(--intro-shadow)}
@@ -130,7 +132,7 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-dots{display:flex;gap:5px}
 .intro-page .intro-dots i{width:7px;height:7px;border:1px solid var(--intro-line);border-radius:50%}
 .intro-page .intro-preview{min-height:308px;padding:19px;display:grid;grid-template-columns:104px 48px minmax(0,1fr);gap:10px}
-.intro-page .intro-demo-tip{padding:7px 12px;border-top:1px solid var(--intro-line);color:var(--intro-faint);font-size:8px;text-align:right}
+.intro-page .intro-demo-tip{padding:7px 12px;border-top:1px solid var(--intro-line);color:var(--intro-faint);font-size:10px;text-align:right}
 .intro-page .intro-profile{padding-top:5px;display:flex;align-items:center;flex-direction:column;text-align:center}
 .intro-page .intro-avatar{width:48px;height:48px;display:grid;place-items:center;border:1px solid var(--intro-line);border-radius:50%;background:var(--intro-tint);font-size:19px;font-weight:800}
 .intro-page .intro-profile strong{margin-top:9px;font-size:11px;letter-spacing:.12em}
@@ -207,7 +209,7 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-usecase-preview-lines i{height:5px;border-radius:9px;background:var(--intro-line)}
 .intro-page .intro-usecase-preview-lines i:nth-child(2){width:76%}
 .intro-page .intro-usecase-preview-lines i:nth-child(3){width:52%}
-.intro-page .intro-usecase-note{margin:12px 0 0;color:var(--intro-faint);font-size:9px;text-align:right}
+.intro-page .intro-usecase-note{margin:12px 0 0;color:var(--intro-faint);font-size:10.5px;text-align:right}
 .intro-page .intro-modules{padding-top:28px}
 .intro-page .intro-module-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .intro-page .intro-module{min-width:0;padding:14px 16px;display:grid;grid-template-columns:29px minmax(0,1fr);gap:10px;border:1px solid var(--intro-line);border-radius:12px;background:var(--intro-card)}
@@ -225,8 +227,8 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-checks b{color:var(--intro-accent)}
 .intro-page .intro-admin{overflow:hidden;border:1px solid var(--intro-line);border-radius:14px;background:var(--intro-card);box-shadow:var(--intro-shadow)}
 .intro-page .intro-admin-top{height:40px;padding:0 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--intro-line);font-size:9px;font-weight:700}
-.intro-page .intro-admin-mark{width:21px;height:21px;display:grid;place-items:center;border-radius:6px;background:var(--admin-demo-accent,var(--intro-accent));color:#fff}
-.intro-page .intro-admin-save{margin-left:auto;padding:4px 8px;border:0;border-radius:5px;background:var(--admin-demo-accent,var(--intro-accent));color:#fff;font-size:7px}
+.intro-page .intro-admin-mark{width:21px;height:21px;display:grid;place-items:center;border-radius:6px;background:var(--admin-demo-accent,var(--intro-accent));color:var(--admin-demo-ink,var(--intro-accent-ink))}
+.intro-page .intro-admin-save{margin-left:auto;padding:4px 8px;border:0;border-radius:5px;background:var(--admin-demo-accent,var(--intro-accent));color:var(--admin-demo-ink,var(--intro-accent-ink));font-size:9px}
 .intro-page .intro-admin-body{min-height:185px;display:grid;grid-template-columns:105px minmax(0,1fr)}
 .intro-page .intro-admin-nav{padding:14px 9px;display:grid;align-content:start;gap:10px;border-right:1px solid var(--intro-line);color:var(--intro-faint);font-size:8px}
 .intro-page .intro-admin-nav b{color:var(--intro-ink)}
@@ -307,13 +309,13 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-faq details p{margin:8px 0 0;color:var(--intro-muted);font-size:10.5px;line-height:1.8}
 .intro-page .intro-faq details details{margin-top:9px;padding:9px 11px;background:var(--intro-tint)}
 .intro-page .intro-faq details details summary{color:var(--intro-muted);font-size:10px}
-.intro-page .intro-footer{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--intro-line);color:var(--intro-faint);font-size:9px}
+.intro-page .intro-footer{min-height:72px;display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--intro-line);color:var(--intro-faint);font-size:11px}
 .intro-page .intro-footer-links{display:flex;gap:15px}
 
 .intro-page .intro-stats{margin-top:26px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;max-width:560px}
 .intro-page .intro-stat{padding:12px 10px;border:1px solid var(--intro-line);border-radius:12px;background:var(--intro-card);text-align:center}
 .intro-page .intro-stat b{display:block;font-size:17px;letter-spacing:-.02em}
-.intro-page .intro-stat span{color:var(--intro-faint);font-size:9px}
+.intro-page .intro-stat span{color:var(--intro-faint);font-size:10.5px}
 .intro-page .intro-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
 .intro-page .intro-detail{padding:21px;border:1px solid var(--intro-line);border-radius:15px;background:var(--intro-card)}
 .intro-page .intro-detail h3{margin:0 0 8px;font-size:14px}
@@ -328,13 +330,19 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-table td:first-child{color:var(--intro-ink);font-weight:700;white-space:nowrap}
 .intro-page .intro-table tr:last-child td{border-bottom:0}
 .intro-page .intro-table .yes{color:var(--intro-ink);font-weight:700}
+.intro-page .intro-table-hint{display:none;margin:9px 2px 0;color:var(--intro-faint);font-size:10.5px}
+@media(max-width:640px){.intro-page .intro-table{min-width:560px}.intro-page .intro-table-hint{display:block}}
 .intro-page .intro-log{display:grid;gap:10px}
 .intro-page .intro-log-item{padding:17px 19px;display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;border:1px solid var(--intro-line);border-radius:13px;background:var(--intro-card)}
 .intro-page .intro-log-item b{font-size:13px}
 .intro-page .intro-log-item small{display:block;color:var(--intro-faint);font-size:9px;margin-top:2px}
 .intro-page .intro-log-item p{margin:0;color:var(--intro-muted);font-size:11px;line-height:1.85}
 .intro-page .intro-faq-wide{max-width:820px;margin:0 auto}
-@media(max-width:640px){.intro-page .intro-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.intro-page .intro-detail-grid{grid-template-columns:1fr}.intro-page .intro-log-item{grid-template-columns:1fr;gap:5px}}
+@media(max-width:640px){.intro-page .intro-stats{grid-template-columns:repeat(6,minmax(0,1fr))}.intro-page .intro-stat{grid-column:span 2}.intro-page .intro-stat:nth-child(n+4){grid-column:span 3}.intro-page .intro-detail-grid{grid-template-columns:1fr}.intro-page .intro-log-item{grid-template-columns:1fr;gap:5px}}
+@media(max-width:980px){
+  .intro-page .intro-nav{gap:11px;font-size:11px}
+  .intro-page .intro-header{gap:14px}
+}
 @media(max-width:900px){
   .intro-page .intro-hero{grid-template-columns:1fr;gap:19px;padding:56px 0 62px}
   .intro-page .intro-hero-copy{max-width:700px}
@@ -347,10 +355,14 @@ html.intro-root[data-intro-theme="dark"]{
 @media(max-width:640px){
   html.intro-root{scroll-padding-top:72px}
   .intro-page .intro-shell{width:calc(100% - 32px)}
-  .intro-page .intro-header{height:64px}
-  .intro-page .intro-nav{gap:11px}
-  .intro-page .intro-nav>a{display:none}
-  .intro-page .intro-theme{height:31px}
+  .intro-page .intro-header{height:auto;min-height:64px;flex-wrap:wrap;padding:10px 0 0;row-gap:0}
+  .intro-page .intro-nav{order:3;flex-basis:100%;gap:4px;overflow-x:auto;scrollbar-width:none;
+    padding:8px 0 10px;border-top:1px solid var(--intro-line);margin-top:10px;
+    -webkit-overflow-scrolling:touch}
+  .intro-page .intro-nav::-webkit-scrollbar{display:none}
+  .intro-page .intro-nav>a{flex:none;padding:5px 9px;border-radius:999px;background:var(--intro-tint);white-space:nowrap}
+  .intro-page .intro-theme{height:31px;flex:none;margin-left:auto}
+  .intro-page .intro-nav{margin-left:0}
   .intro-page .intro-hero{padding:44px 0 49px}
   .intro-page .intro-hero h1{font-size:clamp(36px,9vw,48px)}
   .intro-page .intro-lead{font-size:12.5px}
@@ -427,12 +439,16 @@ html.intro-root[data-intro-theme="dark"]{
       <a href="#use-cases">适用场景</a>
       <a href="#modules">板块详览</a>
       <a href="#details">功能细说</a>
+      <a href="#manage">后台管理</a>
+      <a href="#admin">后台功能</a>
+      <a href="#compare">对比</a>
+      <a href="#changelog">更新日志</a>
       <a href="#faq">常见问题</a>
       <a href="#start">开始使用</a>
       <a href="#deployment">安装指南</a>
       <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载</a>
-      <button class="intro-theme" id="introTheme" type="button" aria-label="切换明暗主题">◐ 主题</button>
     </nav>
+    <button class="intro-theme" id="introTheme" type="button" aria-label="切换明暗主题">◐ 主题</button>
   </header>
 
   <main id="top">
@@ -440,22 +456,22 @@ html.intro-root[data-intro-theme="dark"]{
       <div class="intro-hero-copy">
         <p class="intro-kicker"><i></i> DSJIE. 个人主页 · 上传就能跑</p>
         <h1>把个人介绍与作品，<br><span>放进一个主页。</span></h1>
-        <p class="intro-lead">一个不需要数据库、不需要构建工具、上传就能跑的个人主页 / 作品集 / 笔记站。不只是放联系方式的个人名片：把作品、笔记、照片、动态和音乐放进自己的站点，访客浏览顺畅，站长也能在后台持续更新。</p>
+        <p class="intro-lead">无需数据库和构建工具，上传即可运行。作品、笔记、照片、动态和音乐集中在一个主页，后台可随时更新。</p>
         <div class="intro-actions">
           <a class="intro-button intro-button-primary" href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载源码包</a>
-          <a class="intro-button" href="/">返回首页</a>
+          <a class="intro-button" href="../">返回首页</a>
           <a class="intro-button" href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">查看项目源码</a>
         </div>
         <div class="intro-stats" aria-label="核心卖点">
           <div class="intro-stat"><b>0</b><span>不用数据库</span></div>
           <div class="intro-stat"><b>11</b><span>首页板块</span></div>
-          <div class="intro-stat"><b>11</b><span>视觉特效</span></div>
+          <div class="intro-stat"><b>10</b><span>视觉特效</span></div>
           <div class="intro-stat"><b>4</b><span>语言界面</span></div>
           <div class="intro-stat"><b>PWA</b><span>装到桌面</span></div>
         </div>
         <div class="intro-proof">
           <span><b>PHP + JSON</b> 虚拟主机能跑</span>
-          <span><b>一套结构</b> 电脑手机都好看</span>
+          <span><b>一套结构</b> 电脑手机自适应</span>
           <span><b>后台装修</b> 不用写代码</span>
         </div>
       </div>
@@ -488,7 +504,7 @@ html.intro-root[data-intro-theme="dark"]{
               <div class="intro-lines"><i></i><i></i><i></i></div>
             </div>
           </div>
-          <div class="intro-demo-tip">试试点击左侧栏目，查看不同板块的展示内容</div>
+          <div class="intro-demo-tip">点击左侧栏目，预览各板块</div>
         </div>
         <div class="intro-float intro-float-theme">装修中心配置主题</div>
         <div class="intro-float intro-float-music"><b>♫</b>音乐与同步歌词</div>
@@ -498,24 +514,24 @@ html.intro-root[data-intro-theme="dark"]{
     <section class="intro-section" id="features">
       <div class="intro-section-head">
         <p class="intro-overline">DSJIE. PERSONAL HOMEPAGE</p>
-        <h2>主页里实际包含什么</h2>
-        <p>首页板块、访客工具和后台管理围绕个人主页的日常展示与维护展开。</p>
+        <h2>主要功能</h2>
+        <p>首页板块、访客工具与后台管理。</p>
       </div>
       <div class="intro-features">
-        <article class="intro-feature"><span class="intro-feature-icon">▤</span><h3>11 个首页板块</h3><p>关于、作品、笔记、图库、动态、友链、下载、留言、App、年度回顾与版权。用不上的板块在装修中心一键隐藏，新装默认只开核心几个。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">◎</span><h3>个人介绍与技能</h3><p>展示简介、技能标签和雷达图，也可配置近期状态、生日信息、社交方式与访问热力图。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">⌕</span><h3>搜索与导航</h3><p>桌面侧栏、手机导航和 Ctrl + K 全站搜索，帮助访客找到公开内容；另有 RSS 与 PWA 支持。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">♫</span><h3>音乐播放器与 LRC</h3><p>管理播放列表、曲目与 LRC 歌词；前台支持播放控制、循环模式和歌词同步。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">◒</span><h3>主题包与视觉特效</h3><p>樱花季、深夜萤火虫、小米橙、简约白四个主题包一键换装；11 个视觉特效（樱花、枫叶、星光、萤火虫、雨滴等）访客自己开关。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">⌂</span><h3>留言身份与订阅</h3><p>留言带站长/开发者身份徽标，访客可订阅更新、被回复收邮件提醒；后台有备份恢复、部署体检和一键升级。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">▤</span><h3>11 个首页板块</h3><p>关于、作品、笔记、图库、动态、友链、下载、留言、App、年度回顾与版权。不用的板块可在装修中心隐藏，新装默认只开启核心板块。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">◎</span><h3>个人介绍与技能</h3><p>简介、技能标签与雷达图，另可设置近期状态、生日、社交方式与访问热力图。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">⌕</span><h3>搜索与导航</h3><p>桌面侧栏、手机导航与 Ctrl + K 全站搜索；支持 RSS 与 PWA。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">♫</span><h3>音乐播放器与 LRC</h3><p>播放列表、曲目与 LRC 歌词管理；前台支持播放控制、循环模式与歌词同步。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">◒</span><h3>主题包与视觉特效</h3><p>四个主题包一键切换；10 个视觉特效（樱花、枫叶、星光、萤火虫、雨滴等）可按季节自动开关，访客也可自行开关。</p></article>
+        <article class="intro-feature"><span class="intro-feature-icon">⌂</span><h3>留言身份与订阅</h3><p>留言带站长/开发者身份徽标；访客可订阅更新，回复有邮件提醒。后台含媒体库、留言审核、备份恢复与一键升级。</p></article>
       </div>
     </section>
 
     <section class="intro-section" id="showcase">
       <div class="intro-section-head">
         <p class="intro-overline">PREVIEW</p>
-        <h2>长什么样，先看个大概</h2>
-        <p>下面是界面示意框；想看真实效果，直接打开<a href="/" style="text-decoration:underline;text-underline-offset:3px">本站首页</a>，那就是用 DSJIE 搭出来的样子。</p>
+        <h2>界面预览</h2>
+        <p>以下为界面示意。实际效果见<a href="../" style="text-decoration:underline;text-underline-offset:3px">本站首页</a>，本站即由 DSJIE 搭建。</p>
       </div>
       <div class="intro-shots">
         <figure class="intro-shot">
@@ -537,7 +553,7 @@ html.intro-root[data-intro-theme="dark"]{
             <div class="intro-shot-body">
               <img class="intro-shot-logo" src="../assets/brand/dsjie-icon-192.png" alt="">
               <b>你的名字</b>
-              <small>同一套结构，手机上自动重排，底部导航切换板块。</small>
+              <small>手机端自动适配，底部导航切换板块。</small>
               <div class="intro-shot-lines"><i></i><i></i><i></i></div>
               <div class="intro-shot-chips"><span class="on">关于</span><span>作品</span><span>笔记</span><span>更多</span></div>
             </div>
@@ -549,7 +565,7 @@ html.intro-root[data-intro-theme="dark"]{
             <div class="intro-shot-bar"><i></i><i></i><i></i><span>后台 · 装修中心</span></div>
             <div class="intro-shot-body">
               <b>装修中心</b>
-              <small>主色、背景、圆角、板块显隐都在这里调，改完前台立刻生效。</small>
+              <small>主色、背景、圆角与板块显隐在此调整，保存后前台立即生效。</small>
               <div class="intro-shot-chips"><span class="on">配色</span><span>背景</span><span>排版</span><span>板块</span></div>
               <div class="intro-shot-lines"><i></i><i></i><i></i></div>
             </div>
@@ -562,8 +578,8 @@ html.intro-root[data-intro-theme="dark"]{
     <section class="intro-section" id="use-cases">
       <div class="intro-section-head">
         <p class="intro-overline">MAKE IT YOUR OWN</p>
-        <h2>先想好你要展示什么</h2>
-        <p>每个人的主页用途都不一样。点选一个方向，看看 DSJIE. 个人主页能如何组织你的内容。</p>
+        <h2>适用场景</h2>
+        <p>选择一个方向，查看对应的内容组织方式。</p>
       </div>
       <div class="intro-usecase">
         <div class="intro-usecase-tabs" role="group" aria-label="选择主页用途">
@@ -574,8 +590,8 @@ html.intro-root[data-intro-theme="dark"]{
         <div class="intro-usecase-panel" aria-live="polite">
           <div class="intro-usecase-copy">
             <small data-usecase-field="kicker">CREATOR / PORTFOLIO</small>
-            <h3 data-usecase-field="title">让作品、技能与联系方式一目了然</h3>
-            <p data-usecase-field="description">把项目介绍、封面和技能放在同一个主页。访客能快速了解你做过什么，也能找到你的社交与联系入口。</p>
+            <h3 data-usecase-field="title">作品、技能与联系方式集中展示</h3>
+            <p data-usecase-field="description">项目介绍、封面与技能放在同一主页，访客可快速了解作品并找到联系入口。</p>
             <div class="intro-usecase-tags" data-usecase-tags>
               <span>作品</span><span>技能</span><span>联系方式</span>
             </div>
@@ -589,44 +605,44 @@ html.intro-root[data-intro-theme="dark"]{
             </div>
           </div>
         </div>
-        <p class="intro-usecase-note">交互体验仅用于预览，不会更改站点设置</p>
+        <p class="intro-usecase-note">仅为预览，不会更改站点设置</p>
       </div>
     </section>
 
     <section class="intro-section intro-modules" id="modules">
       <div class="intro-section-head">
         <p class="intro-overline">YOUR CONTENT, ORGANIZED</p>
-        <h2>十一个板块，覆盖主页日常展示</h2>
-        <p>从认识你、浏览作品，到获取资源和联系交流，内容按清晰的主题分区呈现。</p>
+        <h2>十一个板块</h2>
+        <p>内容按主题分区，各板块可单独开关。</p>
       </div>
       <div class="intro-module-grid">
-        <article class="intro-module"><span class="intro-module-num">01</span><div><h3>关于</h3><p>介绍个人信息、兴趣与技能，可展示技能标签、雷达图、近期状态、生日信息和访问热力图。适合所有人，是主页的门面。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">02</span><div><h3>作品</h3><p>整理项目介绍、封面、说明与标签，访客可以查看作品详情并前往相关链接。适合开发者、设计师、创作者放项目。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">03</span><div><h3>笔记</h3><p>发布文章与经验记录，支持站内阅读，并可通过 RSS 订阅公开笔记。适合爱写教程、经验、随笔的人。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">04</span><div><h3>图库</h3><p>集中展示图片内容，适合记录摄影、设计和日常创作。适合摄影、绘画、cos 等图片型创作者。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">05</span><div><h3>动态</h3><p>发布简短近况和更新，让主页除了长期内容也能呈现近期活动。适合想让主页保持「活着」的人，一句话就能发。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">06</span><div><h3>友链</h3><p>展示朋友或常访问的网站，补充名称、简介与站点地址。适合有朋友圈子、想互推的站长。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">07</span><div><h3>下载</h3><p>整理可供访客获取的文件与资源，并通过后台维护对应信息。适合分享工具、素材、安装包的人。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">08</span><div><h3>留言</h3><p>为访客提供留言交流入口，站长可以在后台查看和管理留言。适合想和访客互动的人。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">09</span><div><h3>App</h3><p>展示应用介绍与下载入口，让个人开发的应用也有专属展示位置。适合自己做了应用想推广的人。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">10</span><div><h3>年度回顾</h3><p>自动统计这一年发了多少笔记、作品、动态，热门内容和访问热力图一页看全，还能生成分享长图。适合年底想晒一晒的人。</p></div></article>
-        <article class="intro-module"><span class="intro-module-num">11</span><div><h3>版权</h3><p>展示版权与站点相关信息，并可提供隐私说明入口及说明文字。适合在意版权与隐私说明的站长。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">01</span><div><h3>关于</h3><p>个人信息、兴趣与技能，含技能标签、雷达图、近期状态、生日与访问热力图。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">02</span><div><h3>作品</h3><p>项目介绍、封面、说明与标签，访客可查看详情并打开相关链接。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">03</span><div><h3>笔记</h3><p>文章与经验记录，支持站内阅读与 RSS 订阅。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">04</span><div><h3>图库</h3><p>集中展示摄影、设计等图片作品。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">05</span><div><h3>动态</h3><p>发布简短近况与更新，一句话即可发布。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">06</span><div><h3>友链</h3><p>展示朋友或常访问的网站，含名称、简介与地址。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">07</span><div><h3>下载</h3><p>提供文件与资源下载，后台维护说明信息。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">08</span><div><h3>留言</h3><p>访客留言入口，站长在后台查看与管理。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">09</span><div><h3>App</h3><p>应用介绍与下载入口。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">10</span><div><h3>年度回顾</h3><p>自动统计全年笔记、作品与动态，含热门内容、访问热力图，可生成分享长图。</p></div></article>
+        <article class="intro-module"><span class="intro-module-num">11</span><div><h3>版权</h3><p>版权与站点信息，含隐私说明入口。</p></div></article>
       </div>
     </section>
 
     <section class="intro-section">
       <div class="intro-section-head">
         <p class="intro-overline">BUILT FOR DAILY USE</p>
-        <h2>展示之外，也考虑维护与访客体验</h2>
-        <p>常用内容、外观和站点维护能力都能在后台找到对应入口。</p>
+        <h2>维护与访客功能</h2>
+        <p>内容、外观与站点维护均在后台操作。</p>
       </div>
       <div class="intro-operations">
-        <article class="intro-operation"><b>内容持续更新</b><p>通过后台管理站点资料、各板块内容和访客留言，不必每次改内容都直接编辑页面代码。</p></article>
-        <article class="intro-operation"><b>外观按需调整</b><p>在装修中心设置整站主色、背景、圆角、内容密度、板块显示状态与标题。</p></article>
-        <article class="intro-operation"><b>音乐与歌词</b><p>管理播放器曲目和 LRC 歌词；访客可在浏览主页时播放音乐并查看同步歌词。</p></article>
-        <article class="intro-operation"><b>查找与订阅</b><p>访客可以用 Ctrl + K（Mac 上为 ⌘ + K）搜索公开内容，也可通过 RSS 订阅笔记。</p></article>
-        <article class="intro-operation"><b>隐私与统计</b><p>提供隐私说明和匿名统计设置，可配置数据保留时间及访客退出统计入口。</p></article>
-        <article class="intro-operation"><b>站点维护工具</b><p>后台提供备份恢复、站点体检、账号管理和版本更新检查。</p></article>
+        <article class="intro-operation"><b>内容持续更新</b><p>在后台管理站点资料、各板块内容与留言，无需改代码。</p></article>
+        <article class="intro-operation"><b>外观按需调整</b><p>装修中心设置主色、背景、圆角、内容密度、板块显隐与标题。</p></article>
+        <article class="intro-operation"><b>音乐与歌词</b><p>管理曲目与 LRC 歌词；访客可播放音乐并查看同步歌词。</p></article>
+        <article class="intro-operation"><b>查找与订阅</b><p>Ctrl + K（Mac 为 ⌘ + K）搜索公开内容，RSS 订阅笔记。</p></article>
+        <article class="intro-operation"><b>隐私与统计</b><p>隐私说明与匿名统计设置，可配置保留时长与退出统计入口。</p></article>
+        <article class="intro-operation"><b>站点维护工具</b><p>备份恢复、站点体检、账号管理与版本更新检查。</p></article>
       </div>
     </section>
 
@@ -635,12 +651,12 @@ html.intro-root[data-intro-theme="dark"]{
         <div class="intro-manage-copy">
           <p class="intro-overline">ADMIN & APPEARANCE</p>
           <h2>后台管理内容，<br><span>装修中心管理外观</span></h2>
-          <p>从站点资料、作品和留言，到音乐曲目与站点备份，都可以在后台维护。装修中心还可设置整站主色、圆角、内容密度、板块显隐和板块标题。</p>
+          <p>站点资料、作品、留言、音乐与备份均在后台维护；装修中心设置主色、圆角、内容密度、板块显隐与标题。</p>
           <ul class="intro-checks">
             <li><b>✓</b><span>主色为空时使用默认黑白灰配色</span></li>
-            <li><b>✓</b><span>自定义主色会用于主题背景、文字和组件色</span></li>
-            <li><b>✓</b><span>访客自选配色仅保存在访客自己的浏览器</span></li>
-            <li><b>✓</b><span>备份恢复和版本检查集中管理</span></li>
+            <li><b>✓</b><span>自定义主色应用于背景、文字与组件</span></li>
+            <li><b>✓</b><span>访客自选配色仅保存在其浏览器中</span></li>
+            <li><b>✓</b><span>媒体库、留言审核、备份恢复与版本升级集中管理</span></li>
           </ul>
         </div>
         <div class="intro-admin" aria-label="可交互的装修中心界面示意" data-radius="medium" data-density="relaxed" data-modules="custom">
@@ -666,78 +682,98 @@ html.intro-root[data-intro-theme="dark"]{
     </section>
 
 
+    <section class="intro-section" id="admin">
+      <div class="intro-section-head">
+        <p class="intro-overline">ADMIN</p>
+        <h2>后台功能</h2>
+        <p>内容、外观与系统维护均在后台完成，手机与电脑均可操作。</p>
+      </div>
+      <div class="intro-detail-grid">
+        <article class="intro-detail"><h3>概览</h3><p>开站清单、快速发动态、本周小结与待处理留言集中显示。示例内容可一键清空。</p></article>
+        <article class="intro-detail"><h3>内容管理</h3><p>作品、笔记、图库、动态、下载、友链、App 与关于我在此维护，支持草稿、定时发布与回收站恢复。</p></article>
+        <article class="intro-detail"><h3>装修中心</h3><p>主题包、主色、背景、圆角、板块显隐与标题在此设置，保存后前台立即生效。</p></article>
+        <article class="intro-detail"><h3>媒体库</h3><p>图片、音乐、歌词、视频与下载文件统一管理，按类型与来源筛选；点击可预览并查看文件信息与引用位置。</p></article>
+        <article class="intro-detail"><h3>音乐</h3><p>添加曲目时可同时上传歌词与封面，无歌词可留空；编辑时可补传或替换。</p></article>
+        <article class="intro-detail"><h3>留言与友链</h3><p>留言审核、回复与垃圾拦截记录；友链申请审核与失效检测。</p></article>
+        <article class="intro-detail"><h3>数据洞察</h3><p>访问趋势、热门内容与年度回顾统计，浏览数与热力图口径一致。</p></article>
+        <article class="intro-detail"><h3>系统</h3><p>备份恢复（恢复前预览）、SEO 设置、性能体检、版本升级与账号安全。</p></article>
+      </div>
+    </section>
+
     <section class="intro-section" id="details">
       <div class="intro-section-head">
         <p class="intro-overline">FEATURE DETAILS</p>
-        <h2>功能细说，不吹牛</h2>
-        <p>下面都是现在版本里真实有的功能，装好就能用。</p>
+        <h2>功能详情</h2>
+        <p>以下为当前版本已提供的功能。</p>
       </div>
       <div class="intro-detail-grid">
-        <article class="intro-detail"><h3>✍️ 内容创作</h3><p>发东西尽量简单：只填标题正文就能发，草稿自动保存。</p><ul>
+        <article class="intro-detail"><h3>✍️ 内容创作</h3><p>填写标题与正文即可发布，草稿自动保存。</p><ul>
           <li><b>✓</b><span>作品 / 笔记 / 图库 / 动态 / 下载 / 友链，分类、精选、定时发布</span></li>
           <li><b>✓</b><span>Markdown 导入、媒体库复用图片、老素材自动扫描补录</span></li>
           <li><b>✓</b><span>笔记目录、阅读时间、相关推荐、版本历史可回滚</span></li>
-          <li><b>✓</b><span>图库大图显示拍摄信息（相机、光圈、快门），不显示位置</span></li>
-          <li><b>✓</b><span>音乐播放器 + LRC 同步歌词，点封面看歌词</span></li></ul></article>
-        <article class="intro-detail"><h3>🎨 装修中心</h3><p>外观不用写代码，后台拖一拖、点一点就行。</p><ul>
-          <li><b>✓</b><span>四个主题包一键换装，可撤销；主色、圆角、密度自由调</span></li>
-          <li><b>✓</b><span>全站背景图 + 模糊/面板透明度滑杆，手机电脑都透得出来</span></li>
+          <li><b>✓</b><span>图库大图显示拍摄信息（相机、光圈、快门），不显示位置信息</span></li>
+          <li><b>✓</b><span>音乐播放器 + LRC 同步歌词，点封面看歌词</span></li><li><b>✓</b><span>访问热力图整年一屏，点格子看当天访问次数</span></li><li><b>✓</b><span>链接带板块锚点，刷新或分享后直达对应板块</span></li></ul></article>
+        <article class="intro-detail"><h3>🎨 装修中心</h3><p>外观在后台调整，无需写代码。</p><ul>
+          <li><b>✓</b><span>四个主题包一键切换，可撤销；主色、圆角、密度可调</span></li>
+          <li><b>✓</b><span>全站背景图与模糊/面板透明度滑杆，手机与电脑均生效</span></li>
           <li><b>✓</b><span>板块显隐、板块标题（中英文）、节日主题自动装饰</span></li>
-          <li><b>✓</b><span>11 个视觉特效，访客在外观设置里自己开关</span></li>
-          <li><b>✓</b><span>生日彩蛋：倒计时、生肖小动物蛋糕、生日纸屑</span></li></ul></article>
-        <article class="intro-detail"><h3>💬 互动</h3><p>访客不只是看，还能留言、订阅、串门。</p><ul>
-          <li><b>✓</b><span>留言身份徽标：站长蓝标、开发者金标，冒充不了</span></li>
+          <li><b>✓</b><span>10 个视觉特效，支持季节自动开关，访客可自行开关</span></li>
+          <li><b>✓</b><span>生日倒计时、生肖小动物蛋糕、生日纸屑</span></li><li><b>✓</b><span>卡片为细边框半透明毛玻璃，背景图可透出</span></li><li><b>✓</b><span>加载屏显示头像与站名；访客可清除本地记录</span></li></ul></article>
+        <article class="intro-detail"><h3>💬 互动</h3><p>留言、订阅与友链互动。</p><ul>
+          <li><b>✓</b><span>留言身份徽标：站长蓝标、开发者金标，无法冒充</span></li>
           <li><b>✓</b><span>邮箱订阅更新（带摘要封面）、留言回复邮件提醒、可退订</span></li>
           <li><b>✓</b><span>友链申请审核、友链失效检测、友链最新动态聚合</span></li>
-          <li><b>✓</b><span>点赞、分享卡片、Ctrl + K 全站搜索、RSS</span></li></ul></article>
-        <article class="intro-detail"><h3>🗄️ 数据与备份</h3><p>数据就是站里的文件，搬家备份都简单。</p><ul>
-          <li><b>✓</b><span>不用数据库，内容存在 JSON 文件里，拷走就是备份</span></li>
+          <li><b>✓</b><span>点赞、分享卡片、Ctrl + K 全站搜索、RSS</span></li><li><b>✓</b><span>带链接留言先审后发，垃圾留言自动拦截</span></li></ul></article>
+        <article class="intro-detail"><h3>🗄️ 数据与备份</h3><p>数据为站点内文件，备份与迁移简单。</p><ul>
+          <li><b>✓</b><span>无需数据库，内容存于 JSON 文件，复制文件即可备份</span></li>
           <li><b>✓</b><span>自动备份到邮箱（每天/每周）、恢复前先预览再确认</span></li>
           <li><b>✓</b><span>回收站 7 天可恢复、数据导入导出、部署体检</span></li>
           <li><b>✓</b><span>后台一键检查更新升级，数据和上传文件不被覆盖</span></li></ul></article>
-        <article class="intro-detail"><h3>⚡ 性能与 SEO</h3><p>小站也要快，也要能被搜到。</p><ul>
-          <li><b>✓</b><span>PWA：装到手机/电脑桌面，离线有提示页不白屏</span></li>
+        <article class="intro-detail"><h3>⚡ 性能与 SEO</h3><p>加载速度与搜索引擎收录。</p><ul>
+          <li><b>✓</b><span>PWA：可安装到桌面，离线时显示提示页</span></li>
           <li><b>✓</b><span>图片懒加载 + Logo 占位、缩略图、首页短缓存</span></li>
           <li><b>✓</b><span>SEO 标题/描述/分享图、sitemap、结构化数据</span></li>
-          <li><b>✓</b><span>中英日韩四语言界面，访客自己切换</span></li></ul></article>
-        <article class="intro-detail"><h3>🔒 隐私与安全</h3><p>统计克制，账号有两把锁可选。</p><ul>
+          <li><b>✓</b><span>中、英、日、韩四语言界面，访客可切换</span></li></ul></article>
+        <article class="intro-detail"><h3>🔒 隐私与安全</h3><p>匿名统计与账号安全。</p><ul>
           <li><b>✓</b><span>匿名访问统计，可设保留天数，访客可退出统计</span></li>
-          <li><b>✓</b><span>后台双方式登录：密码或动态码二选一，失败限流</span></li>
+          <li><b>✓</b><span>后台两种登录方式：密码或动态码，失败次数受限</span></li>
           <li><b>✓</b><span>数据目录禁止直读、上传图片剥除定位等元数据</span></li>
-          <li><b>✓</b><span>隐私说明页写清采集什么、存多久</span></li></ul></article>
+          <li><b>✓</b><span>隐私说明页列明记录内容与保存时长</span></li></ul></article>
       </div>
     </section>
 
     <section class="intro-section" id="compare">
       <div class="intro-section-head">
         <p class="intro-overline">COMPARISON</p>
-        <h2>和同类比一比</h2>
-        <p>各有适合的人，DSJIE 适合想要「好看、好管、不折腾」个人主页的人。</p>
+        <h2>与同类方案对比</h2>
+        <p>DSJIE 适合需要长期维护、又不想频繁改代码的个人主页。</p>
       </div>
       <div class="intro-table-wrap"><table class="intro-table">
-        <thead><tr><th></th><th>静态主页模板</th><th>博客系统</th><th>DSJIE 个人主页</th></tr></thead>
+        <thead><tr><th></th><th>DSJIE 个人主页</th><th>静态主页模板</th><th>博客系统</th></tr></thead>
         <tbody>
-          <tr><td>改内容</td><td>改代码重新上传</td><td>后台写文章</td><td class="yes">后台改，板块化展示</td></tr>
-          <tr><td>数据库</td><td>不需要</td><td>通常要 MySQL</td><td class="yes">不需要，JSON 文件</td></tr>
-          <tr><td>外观</td><td>好看但难改</td><td>换主题、装插件</td><td class="yes">装修中心 + 主题包一键换</td></tr>
-          <tr><td>定位</td><td>一张名片页</td><td>以文章为中心</td><td class="yes">作品/笔记/图库/动态全在一个主页</td></tr>
-          <tr><td>维护</td><td>手动更新文件</td><td>升级+插件兼容</td><td class="yes">后台一键升级，自动备份到邮箱</td></tr>
-          <tr><td>适合谁</td><td>只放链接的人</td><td>专心写博客的人</td><td class="yes">想长期经营个人主页的人</td></tr>
+          <tr><td>改内容</td><td class="yes">后台改，板块化展示</td><td>改代码重新上传</td><td>后台写文章</td></tr>
+          <tr><td>数据库</td><td class="yes">不需要，JSON 文件</td><td>不需要</td><td>通常要 MySQL</td></tr>
+          <tr><td>外观</td><td class="yes">装修中心 + 主题包一键换</td><td>好看但难改</td><td>换主题、装插件</td></tr>
+          <tr><td>定位</td><td class="yes">作品、笔记、图库、动态集中在一个主页</td><td>一张名片页</td><td>以文章为中心</td></tr>
+          <tr><td>维护</td><td class="yes">后台一键升级，自动备份到邮箱</td><td>手动更新文件</td><td>升级+插件兼容</td></tr>
+          <tr><td>适合谁</td><td class="yes">长期维护个人主页的用户</td><td>只放链接的人</td><td>专心写博客的人</td></tr>
         </tbody>
       </table></div>
+      <p class="intro-table-hint">手机端可左右滑动查看完整表格。</p>
     </section>
 
     <section class="intro-section" id="changelog">
       <div class="intro-section-head">
         <p class="intro-overline">WHAT'S NEW</p>
-        <h2>最近更新了什么</h2>
+        <h2>更新日志</h2>
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.14</b><small>最新版</small></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.15</b><small>最新版</small></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.14</b></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
         <article class="intro-log-item"><div><b>V2.8.13</b></div><p>开站清单、四个一键主题包、订阅邮件摘要封面、年度回顾分享长图、清除本地记录，介绍页与安装完成页焕新，并集中修复缓存、图片占位、留言计数、删除确认、SEO、空板块、备份预览与隐私说明等细节。</p></article>
         <article class="intro-log-item"><div><b>V2.8.12</b></div><p>PWA 优化（装到桌面、离线提示）、相册拍摄信息、年度回顾板块、媒体库老素材自动补录、背景模糊/透明度调节，后台设置去重。</p></article>
-        <article class="intro-log-item"><div><b>V2.8.11</b></div><p>昵称与站点名分开、生日生肖小动物、11 个 JS 视觉特效、订阅退订入口、小米橙配色。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.11</b></div><p>昵称与站点名分开、生日生肖小动物、10 个 JS 视觉特效 + 季节自动、订阅退订入口、小米橙配色。</p></article>
         <article class="intro-log-item"><div><b>V2.8.10</b></div><p>后台切换更顺滑、导航水滴滑块、全站细节打磨、多语言补齐英日韩。</p></article>
         <article class="intro-log-item"><div><b>V2.8.6</b><small>大整理</small></div><p>后台重做为 7 组导航、概览页、全局搜索、分享卡片、自动备份到邮箱、访客订阅、两步验证。老站数据零迁移。</p></article>
       </div>
@@ -747,34 +783,34 @@ html.intro-root[data-intro-theme="dark"]{
       <div class="intro-section-head">
         <p class="intro-overline">FAQ</p>
         <h2>常见问题</h2>
-        <p>装之前最常被问的几件事。</p>
+        <p>安装前的常见问题。</p>
       </div>
       <div class="intro-faq intro-faq-wide">
-        <details><summary>需要数据库吗？虚拟主机能跑吗？</summary><p>不需要数据库，也不需要 Composer。只要 PHP 8.0+ 的空间（虚拟主机、宝塔服务器都行），把文件传上去打开域名，按安装向导填几项就能用。</p></details>
-        <details><summary>手机上能管理吗？</summary><p>能。后台手机端有底部导航，滑动切换模块，发动态、传图、回留言、装修都能在手机上做；前台也能装成 PWA 放到桌面。</p></details>
-        <details><summary>我的数据存在哪？搬家麻烦吗？</summary><p>内容存在站点目录的 JSON 文件里，图片在 uploads 文件夹。搬家就是把整个目录拷过去；后台还能自动备份到邮箱，恢复前先预览。</p></details>
-        <details><summary>怎么升级？会不会把内容冲掉？</summary><p>后台「系统 → 版本升级」一键升级，或手动上传升级包。升级包不包含你的数据和上传文件，正常升级内容、账号、设置都保留。升级前建议先备份。</p></details>
-        <details><summary>主题怎么换？不会代码能装修吗？</summary><p>装修中心有四个主题包一键换装，也能自己调主色、背景图、模糊透明度、圆角和板块显隐，拖滑杆实时预览，不用写代码。</p></details>
-        <details><summary>能商用吗？</summary><p>个人和商业场景都可以使用，具体以仓库里的 LICENSE 许可文件为准；保留版权信息即可。觉得好用欢迎在后台概览里支持开发者。</p></details>
-        <details><summary>板块太多用不上怎么办？</summary><p>新装默认只开核心板块，其余在装修中心一键开关；空板块还会自动隐藏，有内容了自动出现。</p></details>
+        <details><summary>需要数据库吗？虚拟主机能跑吗？</summary><p>不需要。PHP 8.0+ 空间即可（虚拟主机、宝塔服务器均可），上传文件后按安装向导填写即可。</p></details>
+        <details><summary>手机上能管理吗？</summary><p>可以。后台手机端支持底部导航与滑动切换，发动态、传图、回留言、装修均可完成；前台可安装为 PWA。</p></details>
+        <details><summary>我的数据存在哪？搬家麻烦吗？</summary><p>内容存于站点目录的 JSON 文件，图片在 uploads 文件夹。迁移时复制整个目录即可；后台支持自动备份到邮箱，恢复前可预览。</p></details>
+        <details><summary>怎么升级？会不会把内容冲掉？</summary><p>后台「系统 → 版本升级」一键升级，或手动上传升级包。升级包不含数据与上传文件，内容、账号与设置均保留。升级前请先备份。</p></details>
+        <details><summary>主题怎么换？不会代码能装修吗？</summary><p>装修中心提供四个主题包一键切换，也可调整主色、背景图、模糊与透明度、圆角和板块显隐，实时预览，无需写代码。</p></details>
+        <details><summary>能商用吗？</summary><p>个人与商业场景均可使用，具体以仓库 LICENSE 为准，并保留版权信息。</p></details>
+        <details><summary>板块太多用不上怎么办？</summary><p>新装默认只开启核心板块，其余在装修中心开关；空板块自动隐藏，有内容后自动显示。</p></details>
       </div>
     </section>
     <section class="intro-start" id="start">
       <div class="intro-section-head">
         <p class="intro-overline">GET STARTED</p>
-        <h2>部署后，逐步填充你的主页</h2>
-        <p>项目使用 PHP 和本地数据文件，不依赖 MySQL；按照安装向导配置后即可进入后台维护内容。</p>
+        <h2>开始使用</h2>
+        <p>PHP + 本地数据文件，不依赖 MySQL。完成安装向导后即可在后台维护内容。</p>
       </div>
       <div class="intro-steps">
-        <article class="intro-step"><span class="intro-step-number">01</span><h3>准备 PHP 环境</h3><p>PHP 8.0+ 推荐；准备网站目录和对应的文件读写权限。</p></article>
-        <article class="intro-step"><span class="intro-step-number">02</span><h3>安装并完善内容</h3><p>上传源码、完成安装，然后在后台设置个人介绍、技能和各类内容。</p></article>
-        <article class="intro-step"><span class="intro-step-number">03</span><h3>调整并发布</h3><p>设置配色和板块显示，在手机与桌面端检查页面后分享主页。</p></article>
+        <article class="intro-step"><span class="intro-step-number">01</span><h3>准备 PHP 环境</h3><p>PHP 8.0+；准备网站目录及文件读写权限。</p></article>
+        <article class="intro-step"><span class="intro-step-number">02</span><h3>安装并完善内容</h3><p>上传源码并完成安装，在后台填写介绍、技能与内容。</p></article>
+        <article class="intro-step"><span class="intro-step-number">03</span><h3>调整并发布</h3><p>设置配色与板块显示，检查手机与桌面端效果后发布。</p></article>
       </div>
       <div class="intro-cta">
-        <div><p class="intro-overline">MAKE IT YOURS</p><h2>准备好搭建自己的主页了吗？</h2><p>先了解真实功能，再按指南开始部署。</p></div>
+        <div><p class="intro-overline">MAKE IT YOURS</p><h2>开始搭建你的主页</h2><p>查看功能说明后，按安装指南部署。</p></div>
         <div class="intro-actions">
           <a class="intro-button intro-button-primary" href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载源码包</a>
-          <a class="intro-button" href="/">返回首页</a>
+          <a class="intro-button" href="../">返回首页</a>
           <a class="intro-button" href="#deployment">阅读安装指南</a>
         </div>
       </div>
@@ -783,8 +819,8 @@ html.intro-root[data-intro-theme="dark"]{
     <section class="intro-section intro-install" id="deployment">
       <div class="intro-install-hero">
         <p class="intro-overline">INSTALLATION & DEPLOYMENT</p>
-        <h2>一步一步，把主页部署起来</h2>
-        <p>新站按首次安装步骤操作；已有站点请看升级部分。项目不需要 MySQL 或 Composer，部署完成后即可通过后台管理主页内容。</p>
+        <h2>安装指南</h2>
+        <p>新站按首次安装步骤操作，已有站点见升级部分。无需 MySQL 或 Composer。</p>
         <div class="intro-install-facts" aria-label="部署环境要求">
           <span><b>PHP</b> 8.0+</span>
           <span><b>数据库</b> 不需要 MySQL</span>
@@ -795,8 +831,8 @@ html.intro-root[data-intro-theme="dark"]{
         </div>
       </div>
       <div class="intro-install-paths" aria-label="选择部署类型">
-        <a class="intro-install-path" href="#first-install"><small>新站点 · 首次部署</small><b>从安装包开始搭建</b><span>查看环境准备与首次安装步骤 →</span></a>
-        <a class="intro-install-path" href="#upgrade"><small>已有站点 · 版本升级</small><b>先备份，再安全覆盖</b><span>查看升级前检查与操作流程 →</span></a>
+        <a class="intro-install-path" href="#first-install"><small>新站点 · 首次部署</small><b>首次安装</b><span>查看环境准备与首次安装步骤 →</span></a>
+        <a class="intro-install-path" href="#upgrade"><small>已有站点 · 版本升级</small><b>备份后覆盖升级</b><span>查看升级前检查与操作流程 →</span></a>
       </div>
       <div class="intro-install-layout">
         <nav class="intro-toc" aria-label="安装指南目录">
@@ -813,14 +849,14 @@ html.intro-root[data-intro-theme="dark"]{
           <section class="intro-guide-part" id="requirements">
             <p class="intro-overline">01 · BEFORE YOU START</p>
             <h3>环境与准备</h3>
-            <p>先准备可运行 PHP 的网站空间或服务器，并确认可以上传文件、修改目录权限和访问站点管理面板。</p>
+            <p>准备可运行 PHP 的空间或服务器，并确认可上传文件、修改目录权限。</p>
             <div class="intro-requirements">
               <div class="intro-requirement"><b>PHP</b><span>建议 PHP 8.0 或更高版本</span></div>
               <div class="intro-requirement"><b>数据库</b><span>不需要 MySQL，也不需要 Composer</span></div>
               <div class="intro-requirement"><b>建议扩展</b><span>fileinfo、openssl、mbstring、curl、gd</span></div>
               <div class="intro-requirement"><b>安装包</b><span>从 GitHub Releases 下载通用 ZIP 包</span></div>
             </div>
-            <p>缺少部分建议扩展时，相关功能可能回退或不可用；例如 GD 用于图片处理，cURL 缺失时更新检查会尝试 HTTPS Stream。</p>
+            <p>缺少建议扩展时，相关功能可能不可用：GD 用于图片处理；cURL 缺失时，更新检查改用 HTTPS Stream。</p>
           </section>
 
           <section class="intro-guide-part" id="first-install">
@@ -828,63 +864,63 @@ html.intro-root[data-intro-theme="dark"]{
             <h3>首次部署</h3>
             <ol class="intro-guide-steps">
               <li><b>下载并解压</b><span>从 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载最新版 <code>dsjie-universal-&lt;版本&gt;.zip</code>，在本地解压。</span></li>
-              <li><b>上传到网站根目录</b><span>把解压后的程序文件上传到网站根目录，也就是 <code>index.php</code> 所在的目录。</span></li>
-              <li><b>打开你的域名</b><span>首次访问会进入 <code>install.php</code> 安装向导，按页面提示填写站点名称、管理员账号和密码。</span></li>
-              <li><b>登录后台检查</b><span>安装完成后进入 <code>/admin/</code>，确认站点可以正常访问。项目没有通用默认管理员密码。</span></li>
+              <li><b>上传到网站根目录</b><span>将解压后的程序文件上传到网站根目录（<code>index.php</code> 所在目录）。</span></li>
+              <li><b>打开你的域名</b><span>首次访问进入 <code>install.php</code> 安装向导，按提示填写站点名称、管理员账号和密码。</span></li>
+              <li><b>登录后台检查</b><span>安装后进入 <code>/admin/</code> 确认可正常登录。本项目没有默认管理员密码。</span></li>
             </ol>
-            <div class="intro-callout"><b>密码建议</b><span>设置至少 6 位密码，建议使用更长且未在其他网站使用过的唯一密码。</span></div>
+            <div class="intro-callout"><b>密码建议</b><span>密码至少 6 位，建议使用更长、且未在其他网站使用过的密码。</span></div>
           </section>
 
           <section class="intro-guide-part" id="permissions">
             <p class="intro-overline">03 · FILE PERMISSIONS</p>
             <h3>确认运行目录可写</h3>
-            <p>PHP 网站运行用户需要对以下目录有适当写入权限。首次访问时部分目录会自动创建，但服务器仍需允许 PHP 写入。</p>
+            <p>PHP 运行用户需对以下目录有写入权限。部分目录会在首次访问时自动创建。</p>
             <div class="intro-code-pills"><code>data/</code><code>uploads/</code><code>files/</code></div>
-            <p>宝塔等面板环境中，常见 PHP-FPM 用户为 <code>www</code>。请按服务器实际运行用户设置属主和权限。不要把目录设为 <code>777</code>；项目提供 <code>fixperm.sh</code> 作为权限辅助脚本。</p>
+            <p>宝塔环境中 PHP-FPM 用户通常为 <code>www</code>，请按实际运行用户设置属主与权限，不要设为 <code>777</code>。可用项目提供的 <code>fixperm.sh</code> 辅助设置。</p>
           </section>
 
           <section class="intro-guide-part" id="server-rules">
             <p class="intro-overline">04 · SERVER PROTECTION</p>
             <h3>补充 Web 服务器安全规则</h3>
-            <p>Apache 环境使用项目提供的 <code>data/.htaccess</code> 保护数据目录。Nginx 不读取 <code>.htaccess</code>，可在站点配置中添加以下规则：</p>
+            <p>Apache 使用项目提供的 <code>data/.htaccess</code> 保护数据目录。Nginx 不读取该文件，请在站点配置中添加：</p>
             <pre><code>location ^~ /data/ { deny all; }
 location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
-            <p>还要确认 <code>uploads/</code> 与 <code>files/</code> 中的 PHP 文件不会被服务器执行。</p>
+            <p>另请确认 <code>uploads/</code> 与 <code>files/</code> 中的 PHP 文件不会被执行。</p>
           </section>
 
           <section class="intro-guide-part" id="after-install">
             <p class="intro-overline">05 · AFTER INSTALL</p>
-            <h3>安装完成后建议做这些</h3>
+            <h3>安装完成后</h3>
             <ul class="intro-after-list">
-              <li>删除安装向导 <code>install.php</code>，或按服务器策略限制访问。</li>
-              <li>登录后台，把示例资料替换成自己的简介、作品、笔记和联系方式。</li>
-              <li>前往装修中心设置主色、背景和要显示的板块。</li>
+              <li>删除 <code>install.php</code>，或限制其访问。</li>
+              <li>登录后台，将示例资料替换为自己的简介、作品、笔记与联系方式。</li>
+              <li>在装修中心设置主色、背景与显示板块。</li>
               <li>查看隐私说明及匿名统计设置。</li>
-              <li>创建站点备份，并保存到网站目录之外。</li>
+              <li>创建备份并保存到网站目录之外。</li>
             </ul>
           </section>
 
           <section class="intro-guide-part" id="upgrade">
             <p class="intro-overline">06 · EXISTING SITE</p>
             <h3>已有站点如何升级</h3>
-            <p>升级前先备份，再用同一份通用 ZIP 覆盖程序文件。升级包不包含站点真实的 <code>data/</code>、<code>uploads/</code>、<code>files/</code> 和 <code>config.php</code>，正常覆盖不会替换这些数据。</p>
+            <p>升级前先备份，再用通用 ZIP 覆盖程序文件。升级包不含 <code>data/</code>、<code>uploads/</code>、<code>files/</code> 与 <code>config.php</code>，覆盖不会替换这些数据。</p>
             <ol class="intro-guide-steps">
-              <li><b>先创建备份</b><span>从后台「备份恢复」创建备份，并下载保存到站点目录之外。</span></li>
-              <li><b>上传并覆盖</b><span>下载 Releases 中的新版本 ZIP，解压后覆盖到原网站根目录；不要先删除整个网站目录。</span></li>
-              <li><b>检查新版本</b><span>访问前台和后台，确认页面正常，再查看版本号。</span></li>
+              <li><b>先创建备份</b><span>在后台「备份恢复」创建备份，下载保存到站点目录之外。</span></li>
+              <li><b>上传并覆盖</b><span>下载新版本 ZIP，解压后覆盖原网站根目录；不要先删除整个目录。</span></li>
+              <li><b>检查新版本</b><span>访问前台与后台，确认页面正常并核对版本号。</span></li>
             </ol>
-            <div class="intro-callout"><b>重要</b><span>若某个版本的更新说明明确要求数据迁移，请以该版本说明为准。</span></div>
+            <div class="intro-callout"><b>重要</b><span>如某版本说明要求数据迁移，以该版本说明为准。</span></div>
           </section>
 
           <section class="intro-guide-part" id="troubleshooting">
             <p class="intro-overline">07 · TROUBLESHOOTING</p>
             <h3>常见问题</h3>
             <div class="intro-faq">
-              <details><summary>打开首页，提示还没安装好 / 安装失败</summary><p>多半是文件没传全，或者网站目录不让程序写文件。先确认压缩包里的文件都传上去了，再到面板里把网站目录的权限放开，然后刷新重试。</p><details><summary>技术详情</summary><p>检查网站根目录与 <code>data/</code>、<code>uploads/</code>、<code>files/</code> 是否对 PHP 运行用户（如宝塔的 <code>www</code>）可写；确认源码包完整上传，也可执行一次 <code>sh fixperm.sh</code> 修权限。</p></details></details>
-              <details><summary>后台登录成功，又被踢回登录页</summary><p>通常是服务器记不住你的登录状态。先换个浏览器试试、确认没禁用 Cookie；还不行就联系主机商检查服务器设置。</p><details><summary>技术详情</summary><p>多与 PHP Session 目录不可写有关：检查 <code>session.save_path</code> 是否存在且对 PHP 运行用户可写，必要时联系主机商。</p></details></details>
-              <details><summary>图片或音频传不上去</summary><p>先看文件是不是太大了，再看上传目录有没有写权限。把文件压小一点再传，往往就好了。</p><details><summary>技术详情</summary><p>检查 <code>uploads/</code> 写入权限，以及 PHP 的 <code>upload_max_filesize</code> 和 <code>post_max_size</code> 上限，改完重启 PHP。</p></details></details>
-              <details><summary>升级完了，页面看起来还是旧样子</summary><p>多半是浏览器还记着旧文件。强制刷新一次（电脑按 Ctrl+F5，手机清一下浏览器缓存）再看。</p><details><summary>技术详情</summary><p>静态资源带版本号参数，一般会自动更新；若服务器开了 OPcache 且长时间不刷新，可在面板里重启 PHP 或清理 OPcache。</p></details></details>
-              <details><summary>订阅/留言的提醒邮件收不到</summary><p>先翻一下垃圾箱；还没有的话，多半是后台发信邮箱还没配好。去后台把发信设置填完整，再发一封测试邮件确认。</p><details><summary>技术详情</summary><p>检查后台 SMTP 服务器、端口、加密方式与授权码是否正确；确认订阅者已点确认链接（未确认不发提醒），且同一条内容只通知一次。</p></details></details>
+              <details><summary>打开首页，提示还没安装好 / 安装失败</summary><p>通常是文件未传全，或网站目录不可写。确认文件完整上传并放开目录权限后，刷新重试。</p><details><summary>技术详情</summary><p>检查网站根目录与 <code>data/</code>、<code>uploads/</code>、<code>files/</code> 是否对 PHP 运行用户（如宝塔的 <code>www</code>）可写；确认源码包完整上传，也可执行一次 <code>sh fixperm.sh</code> 修权限。</p></details></details>
+              <details><summary>后台登录成功，又被踢回登录页</summary><p>通常是服务器无法保存登录状态。先换浏览器并确认未禁用 Cookie；仍不行请联系主机商检查服务器设置。</p><details><summary>技术详情</summary><p>多与 PHP Session 目录不可写有关：检查 <code>session.save_path</code> 是否存在且对 PHP 运行用户可写，必要时联系主机商。</p></details></details>
+              <details><summary>图片或音频传不上去</summary><p>先确认文件大小，再检查上传目录写权限。压缩文件后重试。</p><details><summary>技术详情</summary><p>检查 <code>uploads/</code> 写入权限，以及 PHP 的 <code>upload_max_filesize</code> 和 <code>post_max_size</code> 上限，改完重启 PHP。</p></details></details>
+              <details><summary>升级完了，页面看起来还是旧样子</summary><p>通常是浏览器缓存了旧文件。强制刷新（电脑 Ctrl+F5，手机清理浏览器缓存）后重试。</p><details><summary>技术详情</summary><p>静态资源带版本号参数，一般会自动更新；若服务器开了 OPcache 且长时间不刷新，可在面板里重启 PHP 或清理 OPcache。</p></details></details>
+              <details><summary>订阅/留言的提醒邮件收不到</summary><p>先检查垃圾邮件箱；仍未收到，通常是后台发信邮箱未配置完整。补全设置后发送测试邮件确认。</p><details><summary>技术详情</summary><p>检查后台 SMTP 服务器、端口、加密方式与授权码是否正确；确认订阅者已点确认链接（未确认不发提醒），且同一条内容只通知一次。</p></details></details>
             </div>
           </section>
         </div>
@@ -899,7 +935,7 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
     </a>
     <span>本站用 DSJIE 搭建 · DSJIE 个人主页</span>
     <div class="intro-footer-links">
-      <a href="/">返回首页</a>
+      <a href="../">返回首页</a>
       <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载</a>
       <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
@@ -912,6 +948,8 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
     button.addEventListener('click', function(){
       var dark = document.documentElement.getAttribute('data-intro-theme') !== 'dark';
       document.documentElement.setAttribute('data-intro-theme', dark ? 'dark' : 'light');
+      var tc = document.getElementById('introThemeColor');
+      if (tc) tc.setAttribute('content', dark ? '#0a0a0a' : '#ffffff');
       try { localStorage.setItem('dsjie_theme', dark ? 'dark' : 'light'); } catch (e) {}
     });
   }
@@ -937,24 +975,24 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
   var useCaseData = {
     creator: {
       kicker:'CREATOR / PORTFOLIO',
-      title:'让作品、技能与联系方式一目了然',
-      description:'把项目介绍、封面和技能放在同一个主页。访客能快速了解你做过什么，也能找到你的社交与联系入口。',
+      title:'作品、技能与联系方式集中展示',
+      description:'项目介绍、封面与技能放在同一主页，访客可快速了解作品并找到联系入口。',
       tags:['作品','技能','联系方式'],
       previewTitle:'作品与个人介绍',
       previewSummary:'项目展示 · 技能标签 · 联系方式'
     },
     writer: {
       kicker:'WRITER / NOTES',
-      title:'把零散经验，沉淀成可持续阅读的笔记',
-      description:'用笔记板块整理文章和经验记录，访客可以站内阅读，也能通过 RSS 订阅公开内容；全站搜索让旧文章更容易被找到。',
+      title:'把经验整理成笔记',
+      description:'文章与经验记录集中在笔记板块，支持站内阅读、RSS 订阅与全站搜索。',
       tags:['笔记','RSS 订阅','站内搜索'],
       previewTitle:'笔记与知识整理',
       previewSummary:'文章分类 · 站内阅读 · RSS 订阅'
     },
     life: {
       kicker:'LIFE / INTERESTS',
-      title:'让照片、动态和兴趣，慢慢拼成个人空间',
-      description:'用图库记录影像，用动态分享近况，再加上友链、下载或 App 板块，把兴趣项目和常用资源一起展示。',
+      title:'照片、动态与兴趣集中展示',
+      description:'图库放照片，动态发近况，友链、下载与 App 板块展示常用资源。',
       tags:['图库','动态','友链与资源'],
       previewTitle:'生活记录与兴趣',
       previewSummary:'照片归档 · 日常动态 · 兴趣项目'
@@ -988,15 +1026,22 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
   var adminPreview = document.querySelector('.intro-admin');
   if (adminPreview) {
     var swatches = adminPreview.querySelectorAll('[data-admin-swatch]');
-    var selectedSwatch = adminPreview.querySelector('[data-admin-swatch][aria-pressed="true"]');
-    if (selectedSwatch) {
-      adminPreview.style.setProperty('--admin-demo-accent', selectedSwatch.getAttribute('data-admin-swatch'));
+    function demoInk(hex) {
+      var n = parseInt(String(hex).replace('#', ''), 16);
+      var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? '#111827' : '#ffffff';
     }
+    function applySwatch(color) {
+      adminPreview.style.setProperty('--admin-demo-accent', color);
+      adminPreview.style.setProperty('--admin-demo-ink', demoInk(color));
+    }
+    var selectedSwatch = adminPreview.querySelector('[data-admin-swatch][aria-pressed="true"]');
+    if (selectedSwatch) applySwatch(selectedSwatch.getAttribute('data-admin-swatch'));
     swatches.forEach(function(swatch){
       var color = swatch.getAttribute('data-admin-swatch');
       swatch.style.setProperty('--swatch-color', color);
       swatch.addEventListener('click', function(){
-        adminPreview.style.setProperty('--admin-demo-accent', color);
+        applySwatch(color);
         swatches.forEach(function(item){
           item.setAttribute('aria-pressed', item === swatch ? 'true' : 'false');
         });

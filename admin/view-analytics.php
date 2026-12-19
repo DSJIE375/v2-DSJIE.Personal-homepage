@@ -1,6 +1,7 @@
 <?php
 /** 过去 30 天匿名互动统计 */
 require_once __DIR__ . '/../lib_analytics.php';
+require_once __DIR__ . '/../inc/ui.php';
 
 function view_analytics(): void {
     $events = analytics_read_events(time() - 30 * 86400);
@@ -51,10 +52,10 @@ function view_analytics(): void {
        . '<div class="analytics-summary"><div><span>独立访客</span><strong>' . count($visitors) . '</strong></div>'
        . '<div><span>页面访问</span><strong>' . $pageViews . '</strong></div>'
        . '<div><span>当前在线</span><strong>' . analytics_online_count() . '</strong></div></div>'
-       . '<p class="hint analytics-hint">转化率 = 进行该项操作的独立访客 ÷ 独立访客。数据按匿名浏览器 ID 统计。</p>';
+       . '<p class="hint analytics-hint">转化率 = 执行该操作的独立访客 ÷ 独立访客，按匿名浏览器 ID 统计。</p>';
 
     if (!$groups) {
-        echo '<p class="empty">暂无互动数据，访客产生操作后会显示在这里。</p></div>';
+        echo ui_empty_block('暂无互动数据', '访客产生操作后会显示在这里。', 'empty') . '</div>';
         return;
     }
 

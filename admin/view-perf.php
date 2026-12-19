@@ -65,7 +65,7 @@ function view_perf(): void {
 
     echo '<div class="panel"><div class="ptop"><h2>部署体检 <span class="num">共 ' . $grandN . ' 个文件</span></h2>'
        . '<button class="vbtn" onclick="location.reload()">刷新</button></div>'
-       . '<p class="hint form-lead">绿灯正常、黄灯注意、红灯需处理。能自动补的保护文件有按钮；涉及服务器配置（Nginx 规则、HTTPS 证书）的项目按说明去主机面板处理。</p>'
+       . '<p class="hint form-lead">绿色为正常，黄色需注意，红色需处理。服务器配置请在主机面板中完成。</p>'
        . '<div class="ov-sec"><h3>部署安全</h3>';
     foreach (admin_health_checks() as $check) {
         [$level, $title, $desc, $action] = $check;
@@ -100,7 +100,7 @@ function view_perf(): void {
     echo '</table>';
 
 
-    echo '<p class="pfhint">体积集中在附件（APK / 图片）属正常；首屏关键资源合计超过 300 KB 就该压缩 CSS/JS 了。内容最后更新长期不动 = 该发新东西了。</p></div>';
+    echo '<p class="pfhint">首屏关键资源建议控制在 300 KB 以内。</p></div>';
 
     // 数据体积：data/ 各文件大小 + 访问日志归档提示（B10）
     $dataDir = $root . '/data';
@@ -135,7 +135,7 @@ function view_perf(): void {
         echo ui_health_row($logWarn, '访问日志体积偏大，建议归档清理',
             '访问日志与统计事件合计 ' . $fmt($logBytes) . '（访问日志 ' . $fmt($visitBytes) . ' · 统计事件 ' . $fmt($eventBytes) . '），'
             . '超过 ' . ($logWarn === 'bad' ? '20' : '5') . ' MB 提示线。日志太大会拖慢数据中心打开速度。'
-            . '建议：先到「备份恢复」做一份备份归档，再点那里的「立即清理过期数据」按保留天数清掉旧日志；内容、留言不受影响。',
+            . '建议先在「备份恢复」创建备份，再使用「立即清理过期数据」清理旧日志；内容与留言不受影响。',
             '<a class="mini" href="index.php?p=backup">去备份恢复页</a>');
     } else {
         echo '<p class="pfhint" style="margin:0 0 8px">访问日志与统计事件合计 ' . $fmt($logBytes)

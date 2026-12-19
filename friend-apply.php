@@ -79,14 +79,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $notifyTo = trim((string)(identity_config()['mail_notify_to'] ?? ''));
                     $on = (string)($site['mail_on_friend'] ?? '1') === '1';
                     if ($on && $notifyTo !== '') {
-                        $html = notification_email_html('新的友链申请', '有人提交了友链申请，去后台审核一下吧。', [
+                        $html = notification_email_html('新的友链申请', '收到一条新的友链申请，请在后台审核。', [
                             '站点名称' => $form['name'],
                             '网址' => $form['url'],
                             '简介' => $form['desc'],
                             '联系邮箱' => $form['email'] !== '' ? $form['email'] : '未填写',
                             '时间' => now_str(),
                         ]);
-                        $body = "新的友链申请\n\n站点：{$form['name']}\n网址：{$form['url']}\n简介：{$form['desc']}\n邮箱：{$form['email']}\n时间：" . now_str() . "\n\n去后台「友链申请」审核。";
+                        $body = "收到一条新的友链申请。\n\n站点：{$form['name']}\n网址：{$form['url']}\n简介：{$form['desc']}\n邮箱：{$form['email']}\n时间：" . now_str() . "\n\n请在后台「友链申请」中审核。";
                         @send_notification_email($notifyTo, '新的友链申请', $body, $html, [], 5);
                     }
                     $form = ['name' => '', 'url' => '', 'desc' => '', 'avatar' => '', 'email' => ''];

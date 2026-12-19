@@ -18,7 +18,7 @@
         box.id = 'mzEmpty';
         box.className = 'mz-toast on';
         box.setAttribute('role', 'status');
-        box.textContent = '音乐播放器开着，但歌单是空的：去后台「音乐」添加并启用歌曲后，前台才会出现播放器。';
+        box.textContent = '歌单为空。请在后台「音乐」添加并启用歌曲。';
         document.body.appendChild(box);
       };
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showEmpty);
@@ -206,7 +206,7 @@
       if (/^https?:\/\//i.test(t.src) && t.src.indexOf(location.origin) !== 0) {
         dl.target = '_blank';
         dl.rel = 'noopener';
-        dl.title = '打开音频文件（站外链接，可能直接播放）';
+        dl.title = '打开音频文件（站外链接）';
       } else {
         dl.removeAttribute('target');
         dl.title = '下载当前歌曲';
@@ -222,8 +222,8 @@
     } else {
       cover.innerHTML = icon('note');
     }
-    cover.setAttribute('aria-label', t.lyrics ? '点击封面查看歌词：' + (t.title || '未命名曲目') : '当前曲目没有歌词');
-    cover.title = t.lyrics ? '点击封面查看歌词' : '当前曲目没有歌词';
+    cover.setAttribute('aria-label', t.lyrics ? '点击封面查看歌词：' + (t.title || '未命名曲目') : '该歌曲暂无歌词');
+    cover.title = t.lyrics ? '点击封面查看歌词' : '该歌曲暂无歌词';
     var modeBtn = el('mzMode');
     if (modeBtn) {
       modeBtn.setAttribute('aria-label', '播放模式：' + modeInfo[mode].label);
@@ -238,7 +238,7 @@
     } else {
       lyricNodes = [];
       lyricActive = -1;
-      el('mzLyricLines').textContent = '当前曲目没有歌词。';
+      el('mzLyricLines').textContent = '该歌曲暂无歌词。';
       updateLyricDisplay('暂无歌词');
       if (lyricsView) setLyricsView(false);
     }
@@ -412,8 +412,8 @@
         var crossOrigin = false;
         try { crossOrigin = new URL(track.lyrics, location.href).origin !== location.origin; } catch (e) {}
         var msg = crossOrigin
-          ? '歌词在站外，对方不允许跨站读取（CORS），浏览器拦下了。把 LRC 文件传到本站（后台音乐里上传歌词）就能正常显示。'
-          : '歌词加载失败，请检查 LRC 文件还在不在。';
+          ? '歌词文件在站外，无法读取。请将 LRC 文件上传到本站。'
+          : '歌词加载失败，请检查 LRC 文件。';
         host.textContent = msg;
         updateLyricDisplay('歌词加载失败');
         if (lyricsView) showToast(msg);
@@ -427,8 +427,8 @@
     lyricNodes = [];
     lyricActive = -1;
     if (!parsed.lines.length) {
-      host.textContent = '没有识别到歌词内容。';
-      updateLyricDisplay('没有识别到歌词内容');
+      host.textContent = '未识别到歌词。';
+      updateLyricDisplay('未识别到歌词');
       return;
     }
     parsed.lines.forEach(function (line) {
@@ -538,14 +538,14 @@
     failStreak++;
     var title = TRACKS[idx].title || '这首';
     if (TRACKS.length < 2) {
-      showToast('《' + title + '》加载失败，歌单里只有这一首，没法跳下一首');
+      showToast('《' + title + '》加载失败');
       audio.pause();
       updatePlayBtn();
       return;
     }
     if (failStreak >= TRACKS.length) {
       failStreak = 0;
-      showToast('歌单里的歌曲都加载失败，已停止播放，请检查音频链接');
+      showToast('全部歌曲加载失败，已停止播放');
       audio.pause();
       updatePlayBtn();
       return;
@@ -593,7 +593,7 @@
       var p = audio.play();
       if (p && p.catch) p.catch(function (err) {
         if (err && err.name === 'NotSupportedError') handleTrackError();
-        else showToast('这首暂时播不了，换一首试试');
+        else showToast('该歌曲无法播放');
       });
     } else {
       wantPlay = false;
@@ -711,7 +711,7 @@
     if (t.closest('#mzListBtn')) { openList(panel.classList.contains('on') ? false : true); return; }
     if (t.closest('#mzLyricsBtn')) { setLyricsView(!lyricsView); return; }
     if (t.closest('#mzCover')) {
-      if (!TRACKS[idx].lyrics) { showToast('当前曲目没有关联 LRC 歌词'); return; }
+      if (!TRACKS[idx].lyrics) { showToast('该歌曲暂无歌词'); return; }
       if (panel.classList.contains('on') && lyricsView) openList(false);
       else { openList(true, false); setLyricsView(true); }
       return;
@@ -736,6 +736,7 @@
   });
 
   function openList(open, focusSearch) {
+    if (open && window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
     panel.classList.toggle('on', !!open);
     var btn = el('mzListBtn');
     if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');

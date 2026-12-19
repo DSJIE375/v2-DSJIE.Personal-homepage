@@ -24,21 +24,21 @@ function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
  */
 function install_err_plain(string $err): array {
     $rules = [
-        ['不可写|写入失败|权限', '服务器不让程序往网站目录里写文件，所以这一步没完成。先到面板里把网站目录的权限放开（属主设为 PHP 运行用户），再回来重试。'],
-        ['已损坏', '站点原来的数据文件坏了，向导不敢覆盖它，怕把你的内容弄丢。先从备份里恢复这个文件，再继续。'],
-        ['缺少站点数据模板|文件不完整', '下载的源码包不完整，少了文件。重新下载一份完整的源码包上传，再重试。'],
-        ['页面已过期', '这个页面放太久了，提交被拦下了。刷新页面，重新填一次就行。'],
-        ['次数过多', '试的次数太多了，先等一会儿再试，避免账号被别人乱猜。'],
-        ['账号或密码不正确|恢复令牌不正确', '填的内容和服务器上记的对不上。检查一下有没有打错字、大小写对不对，再重试。'],
-        ['密码', '密码这一步没通过，按下面的具体说明改一下再提交。'],
-        ['目录名|已经存在|冲突', '后台目录名不合要求，换一个别人猜不到、又没被占用的名字。'],
-        ['请填写', '有必填项还没填，补上再提交。'],
-        ['已安装', '这个站已经装好了，不用再装一遍。想改站点名或账号，看下面技术详情里的办法。'],
+        ['不可写|写入失败|权限', '程序无法写入网站目录，此步未完成。请在面板中放开网站目录权限（属主设为 PHP 运行用户）后重试。'],
+        ['已损坏', '原有数据文件已损坏，向导不会覆盖，以免丢失内容。请先从备份恢复该文件，再继续。'],
+        ['缺少站点数据模板|文件不完整', '源码包不完整，缺少文件。请重新下载完整源码包并上传后重试。'],
+        ['页面已过期', '页面已过期，提交被拦截。请刷新页面后重新填写。'],
+        ['次数过多', '尝试次数过多，请稍后再试。'],
+        ['账号或密码不正确|恢复令牌不正确', '填写内容与服务器记录不一致。请检查拼写与大小写后重试。'],
+        ['密码', '密码未通过校验，请按以下说明修改后重新提交。'],
+        ['目录名|已经存在|冲突', '后台目录名不符合要求，请换一个未被占用、且不易猜到的名称。'],
+        ['请填写', '有必填项未填写，请补全后提交。'],
+        ['已安装', '本站已安装，无需重复安装。修改站点名或账号的方法见以下技术详情。'],
     ];
     foreach ($rules as [$pattern, $plain]) {
         if (preg_match('/' . $pattern . '/u', $err)) return [$plain, $err];
     }
-    return ['这一步没完成，按下面技术详情里的说明处理，或者把详情发给懂服务器的人看看。', $err];
+    return ['此步未完成。请按以下技术详情处理，或将详情提供给服务器维护人员。', $err];
 }
 
 /** 渲染一条错误：大白话在前，技术详情折叠 */
@@ -148,7 +148,7 @@ function install_data_exposure_check(): string {
     $body = @file_get_contents($url, false, $ctx);
     @unlink($probePath);
     if (is_string($body) && strpos($body, $marker) !== false) {
-        return '警告：自检发现 data/ 目录可被 Web 直接访问！请立即按 docs/SECURITY.md 给服务器加上 '
+        return '警告：data/ 目录可被 Web 直接访问。请立即按 docs/SECURITY.md 添加 '
             . 'Nginx 规则 location ^~ /data/ { deny all; }（Apache 检查 data/.htaccess 是否生效），'
             . '否则账号哈希、留言邮箱与备份可能被下载。';
     }
@@ -182,7 +182,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
             $err = '尝试次数过多，请 ' . (int)ceil($guard['retry'] / 60) . ' 分钟后再试。';
         } elseif (!install_recovery_authorized($form['token'])) {
             sec_login_record_failure('__install_recovery__');
-            $err = '恢复令牌不正确。单文件缺失时向导不会开放：请按页面说明放置令牌文件或填写恢复密钥。';
+            $err = '恢复令牌不正确。请按页面说明放置令牌文件或填写恢复密钥。';
         } else {
             sec_login_record_success('__install_recovery__');
         }
@@ -199,7 +199,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
     }
 
     if ($err === '' && !is_writable(dirname(DATA_FILE))) {
-        $err = 'data/ 目录不可写，请先按 README 修复目录权限（sh fixperm.sh）再重试。';
+        $err = 'data/ 目录不可写，请按 README 修复目录权限（sh fixperm.sh）后重试。';
     }
 
     $wantedDir = trim((string)$form['admin_dir']);
@@ -207,9 +207,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
         if (!preg_match('/^[A-Za-z0-9_\-]{2,32}$/', $wantedDir)) {
             $err = '后台目录名只能用字母、数字、下划线和短横线，长度 2-32 位。';
         } elseif (in_array(strtolower($wantedDir), ['data', 'uploads', 'files', 'assets', 'inc', 'src', 'tools', 'install-data', 'introduce', 'docs', 'custom'], true)) {
-            $err = '这个目录名和站点已有目录冲突，换一个。';
+            $err = '该目录名与已有目录冲突，请换一个。';
         } elseif (file_exists(__DIR__ . '/' . $wantedDir)) {
-            $err = '目录 ' . $wantedDir . ' 已经存在，换一个名字。';
+            $err = '目录 ' . $wantedDir . ' 已存在，请换一个名称。';
         }
     }
 
@@ -265,7 +265,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
         } else {
             $tpl = example_template_path();
             if ($tpl === '') {
-                $err = '缺少站点数据模板 install-data/content.example.php，源码包文件不完整，请重新下载上传。';
+                $err = '缺少站点数据模板 install-data/content.example.php，源码包不完整，请重新下载上传。';
             } else {
                 $raw = (string)@file_get_contents($tpl);
                 $j = json_decode(DsjieStorage::stripPrefix($raw), true);
@@ -306,7 +306,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
             require_once __DIR__ . '/inc/adminshell.php';
             $ren = admin_dir_rename($wantedDir);
             $adminPath = '/' . $ren['dir'] . '/';
-            if (!$ren['ok']) $adminNote = '后台目录没能改成 ' . $wantedDir . '：' . $ren['msg'] . '（现在仍是 ' . $adminPath . '）';
+            if (!$ren['ok']) $adminNote = '后台目录未能改为 ' . $wantedDir . '：' . $ren['msg'] . '（现在仍是 ' . $adminPath . '）';
         }
         $ok = true;
         $exposureWarning = install_data_exposure_check();
@@ -380,41 +380,41 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:5px}
 <?php if ($ok) : ?>
 <div class="done-mark" aria-hidden="true">✓</div>
 <h1 class="done-title"><?= $recovery ? '恢复成功' : ($rewrite ? '重新配置成功' : '安装成功') ?></h1>
-<p class="done-sub">站点「<b><?= h($form['site_name']) ?></b>」已经就绪，可以开始用了。</p>
+<p class="done-sub">站点「<b><?= h($form['site_name']) ?></b>」已可正常使用。</p>
 <div class="acts"><a href="./">看前台</a><a href="<?= h($adminPath) ?>" class="ghost">进后台</a></div>
 <?php if ($adminNote !== '') : ?><?= install_err_html($adminNote) ?><?php endif; ?>
 <div class="warn">
-<h2>⚠ 重要提醒，先做这两件</h2>
+<h2>⚠ 重要：请先完成以下两项</h2>
 <ul>
-<li><b>删掉安装文件 <code>install.php</code></b>：留着它，别人可能钻空子。去面板/FTP 里删掉网站根目录下的这个文件。</li>
-<li><b>管理员密码要够强</b>：别用生日、123456 这种。如果刚才设得太简单，现在就进后台改成一串长一点、没在别处用过的。</li>
+<li><b>删掉安装文件 <code>install.php</code></b>：保留该文件存在安全风险。请通过面板或 FTP 删除网站根目录下的此文件。</li>
+<li><b>设置强密码</b>：不要使用生日、123456 等简单密码。如当前密码较简单，请立即在后台改为更长、且未在其他网站使用过的密码。</li>
 </ul>
 </div>
 <?php if ($exposureWarning !== '') : ?>
-<div class="err"><b>自检发现一个安全问题：站点的数据目录能被外人直接打开，账号和留言邮箱有被下载的风险。请尽快按技术详情里的办法给服务器加一条拦截规则。</b>
+<div class="err"><b>安全问题：数据目录可被外部直接访问，账号与留言邮箱有被下载的风险。请尽快按技术详情添加拦截规则。</b>
 <details><summary>技术详情</summary><p><?= h($exposureWarning) ?></p></details></div>
 <?php endif; ?>
 <div class="next">
-<h2>下一步清单</h2>
+<h2>后续设置</h2>
 <ol>
-<li><b>1</b><span>进后台，把示例内容换成你自己的介绍、作品和笔记。</span></li>
-<li><b>2</b><span>去「装修中心」选主色和背景，决定哪些板块显示。</span></li>
-<li><b>3</b><span>手机和电脑各打开一次首页，看看排版对不对。</span></li>
-<li><b>4</b><span>做一份备份，下载保存到网站目录之外。</span></li>
+<li><b>1</b><span>进入后台，将示例内容替换为自己的介绍、作品与笔记。</span></li>
+<li><b>2</b><span>在「装修中心」设置主色、背景与显示板块。</span></li>
+<li><b>3</b><span>分别用手机与电脑打开首页，检查排版。</span></li>
+<li><b>4</b><span>创建备份并下载保存到网站目录之外。</span></li>
 </ol>
 </div>
 <details class="more">
-<summary>更多说明（服务器规则 / 忘记密码怎么办）</summary>
-<p>Nginx 部署请确认已加 <code>location ^~ /data/ { deny all; }</code> 与上传目录禁执行规则（见 docs/SECURITY.md）。建议在 config.php 设置 <code>RECOVERY_KEY</code> 并离线保存，忘记密码时用它恢复。</p>
-<p>忘记密码时不要只删一个身份文件就指望向导开放——单文件缺失时向导要求恢复授权。正确做法：用 FTP/面板在 <code>data/</code> 里新建 <code>install-token.txt</code>，写入一串至少 16 位的随机字符，然后访问 <code>install.php</code> 并在表单里填入同一串字符重设管理员；或填写 config.php 里预设的 <code>RECOVERY_KEY</code>。恢复成功后令牌文件会自动删除。重新配置（改站点名/账号）访问 <code>install.php?rewrite=1</code> 并验证当前管理员，SMTP 等已有配置会保留。</p>
-<p>管理员账号保存在 <code>data/admin.json</code>（密码哈希），站点身份与 SMTP 等配置保存在 <code>data/identity.php</code>，数据文件带保护前缀，上传目录已禁脚本执行。</p>
+<summary>更多说明（服务器规则 / 忘记密码）</summary>
+<p>Nginx 部署请确认已添加 <code>location ^~ /data/ { deny all; }</code> 与上传目录禁执行规则（见 docs/SECURITY.md）。建议在 config.php 设置 <code>RECOVERY_KEY</code> 并离线保存，用于忘记密码时恢复。</p>
+<p>忘记密码时，仅删除单个身份文件不会开放向导，须先完成恢复授权：在 <code>data/</code> 新建 <code>install-token.txt</code> 并写入至少 16 位随机字符，访问 <code>install.php</code> 填入同一字符串重设管理员；或填写 config.php 预设的 <code>RECOVERY_KEY</code>。恢复后令牌文件自动删除。重新配置（站点名/账号）请访问 <code>install.php?rewrite=1</code> 并验证当前管理员，已有 SMTP 等配置将保留。</p>
+<p>管理员账号存于 <code>data/admin.json</code>（密码哈希），站点身份与 SMTP 配置存于 <code>data/identity.php</code>。数据文件带保护前缀，上传目录禁止脚本执行。</p>
 </details>
 <?php else : ?>
 <h1><?= $recovery ? '站点恢复' : ($rewrite ? '重新配置' : '安装向导') ?></h1>
 <p class="sub"><?php
-    if ($recovery) echo '检测到身份文件不完整（可能误删或恢复中断）。为防止他人接管，必须先证明你能控制服务器：用 FTP/面板在 <code>data/</code> 新建 <code>install-token.txt</code> 写入至少 16 位随机字符，或使用 config.php 预设的恢复密钥，然后在下方填入。';
-    elseif ($rewrite) echo '验证当前管理员身份后，可修改站点信息与登录账号。已有 SMTP、站长口令等配置会保留；新密码留空表示保持原账号不变。';
-    else echo '填写站点信息和管理员账号即可完成安装，所有内容之后都能在后台随时修改。装好后请立即删除 install.php。';
+    if ($recovery) echo '检测到身份文件不完整（可能误删或恢复中断）。为防止他人接管，须先证明服务器控制权：在 <code>data/</code> 新建 <code>install-token.txt</code> 并写入至少 16 位随机字符，或使用 config.php 预设的恢复密钥，然后在下方填入。';
+    elseif ($rewrite) echo '验证当前管理员后可修改站点信息与登录账号。已有 SMTP、站长口令等配置将保留；新密码留空则保持原账号不变。';
+    else echo '填写站点信息与管理员账号即可完成安装，内容之后可在后台修改。安装后请立即删除 install.php。';
 ?></p>
 <?= install_err_html($err) ?>
 <form method="post" autocomplete="off">
@@ -430,27 +430,27 @@ code{background:#f3f4f6;padding:1px 5px;border-radius:5px}
 <?php if ($recovery) : ?>
 <label>恢复令牌 / 恢复密钥 *</label>
 <input name="token" value="" required autocomplete="off" placeholder="与 data/install-token.txt 内容一致">
-<p class="hint">令牌文件内容至少 16 位；恢复成功后该文件会被自动删除。</p>
+<p class="hint">令牌至少 16 位；恢复成功后自动删除该文件。</p>
 <?php endif; ?>
 <label>站点名称 *</label>
 <input name="site_name" value="<?= h($form['site_name']) ?>" required placeholder="我的主页">
 <label>站长昵称（可选）</label>
-<input name="nick" value="<?= h($form['nick']) ?>" placeholder="显示在头像下方、生日祝福等称呼你的地方，留空用站点名">
+<input name="nick" value="<?= h($form['nick']) ?>" placeholder="显示于头像下方等处，留空使用站点名">
 <label>联系方式链接（可选）</label>
 <input name="contact" value="<?= h($form['contact']) ?>" placeholder="mailto:hello@example.com 或 https://your-blog">
 <label>管理员账号<?= $rewrite ? '（改账号需同时填新密码）' : ' *' ?></label>
 <input name="user" value="<?= h($form['user']) ?>" <?= $rewrite ? '' : 'required' ?> autocomplete="username">
-<label>管理员密码<?= $rewrite ? '（留空 = 保持不变）' : ' *（至少 6 位；正式使用建议设长一点）' ?></label>
+<label>管理员密码<?= $rewrite ? '（留空 = 保持不变）' : ' *（至少 6 位，建议设置更长密码）' ?></label>
 <input type="password" name="pass" <?= $rewrite ? '' : 'required' ?> autocomplete="new-password">
 <label>确认密码<?= $rewrite ? '' : ' *' ?></label>
 <input type="password" name="pass2" <?= $rewrite ? '' : 'required' ?> autocomplete="new-password">
 <label>站长 QQ（可选）</label>
-<input name="qq" value="<?= h($form['qq']) ?>" placeholder="留言区站长特权身份用，留空保留现有设置">
+<input name="qq" value="<?= h($form['qq']) ?>" placeholder="用于留言区站长身份识别，留空保留现有设置">
 <label>站长留言口令（可选）</label>
-<input type="password" name="master_pass" value="" placeholder="与站长 QQ 同时匹配才显示站长标签，留空保留现有设置" autocomplete="new-password">
+<input type="password" name="master_pass" value="" placeholder="与站长 QQ 同时匹配时显示站长标签，留空保留现有设置" autocomplete="new-password">
 <label>后台目录名（可选）</label>
 <input name="admin_dir" value="<?= h($form['admin_dir']) ?>" placeholder="留空 = admin">
-<p class="hint">写个别人猜不到的名字能少被扫描器盯上（如 my-panel-2026）。装完还能在后台「后台入口」里随时改。</p>
+<p class="hint">使用不易猜到的名称可减少扫描（如 my-panel-2026）。安装后可在后台「后台入口」中修改。</p>
 <button class="btn"><?= $recovery ? '恢复并重设管理员' : ($rewrite ? '保存配置' : '完成安装') ?></button>
 </form>
 <p class="t">DSJIE 个人主页 · 无需数据库 · 解压即用</p>

@@ -23,7 +23,9 @@ function render_copyright(array $d): string {
             $boxes .= "<div class='copybox brand-watermark'><p>" . $item . '</p></div>';
         }
     } else {
-        $boxes .= "<div class='copybox brand-watermark'><p>暂无版权信息</p></div>";
+        // 页脚版权没填：走统一空状态；下面的隐私说明入口照常保留。
+        // 注意 copyright 不进空板块自动隐藏名单（helpers.php），否则会把隐私入口一起藏掉。
+        $boxes .= ui_section_empty('copyright');
     }
     // 隐私说明固定入口：写在版权板块里，站长改页脚也不会把它弄丢
     $boxes .= "<div class='copybox copylinks brand-watermark'><p><a href='privacy.php'>" . e($privacyTitle) . '</a>'

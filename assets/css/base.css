@@ -13,7 +13,43 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 input,select,textarea{color-scheme:inherit;accent-color:var(--accent,var(--t1));}
 a{text-decoration:none;color:inherit;}
 svg{display:block;}
-.loader{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;}
+/* 首屏加载：毛玻璃罩（背景图透出并模糊，与站点一致）+ 头像呼吸 + 站名 + 细进度条。
+   快网时 home.js DOM ready 立刻揭幕，几乎不见；慢网也不再是灰条骨架+转圈。 */
+.loader{position:fixed;inset:0;z-index:1080;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:color-mix(in srgb,var(--bg) 55%,transparent);
+  backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1);}
+.loader-card{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;
+  animation:loader-in .45s cubic-bezier(.28,.11,.32,1) both;}
+@keyframes loader-in{from{opacity:0;transform:translateY(10px) scale(.98);}to{opacity:1;transform:none;}}
+.loader-avatar{position:relative;width:84px;height:84px;border-radius:50%;
+  border:1px solid var(--border);background:var(--glass,transparent);
+  display:flex;align-items:center;justify-content:center;overflow:visible;
+  color:var(--t1);font-family:'Segoe Script','Brush Script MT','Comic Sans MS',cursive;
+  font-size:30px;font-style:italic;box-shadow:var(--sh8);
+  animation:loader-breathe 1.8s ease-in-out infinite;}
+.loader-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;}
+.loader-avatar::after{content:"";position:absolute;inset:-7px;border-radius:50%;
+  border:1px solid color-mix(in srgb,var(--accent,var(--t1)) 45%,transparent);
+  animation:loader-ring 1.8s ease-out infinite;pointer-events:none;}
+@keyframes loader-breathe{0%,100%{transform:scale(1);opacity:.92;}50%{transform:scale(1.045);opacity:1;}}
+@keyframes loader-ring{0%{transform:scale(.92);opacity:.8;}70%{transform:scale(1.12);opacity:0;}100%{transform:scale(1.12);opacity:0;}}
+.loader-name{font-size:17px;font-weight:700;color:var(--t1);letter-spacing:1px;max-width:80vw;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.loader-bar{width:132px;height:3px;border-radius:999px;overflow:hidden;
+  background:color-mix(in srgb,var(--t3) 28%,transparent);}
+.loader-bar i{display:block;width:42%;height:100%;border-radius:999px;background:var(--accent,var(--t1));
+  animation:loader-slide 1.15s ease-in-out infinite;}
+@keyframes loader-slide{0%{transform:translateX(-110%);}55%{transform:translateX(95%);}100%{transform:translateX(250%);}}
+/* 开发者署名（内置写死，不可后台改）：进度条下方小字，淡雅居中，手机不断行溢出 */
+.loader-credit{margin-top:2px;display:inline-block;font-size:11px;line-height:1.8;letter-spacing:.3px;
+  color:var(--t3);text-align:center;max-width:min(88vw,420px);overflow-wrap:anywhere;}
+.loader-credit b{font-weight:600;color:var(--t2);}
+@media (prefers-reduced-motion:reduce){
+  .loader-card,.loader-avatar,.loader-avatar::after,.loader-bar i{animation:none;}
+  .loader-bar i{width:100%;opacity:.55;}
+}
+html[data-motion="off"] .loader-card,html[data-motion="off"] .loader-avatar,
+html[data-motion="off"] .loader-avatar::after,html[data-motion="off"] .loader-bar i{animation:none;}
 .ring{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);border-top-color:var(--t1);animation:spin .7s linear infinite;}
 @keyframes spin{to{transform:rotate(360deg);}}
 .stage{opacity:0;}
@@ -25,7 +61,8 @@ body:not(.apage) .stage{animation:stage-failsafe .6s ease 2.5s both;}
 body:not(.apage) .loader{animation:loader-failsafe .5s ease 2.5s both;}
 @keyframes stage-failsafe{from{opacity:0;}to{opacity:1;}}
 @keyframes loader-failsafe{to{opacity:0;visibility:hidden;pointer-events:none;}}
-html[data-loaded] .loader{opacity:0;pointer-events:none;transition:opacity .5s;animation:none;}
+html[data-loaded] .loader{opacity:0;pointer-events:none;transition:opacity .45s ease;animation:none;}
+html[data-loaded] .loader-card{transform:scale(.97);transition:transform .45s ease;}
 html[data-loaded] .stage{opacity:1;animation:fadeup .6s ease;}
 @keyframes fadeup{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
 body{font-weight:var(--fw,700);-webkit-text-stroke:var(--fws,0px) currentColor;}

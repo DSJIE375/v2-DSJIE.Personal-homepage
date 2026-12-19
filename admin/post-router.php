@@ -99,7 +99,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
             if (function_exists('sec_rate_hit')) sec_rate_hit('admin_login', $loginIp, 5, 900);
             admin_login_log_add(false, $pendingUser, '两步验证动态码不正确');
-            $err = '动态码不正确，填 App 当前显示的 6 位码；手机不在身边可填恢复码。';
+            $err = '动态码不正确。请填写 App 当前显示的 6 位码，或使用恢复码。';
         }
     } elseif ($do === 'login') {
         $loginUser = (string)($_POST['user'] ?? '');
@@ -163,7 +163,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                      'gallery' => [], 'downloads' => [], 'messages' => [],
                      'updates' => [], 'friends' => [], '_sort_modes' => []];
             if (!in_array($do, ['backup_restore', 'backup_delete', 'logout'], true)) {
-                header('Location: index.php?p=backup&msg=' . urlencode('站点数据文件已损坏，已中止本次操作（没有覆盖任何数据）。请在恢复页从备份恢复。'));
+                header('Location: index.php?p=backup&msg=' . urlencode('站点数据文件已损坏，本次操作已中止且未覆盖数据。请在恢复页从备份恢复。'));
                 exit;
             }
         }
@@ -210,7 +210,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if ($quickText === '') {
                 $m = '先写一句话，再点发布';
             } elseif ($quickDup) {
-                $m = '这条动态刚刚已经发布过了，重复提交已忽略，没有建第二条。';
+                $m = '该动态已发布，重复提交已忽略。';
             } else {
                 $quickItem = [
                     'id' => nid(),
@@ -485,10 +485,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $uploadError = '还差一步：请先填写' . ($t === 'gallery' ? '图片说明' : ($t === 'friends' ? '名称' : ($t === 'downloads' ? '文件名' : '标题'))) . '，再点发布（也可以先存草稿）。';
                 }
                 if ($uploadError === '' && !$isDraft && $t === 'downloads' && trim((string)($item['file'] ?? '')) === '') {
-                    $uploadError = '还差一步：请上传文件或填写文件链接，再点发布（也可以先存草稿）。';
+                    $uploadError = '请上传文件或填写文件链接后再发布，也可以先存为草稿。';
                 }
                 if ($uploadError === '' && !$isDraft && $t === 'gallery' && trim((string)($item['img'] ?? '')) === '') {
-                    $uploadError = '还差一步：请上传图片、填写图片链接，或从媒体库选一张，再点发布。';
+                    $uploadError = '请上传图片、填写图片链接或从媒体库选择图片后再发布。';
                 }
                 if ($uploadError === '' && $t === 'essays' && trim((string)($item['excerpt'] ?? '')) === '' && trim((string)($item['content'] ?? '')) !== '') {
                     $item['excerpt'] = admin_auto_excerpt((string)$item['content']);
@@ -534,7 +534,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     $back = 'index.php?p=' . $t . '&act=' . ($id !== '' ? 'edit&id=' . rawurlencode($id) : 'new');
                 } elseif ($dupItem !== null) {
                     $item = $dupItem;
-                    $m = '这条内容刚刚已经保存过了，重复提交已忽略，没有建第二条。';
+                    $m = '该内容已保存，重复提交已忽略。';
                     $back .= '&saved=' . $t . ':' . rawurlencode((string)$item['id']);
                 } elseif ($idx >= 0) {
                     if (is_array($oldItem)) feat_version_record($t, $oldItem);
@@ -633,7 +633,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 if ($row['used'] || empty($row['deletable'])) continue; // 旧目录补录只显示不删
                 if (strpos(admin_media_delete($data, $row['rel']), '已删除') === 0) $n++;
             }
-            $m = $n > 0 ? '已清理 ' . $n . ' 张未引用图片' : '没有可清理的未引用图片';
+            $m = $n > 0 ? '已清理 ' . $n . ' 个未引用文件' : '没有可清理的未引用文件';
         } elseif ($do === 'save_modules') {
             $show = array_map('strval', (array)($_POST['show_module'] ?? []));
             $hidden = array_values(array_diff(array_keys(admin_hideable_modules()), $show));
@@ -708,7 +708,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
         }
         if (!$dataSaved && strpos($m, '保存失败') !== 0) {
-            $m = '保存失败：data/ 目录不可写（文件级问题已自动绕过）。请在站点目录执行 sh fixperm.sh；若仍失败，在宝塔把 data/ 目录属主设为 www、权限 755 后重试。';
+            $m = '保存失败：data/ 目录不可写。请在站点目录执行 sh fixperm.sh；仍失败时，请将 data/ 属主设为 www、权限设为 755 后重试。';
         }
         // 回收站恢复：内容保存成功后才删回收站记录，保存失败记录保留可重试
         if ($dataSaved && !empty($GLOBALS['trash_pending_drop'])) {
@@ -733,9 +733,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             && (string)($data['site']['mail_to_visitor'] ?? '1') === '1') {
             $am = (array)$GLOBALS['gb_approve_mail'];
             if (filter_var((string)($am['to'] ?? ''), FILTER_VALIDATE_EMAIL)) {
-                $subject = '你的留言收到回复';
-                $body = "你的留言收到了新回复。\n\n原留言：\n" . (string)$am['original'] . "\n\n回复内容：\n" . (string)$am['reply'] . "\n";
-                $html = notification_email_html($subject, '有人回复了你在网站上的留言。', [
+                $subject = '留言回复通知';
+                $body = "您的留言收到一条新回复。\n\n原留言：\n" . (string)$am['original'] . "\n\n回复内容：\n" . (string)$am['reply'] . "\n";
+                $html = notification_email_html($subject, '您的留言收到一条新回复。', [
                     '原留言' => (string)$am['original'], '回复内容' => (string)$am['reply'],
                 ]);
                 if (!send_notification_email((string)$am['to'], $subject, $body, $html)) {
@@ -750,9 +750,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $replies = $message['replies'] ?? [];
             $reply = count($replies) > $replyCountBefore ? $replies[count($replies) - 1] : null;
             if (is_array($reply) && (string)($data['site']['mail_to_visitor'] ?? '1') === '1') {
-                    $subject = '你的留言收到回复';
-                    $body = "你的留言已收到站长回复。\n\n原留言：\n" . (string)($message['text'] ?? '') . "\n\n站长回复：\n" . (string)($reply['text'] ?? '') . "\n";
-                    $html = notification_email_html($subject, '站长已经回复了你的留言。', [
+                    $subject = '留言回复通知';
+                    $body = "站长已回复您的留言。\n\n原留言：\n" . (string)($message['text'] ?? '') . "\n\n站长回复：\n" . (string)($reply['text'] ?? '') . "\n";
+                    $html = notification_email_html($subject, '站长已回复您的留言。', [
                         '原留言' => (string)($message['text'] ?? ''),
                         '站长回复' => (string)($reply['text'] ?? ''),
                     ]);

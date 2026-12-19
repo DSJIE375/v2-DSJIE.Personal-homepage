@@ -107,7 +107,7 @@ function field_input(array $f, string $v, array $ctx = []): void {
            . '<button type="button" data-md="preview" class="md-toggle" title="切换预览">预览</button>'
            . '</div>'
            . '<div class="md-panes">'
-           . '<textarea name="' . e($key) . '" class="md-src" rows="16" spellcheck="false" placeholder="用 Markdown 写：# 标题、**加粗**、- 列表、```代码```、| 表格 |。图片可直接拖进来或粘贴。">' . e($v) . '</textarea>'
+           . '<textarea name="' . e($key) . '" class="md-src" rows="16" spellcheck="false" placeholder="支持 Markdown（标题、加粗、列表、代码、表格）；图片可拖入或粘贴。">' . e($v) . '</textarea>'
            . '<div class="md-preview md-body" aria-live="polite"></div>'
            . '</div></div>';
     }
@@ -172,7 +172,10 @@ function field_input(array $f, string $v, array $ctx = []): void {
 
 /** 媒体库选图面板（编辑页内嵌，点图填入目标字段） */
 function media_picker_html(array $data): void {
-    $rows = admin_media_list($data);
+    // 选图面板只列图片（媒体库现在含音乐/歌词/文件等，不能混进来）
+    $rows = array_values(array_filter(admin_media_list($data), static function ($r) {
+        return ($r['kind'] ?? 'image') === 'image';
+    }));
     echo '<div class="media-picker" hidden><div class="media-picker-head"><b>从媒体库选图</b>'
         . '<button type="button" class="mini media-picker-close">关闭</button></div>';
     if (!$rows) {
@@ -226,10 +229,18 @@ function view_list(string $t, array $defs, array $rows): void {
            . '<input type="hidden" name="p" value="' . e($t) . '"><input type="hidden" name="type" value="' . e($t) . '">'
            . '<label>前台排序 <select name="sort_mode"><option value="date"' . ($mode === 'date' ? ' selected' : '') . '>最新日期优先</option>'
            . '<option value="manual"' . ($mode === 'manual' ? ' selected' : '') . '>手动排序</option></select></label>'
-           . '<button class="mini" type="submit">应用</button><small>置顶最前，其次精选；手动模式可用上下按钮调整。</small></form>';
+           . '<button class="mini" type="submit">保存排序</button><small>置顶最前，其次精选；手动模式可用上下按钮调整。</small></form>';
     }
     if (!$rows) {
-        echo ui_empty_block('还没有' . $defs['label'], '点右上角「＋ 新增' . $newLabel . '」，只填标题和正文就能发布。', 'empty',
+        $emptyHints = [
+            'works' => '填标题和简介就能发布。',
+            'essays' => '只填标题和正文就能发布。',
+            'gallery' => '上传图片、写一句图片说明就能发布。',
+            'updates' => '填标题就能发布，补充说明可留空。',
+            'downloads' => '上传文件（或填文件链接）、填文件名就能发布。',
+            'friends' => '填对方站点名称和网址就能发布。',
+        ];
+        echo ui_empty_block('还没有' . $defs['label'], '点右上角「＋ 新增' . $newLabel . '」，' . ($emptyHints[$t] ?? '填好必填项就能发布。'), 'empty',
             '<a class="btn" href="index.php?p=' . e($t) . '&amp;act=new">＋ 新增' . e($newLabel) . '</a>');
         echo '</div>';
         return;
@@ -378,7 +389,14 @@ function view_form(string $t, array $defs, array $item): void {
     echo '<div class="panel"><div class="ptop"><h2>' . e($defs['label']) . ' · ' . ($isNew ? '新增' : '编辑')
         . ($state === 'draft' ? ' ' . ui_status_badge('draft') : '') . '</h2>'
         . '<a class="btn ghost" href="index.php?p=' . e($t) . '">← 返回列表</a></div>'
-        . '<p class="hint form-lead">只填标题和正文就能发布；日期已填今天，摘要留空会自动生成。SEO、定时发布在下面「高级选项」里。编辑中会自动存草稿到本机，关掉页面也不会丢。</p>'
+        . '<p class="hint form-lead">' . e([
+            'works' => '填写标题和简介即可发布，日期已设为今天。SEO 与定时发布见「高级选项」；草稿自动保存到本机。',
+            'essays' => '填写标题和正文即可发布，日期已设为今天，摘要留空自动生成。SEO 与定时发布见「高级选项」；草稿自动保存到本机。',
+            'gallery' => '上传图片并填写说明即可发布，日期已设为本月。定时发布见「高级选项」；草稿自动保存到本机。',
+            'updates' => '填写标题即可发布，补充说明可留空，日期已设为今天。定时发布见「高级选项」；草稿自动保存到本机。',
+            'downloads' => '上传文件（或填写链接）并填写文件名即可发布，日期已设为今天。定时发布见「高级选项」；草稿自动保存到本机。',
+            'friends' => '填写名称和网址即可发布，日期已设为今天；草稿自动保存到本机。',
+        ][$t] ?? '填写必填项即可发布；草稿自动保存到本机。') . '</p>'
         . '<form method="post" class="fbox" enctype="multipart/form-data" data-autosave="item-' . e($t) . '-' . e((string)($item['id'] ?? 'new')) . '">'
         . '<input type="hidden" name="do" value="save_item"><input type="hidden" name="type" value="' . e($t) . '">'
         . '<input type="hidden" name="p" value="' . e($t) . '"><input type="hidden" name="id" value="' . e($item['id'] ?? '') . '">'
@@ -406,7 +424,7 @@ function view_form(string $t, array $defs, array $item): void {
     echo '<div class="fbtns sticky-save">'
         . '<button class="btn ghost" name="save_mode" value="draft" type="submit">存草稿</button>'
         . '<button class="btn" name="save_mode" value="publish" type="submit">' . ($state === 'draft' || $isNew ? '发布' : '保存并发布') . '</button>'
-        . '<span class="save-note">存草稿：只有后台能看到。发布：立刻（或按定时时间）在前台显示。</span>'
+        . '<span class="save-note">草稿仅后台可见；发布后立即或按定时时间在前台显示。</span>'
         . '</div></form>';
     media_picker_html($data);
     echo '</div>';

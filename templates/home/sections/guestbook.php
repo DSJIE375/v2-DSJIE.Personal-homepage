@@ -67,7 +67,7 @@ function render_guestbook(array $d): string {
         "<form class='gform' autocomplete='off'>" .
         "<input class='gif gqq' type='text' inputmode='numeric' maxlength='12' placeholder='QQ 号（5-12 位数字）'>" .
         "<input class='gif gemail' type='text' placeholder='邮箱（必填）'>" .
-        "<textarea class='gif txt gtext' rows='3' maxlength='200' placeholder='留言内容（必填，200 字内，善语结善缘，恶语伤人心。）'></textarea><div class='gcount' aria-live='polite'>0 / 200</div>" .
+        "<textarea class='gif txt gtext' rows='3' maxlength='200' placeholder='留言内容（必填，200 字内）'></textarea><div class='gcount' aria-live='polite'>0 / 200</div>" .
         "<input class='gif gpass' hidden type='password' maxlength='30' placeholder='站长/开发者身份校验码'>" .
         "<input class='ghp' type='text' name='hp' tabindex='-1' autocomplete='off' aria-hidden='true' style='position:absolute;left:-9999px;width:1px;height:1px;opacity:0'>" .
         "<input class='gts' type='hidden' name='ts' value='" . time() . "'>" .

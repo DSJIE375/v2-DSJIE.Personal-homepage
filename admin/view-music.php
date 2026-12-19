@@ -3,7 +3,7 @@
  * 后台 · 音乐播放器（kind = music）
  * ------------------------------------------------------------------
  * 曲目与播放器设置保存在 data/music.json，音频和 LRC 文件落在 uploads/music/。
- * 支持：上传音频（可多选）/ 外部音频地址 / 曲目排序 / 启停 / 编辑 / 删除，
+ * 支持：添加时一次一首（音频或外部地址 + 可选歌词/封面同表提交）/ 排序 / 启停 / 编辑补传 / 删除，
  * 以及默认音量、播放模式、手机端是否显示、是否记住上次播放位置等设置。
  */
 require_once __DIR__ . '/../inc/music.php';
@@ -23,6 +23,50 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
         return $cut ? '。注意：' . implode('、', $cut) . ' 太长，已截断保存' : '';
     };
 
+    // 是否真的选了文件（没选 = 可选项空着，正常）
+    $hasFile = static function (string $key): bool {
+        $f = $_FILES[$key] ?? null;
+        return is_array($f) && !is_array($f['name'] ?? null)
+            && (int)($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+            && (string)($f['name'] ?? '') !== '';
+    };
+    // 回滚本次刚传上去的文件（整单失败时不留孤儿文件）
+    $rollback = static function (array $paths): void {
+        foreach ($paths as $path) {
+            $path = (string)$path;
+            if ($path === '') continue;
+            if (strpos($path, 'uploads/music/') === 0) { music_delete_file($path); continue; }
+            if (preg_match('#^uploads/[^/]+$#', $path)) {
+                $abs = dirname(__DIR__) . '/' . $path;
+                if (is_file($abs)) @unlink($abs);
+            }
+        }
+    };
+    // 封面：上传图片优先，其次链接/站内路径；都没填 = 空。失败返回 null 并给原因
+    $resolveCover = static function (?string &$uploaded, ?string &$error) use ($hasFile): ?string {
+        $uploaded = '';
+        $error = '';
+        if ($hasFile('cover_file')) {
+            $file = $_FILES['cover_file'];
+            $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true)) {
+                $error = '封面只能传图片（jpg / png / gif / webp / svg）。';
+                return null;
+            }
+            $reason = '';
+            $path = handle_upload($file, 'uploads', $reason);
+            if ($path === null) {
+                $error = '上传封面失败：' . $reason;
+                return null;
+            }
+            $uploaded = $path;
+            return $path;
+        }
+        $raw = trim((string)($_POST['cover'] ?? ''));
+        if ($raw === '') return '';
+        return safe_link_url($raw) !== '' ? safe_link_url($raw) : music_src($raw);
+    };
+
     if ($do === 'music_settings') {
         $music['settings']['enabled']       = !empty($_POST['enabled']) ? 1 : 0;
         $music['settings']['title']         = clean_text((string)($_POST['title'] ?? ''), 40);
@@ -38,66 +82,71 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
     }
 
     if ($do === 'music_add') {
-        $title   = clean_text((string)($_POST['title'] ?? ''), 80);
-        $artist  = clean_text((string)($_POST['artist'] ?? ''), 60);
-        $coverRaw = trim((string)($_POST['cover'] ?? ''));
-        $cover   = $coverRaw === '' ? '' : (safe_link_url($coverRaw) !== '' ? safe_link_url($coverRaw) : music_src($coverRaw));
-        $url     = trim((string)($_POST['url'] ?? ''));
-        $added   = 0;
-        $errors  = [];
+        // 一次添加一首：音乐必填（文件或外部地址二选一），歌词/封面可选，
+        // 有就同表一起传，没有空着；任何一步失败整首不添加、已传文件回滚。
+        $title  = clean_text((string)($_POST['title'] ?? ''), 80);
+        $artist = clean_text((string)($_POST['artist'] ?? ''), 60);
+        $url    = trim((string)($_POST['url'] ?? ''));
+        $hasAudio  = $hasFile('audio');
+        $hasLyrics = $hasFile('lyrics_file');
 
-        // 1) 外部地址
-        if ($url !== '') {
-            if (!preg_match('#^https?://#i', $url)) {
-                $errors[] = '外部地址必须以 http:// 或 https:// 开头';
-            } else {
-                $music['tracks'][] = music_track_normalize([
-                    'title'  => $title !== '' ? $title : basename((string)parse_url($url, PHP_URL_PATH)),
-                    'artist' => $artist,
-                    'cover'  => $cover,
-                    'file'   => $url,
-                ]);
-                $added++;
-            }
+        if (!$hasAudio && $url === '') return '先选音乐文件，或填外部音频地址（二选一），歌词和封面可以空着';
+        if ($hasAudio && $url !== '') return '音乐文件和外部地址只能选一个：传文件就把外部地址清空，用外部地址就别选文件';
+        if ($url !== '' && !preg_match('#^https?://#i', $url)) return '外部地址必须以 http:// 或 https:// 开头';
+        if ($hasFile('cover_file') && trim((string)($_POST['cover'] ?? '')) !== '') {
+            return '封面图片和封面链接只能选一个：传图片就把封面链接清空';
         }
 
-        // 2) 上传文件（支持一次多选）
-        $files = $_FILES['audio'] ?? null;
-        if (is_array($files) && isset($files['name'])) {
-            $names = (array)$files['name'];
-            $total = count($names);
-            for ($i = 0; $i < $total; $i++) {
-                $one = [
-                    'name'     => (string)$names[$i],
-                    'type'     => (string)($files['type'][$i] ?? ''),
-                    'tmp_name' => (string)($files['tmp_name'][$i] ?? ''),
-                    'error'    => (int)($files['error'][$i] ?? UPLOAD_ERR_NO_FILE),
-                    'size'     => (int)($files['size'][$i] ?? 0),
-                ];
-                if ($one['error'] === UPLOAD_ERR_NO_FILE || $one['name'] === '') continue;
-                $reason = '';
-                $path = music_handle_upload($one, $reason);
-                if ($path === null) {
-                    $errors[] = $one['name'] . '：' . $reason;
-                    continue;
-                }
-                $auto = preg_replace('/\.[A-Za-z0-9]+$/', '', (string)$one['name']);
-                $music['tracks'][] = music_track_normalize([
-                    'title'  => ($added === 0 && $title !== '') ? $title : $auto,
-                    'artist' => $artist,
-                    'cover'  => $cover,
-                    'file'   => $path,
-                    'size'   => $one['size'],
-                ]);
-                $added++;
-            }
+        $uploaded = [];
+        $file = $url;
+        $size = 0;
+        if ($hasAudio) {
+            $reason = '';
+            $path = music_handle_upload($_FILES['audio'], $reason);
+            if ($path === null) return '上传音乐失败：' . $reason;
+            $uploaded[] = $path;
+            $file = $path;
+            $size = (int)($_FILES['audio']['size'] ?? 0);
+            if ($title === '') $title = (string)preg_replace('/\.[A-Za-z0-9]+$/', '', (string)$_FILES['audio']['name']);
+        } elseif ($title === '') {
+            $title = basename((string)parse_url($url, PHP_URL_PATH));
         }
 
-        if ($added === 0 && !$errors) return '没有选择音频文件，也没有填外部地址';
-        if (!music_save($music)) return '保存失败：data/ 目录不可写，请执行 sh fixperm.sh';
+        $lyrics = '';
+        if ($hasLyrics) {
+            $reason = '';
+            $path = music_handle_lyrics_upload($_FILES['lyrics_file'], $reason);
+            if ($path === null) {
+                $rollback($uploaded);
+                return '上传歌词失败：' . $reason . '（这首还没添加，改好歌词再提交一次）';
+            }
+            $uploaded[] = $path;
+            $lyrics = $path;
+        }
+
+        $coverUpload = '';
+        $coverError = '';
+        $cover = $resolveCover($coverUpload, $coverError);
+        if ($cover === null) {
+            $rollback($uploaded);
+            return $coverError . '（这首还没添加，改好封面再提交一次）';
+        }
+        if ($coverUpload !== '') $uploaded[] = $coverUpload;
+
+        $music['tracks'][] = music_track_normalize([
+            'title'  => $title,
+            'artist' => $artist,
+            'cover'  => $cover,
+            'lyrics' => $lyrics,
+            'file'   => $file,
+            'size'   => $size,
+        ]);
+        if (!music_save($music)) {
+            $rollback($uploaded);
+            return '保存失败：data/ 目录不可写，请执行 sh fixperm.sh';
+        }
         $note = $truncNote([['歌名', $_POST['title'] ?? '', 80], ['歌手', $_POST['artist'] ?? '', 60]]);
-        if ($errors) return '已添加 ' . $added . ' 首；有 ' . count($errors) . ' 个失败：' . implode('；', array_slice($errors, 0, 2)) . $note;
-        return '已添加 ' . $added . ' 首曲目' . $note;
+        return ($lyrics !== '' ? '已添加一首曲目，歌词也一起传好了' : '已添加一首曲目（没带歌词，之后可在“编辑这首”里补传）') . $note;
     }
 
     if ($do === 'music_update') {
@@ -111,6 +160,7 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
             $newLyrics = $oldLyrics;
             $newAudioUpload = '';
             $newLyricsUpload = '';
+            $newCoverUpload = '';
 
             if ($url !== '' && preg_match('#^https?://#i', $url)) $newFile = $url;
 
@@ -137,18 +187,24 @@ function admin_post_music(string $do, array &$data, string $m): ?string {
                 $newLyrics = '';
             }
 
+            // 封面：选了新图片就用新图片（链接框不用管），没选就按链接框（清空=移除封面）
+            $coverError = '';
+            $newCover = $resolveCover($newCoverUpload, $coverError);
+            if ($newCover === null) {
+                $rollback([$newAudioUpload, $newLyricsUpload]);
+                return $coverError;
+            }
+
             $music['tracks'][$i]['title'] = clean_text((string)($_POST['title'] ?? ''), 80);
             $music['tracks'][$i]['artist'] = clean_text((string)($_POST['artist'] ?? ''), 60);
-            $coverRaw = trim((string)($_POST['cover'] ?? ''));
-            $music['tracks'][$i]['cover'] = $coverRaw === '' ? '' : (safe_link_url($coverRaw) !== '' ? safe_link_url($coverRaw) : music_src($coverRaw));
+            $music['tracks'][$i]['cover'] = $newCover;
             $music['tracks'][$i]['file'] = $newFile;
             $music['tracks'][$i]['lyrics'] = $newLyrics;
             if ($newAudioUpload !== '') $music['tracks'][$i]['size'] = (int)$file['size'];
             elseif ($newFile !== $oldFile && preg_match('#^https?://#i', $newFile)) $music['tracks'][$i]['size'] = 0;
             if ((string)$music['tracks'][$i]['title'] === '') $music['tracks'][$i]['title'] = '未命名曲目';
             if (!music_save($music)) {
-                if ($newAudioUpload !== '') music_delete_file($newAudioUpload);
-                if ($newLyricsUpload !== '') music_delete_file($newLyricsUpload);
+                $rollback([$newAudioUpload, $newLyricsUpload, $newCoverUpload]);
                 return '保存失败：data/ 目录不可写';
             }
             if ($newFile !== $oldFile) music_delete_file($oldFile);
@@ -243,10 +299,10 @@ function view_music(): void {
     if ($frontCount === 0) {
         if (!$tracks) {
             $note = (int)$s['enabled'] === 1
-                ? '还没有曲目，所以前台暂时不会显示播放器——开关开着也没用，这是正常的。在下面「添加曲目」上传音频或填外部地址，添加后前台才会显示播放器。'
-                : '还没有曲目。在下面「添加曲目」上传音频或填外部地址，并把播放器开关打开，前台才会显示播放器。';
+                ? '尚无曲目，前台暂不显示播放器。请在下方「添加曲目」上传音频或填写外部地址。'
+                : '尚无曲目。请在下方「添加曲目」添加，并开启播放器开关。';
         } else {
-            $note = '曲目都停用了，所以前台暂时不会显示播放器。在下面「曲目列表」里启用任意一首，前台就会显示播放器。';
+            $note = '曲目已全部停用，前台暂不显示播放器。请在「曲目列表」中启用至少一首。';
         }
         echo '<p class="mz-note" role="status">' . e($note) . '</p>';
     }
@@ -277,28 +333,31 @@ function view_music(): void {
        . '<option value="0"' . ((int)$s['autoplay'] === 0 ? ' selected' : '') . '>不自动播放（推荐）</option>'
        . '<option value="1"' . ((int)$s['autoplay'] === 1 ? ' selected' : '') . '>尝试自动播放</option></select></label>'
        . '</div>'
-       . '<p class="mz-tip">浏览器普遍禁止“有声自动播放”，选了自动播放也会先静音播放或被拦下，访客点一下才出声，这是正常现象。'
-       . '默认音量只影响第一次访问，访客自己调过的音量会记在自己浏览器里。</p></div>'
+       . '<p class="mz-tip">自动播放可能被浏览器静音或拦截，需访客点击后出声。'
+       . '默认音量仅对首次访问生效。</p></div>'
        . '<div class="fbtns"><button class="btn">保存播放器设置</button></div></form>';
 
-    /* ---------- 添加曲目 ---------- */
+    /* ---------- 添加曲目：一次一首，音乐+歌词+封面同表一步到位 ---------- */
     echo '<h3 class="sub">添加曲目</h3>'
        . '<form method="post" enctype="multipart/form-data" class="fbox"><input type="hidden" name="do" value="music_add"><input type="hidden" name="p" value="music">'
        . '<div class="mz-grid">'
-       . '<label class="fld"><span>音频文件（可多选）</span><input type="file" name="audio[]" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple></label>'
-       . '<label class="fld"><span>或填外部音频地址</span><input name="url" placeholder="https://example.com/song.mp3"></label>'
-       . '<label class="fld"><span>曲名（单个文件时生效，多选时用文件名）</span><input name="title" maxlength="80" placeholder="留空=音频文件名"></label>'
-       . '<label class="fld"><span>歌手 / 作者</span><input name="artist" maxlength="60" placeholder="可留空"></label>'
-       . '<label class="fld"><span>封面图链接（可留空）</span><input name="cover" placeholder="uploads/xxx.jpg 或 https://…"></label>'
+       . '<label class="fld"><span>音乐文件（必填，和外部地址二选一）</span><input type="file" name="audio" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac"></label>'
+       . '<label class="fld"><span>或填外部音频地址（二选一）</span><input name="url" placeholder="https://example.com/song.mp3"></label>'
+       . '<label class="fld"><span>歌词文件 .lrc（可选，有就一起传，没有空着）</span><input type="file" name="lyrics_file" accept=".lrc,text/plain"></label>'
+       . '<label class="fld"><span>封面图片（可选，没有空着）</span><input type="file" name="cover_file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.svg"></label>'
+       . '<label class="fld"><span>或填封面链接（和封面图片二选一，可留空）</span><input name="cover" placeholder="uploads/xxx.jpg 或 https://…"></label>'
+       . '<label class="fld"><span>歌名（可留空，默认用文件名）</span><input name="title" maxlength="80" placeholder="留空=音频文件名"></label>'
+       . '<label class="fld"><span>歌手 / 作者（可留空）</span><input name="artist" maxlength="60" placeholder="可留空"></label>'
        . '</div>'
-       . '<p class="mz-tip">支持 ' . implode(' / ', music_exts()) . '，单曲最大 ' . music_max_mb() . ' MB（受服务器上传限制约束）。'
-       . '曲子太大就把码率压到 128–192kbps 再传，音质够用、加载也快。</p>'
-       . '<div class="fbtns"><button class="btn">上传 / 添加</button></div></form>';
+       . '<p class="mz-tip">每次添加一首。歌词可一并上传，也可稍后在「编辑这首」中补充。</p>'
+       . '<p class="mz-tip">音频支持 ' . implode(' / ', music_exts()) . '，单曲最大 ' . music_max_mb() . ' MB（受服务器上传限制约束），歌词 .lrc 最大 1 MB。'
+       . '建议码率 128–192kbps。</p>'
+       . '<div class="fbtns"><button class="btn">添加这首</button></div></form>';
 
     /* ---------- 曲目列表 ---------- */
     echo '<h3 class="sub">曲目列表 <span class="hint">（列表顺序就是前台播放顺序）</span></h3>';
     if (!$tracks) {
-        echo ui_empty_block('还没有曲目', '添加曲目后前台才会显示播放器；现在前台不会出现播放器入口，这是正常的。用上面的表单上传音频，或填外部音频地址。', 'empty');
+        echo ui_empty_block('还没有曲目', '添加曲目后前台才会显示播放器。请使用上方表单上传音频或填写外部地址。', 'empty');
     } else {
         echo '<div class="mz-list">';
         foreach ($tracks as $i => $t) {
@@ -307,7 +366,8 @@ function view_music(): void {
             echo '<div class="mz-row' . ($on ? '' : ' off') . '">'
                . '<span class="mz-idx">' . ($i + 1) . '</span>'
                . '<div class="mz-main"><div class="mz-name">' . e($t['title']) . ($on ? '' : '<span class="mz-badge">已停用</span>')
-               . ($isRemote ? '<span class="mz-badge">外部</span>' : '') . '</div>'
+               . ($isRemote ? '<span class="mz-badge">外部</span>' : '')
+               . ((string)($t['lyrics'] ?? '') !== '' ? '<span class="mz-badge">有歌词</span>' : '<span class="mz-badge">无歌词</span>') . '</div>'
                . '<div class="mz-meta">' . ($t['artist'] !== '' ? e($t['artist']) . ' · ' : '') . e($t['file']) . ' · ' . music_size_text((int)$t['size']) . '</div>'
                . '<audio class="mz-audio" controls preload="none" src="' . e('../' . ltrim((string)$t['file'], '/')) . '"></audio>'
                . '</div>'
@@ -315,25 +375,24 @@ function view_music(): void {
                . '<form method="post"><input type="hidden" name="do" value="music_move"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '"><input type="hidden" name="dir" value="up"><button class="mini" title="上移"' . ($i === 0 ? ' disabled' : '') . '>↑</button></form>'
                . '<form method="post"><input type="hidden" name="do" value="music_move"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '"><input type="hidden" name="dir" value="down"><button class="mini" title="下移"' . ($i === count($tracks) - 1 ? ' disabled' : '') . '>↓</button></form>'
                . '<form method="post"><input type="hidden" name="do" value="music_toggle"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '"><button class="mini">' . ($on ? '停用' : '启用') . '</button></form>'
-               . '<form method="post" data-confirm="删除这首？本站音频文件会一起删除。"><input type="hidden" name="do" value="music_delete"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '"><button class="mini danger">删除</button></form>'
+               . '<form method="post" data-confirm="删除这首？本站音频文件会一起删除，无法恢复。"><input type="hidden" name="do" value="music_delete"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '"><button class="mini danger">删除</button></form>'
                . '</div>'
                . '<details class="mz-edit"><summary>编辑这首</summary>'
                . '<form method="post" enctype="multipart/form-data" class="fbox"><input type="hidden" name="do" value="music_update"><input type="hidden" name="p" value="music"><input type="hidden" name="id" value="' . e($t['id']) . '">'
                . '<div class="mz-grid">'
                . '<label class="fld"><span>曲名</span><input name="title" value="' . e($t['title']) . '" maxlength="80"></label>'
                . '<label class="fld"><span>歌手</span><input name="artist" value="' . e($t['artist']) . '" maxlength="60"></label>'
-               . '<label class="fld"><span>封面链接</span><input name="cover" value="' . e($t['cover']) . '"></label>'
+               . '<label class="fld"><span>补传 / 替换封面图片（选了就用新图）</span><input type="file" name="cover_file" accept="image/*,.jpg,.jpeg,.png,.gif,.webp,.svg"></label>'
+               . '<label class="fld"><span>或填封面链接（清空=移除封面）</span><input name="cover" value="' . e($t['cover']) . '"></label>'
                . '<label class="fld"><span>换成外部地址（留空=不改）</span><input name="url" placeholder="https://…"></label>'
                . '<label class="fld"><span>替换音频文件</span><input type="file" name="audio_one" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac"></label>'
-               . '<label class="fld"><span>LRC 歌词文件（留空=不改，最大 1 MB）</span><input type="file" name="lyrics_file" accept=".lrc,text/plain"></label>'
+               . '<label class="fld"><span>' . ((string)($t['lyrics'] ?? '') !== '' ? '替换歌词文件 .lrc（留空=不改，最大 1 MB）' : '补传歌词文件 .lrc（可选，最大 1 MB）') . '</span><input type="file" name="lyrics_file" accept=".lrc,text/plain"></label>'
                . ($t['lyrics'] !== '' ? '<label class="fld"><span>当前歌词：' . e(basename((string)$t['lyrics'])) . '</span><span><input type="checkbox" name="remove_lyrics" value="1"> 移除歌词</span></label>' : '')
                . '</div><div class="fbtns"><button class="btn">保存这首</button></div></form></details>'
                . '</div>';
         }
         echo '</div>';
     }
-    echo '<p class="mz-tip">前台功能：播放 / 暂停、上一首 / 下一首、进度拖动、音量、静音、播放列表、顺序 / 循环 / 单曲 / 随机、'
-       . 'LRC 同步歌词、手机锁屏与耳机控制、记住进度。每首歌可在“编辑这首”里上传 LRC 文件。'
-       . '快捷键：Alt + 空格 播放暂停，Alt + ← / → 切换曲目，Esc 收起列表。</p>';
+    echo '<p class="mz-tip">前台支持播放控制、播放列表、多种播放模式、LRC 同步歌词、锁屏与耳机控制，并记住播放进度。快捷键：Alt + 空格播放/暂停，Alt + ← / → 切换曲目，Esc 收起列表。</p>';
     echo '</div>';
 }

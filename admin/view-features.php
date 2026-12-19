@@ -22,7 +22,7 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
             'email' => $email,
         ]);
         return !empty($_POST['autobackup_enabled'])
-            ? '自动备份已开启：到期后有人访问网站就会自动打包发到邮箱（不用设定时任务）。'
+            ? '自动备份已开启：到期后有访客访问时将自动打包并发送到邮箱。'
             : '自动备份已关闭。';
     }
     if ($do === 'autobackup_send_now') {
@@ -38,7 +38,7 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
             if (!$on) $d['friendfeed'] = [];
             return [$d, null];
         });
-        return $on ? '友链最新动态已开启，首页友链区会显示对方最新文章（缓存 6 小时）。'
+        return $on ? '友链最新动态已开启，首页友链区将显示对方最新文章（缓存 6 小时）。'
                    : '友链最新动态已关闭。';
     }
 
@@ -70,7 +70,7 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         foreach (feat_version_list($t, $id) as $v) {
             if ((int)($v['ts'] ?? 0) === $ts) { $target = (array)$v['item']; break; }
         }
-        if ($target === null) return '这个版本找不到了，可能已被更新的版本顶掉（每条只留最近 10 版）。';
+        if ($target === null) return '该版本不存在，可能已被新版本替代（每条保留最近 10 版）。';
         foreach ((array)($data[$t] ?? []) as $i => $row) {
             if ((string)($row['id'] ?? '') !== $id) continue;
             feat_version_record($t, $row); // 回滚前先把当前版留一份，后悔还能回来
@@ -85,13 +85,13 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
     if ($do === 'totp_begin') {
         if (feat_totp_enabled()) return '两步验证已经开启了。';
         $_SESSION['totp_pending_secret'] = feat_base32_encode(random_bytes(20));
-        return '密钥已生成：用验证器 App（Google Authenticator / 微软 Authenticator / 1Password 等）添加下面的密钥，再填 App 显示的 6 位码确认。';
+        return '密钥已生成。请在验证器 App 中添加下方密钥，再填写 App 显示的 6 位码确认。';
     }
     if ($do === 'totp_confirm') {
         $secret = (string)($_SESSION['totp_pending_secret'] ?? '');
         if ($secret === '') return '先点「开始开启」生成密钥。';
         if (!feat_totp_verify($secret, (string)($_POST['totp_code'] ?? ''))) {
-            return '6 位码不对：确认 App 里的时间是准的，再填当前显示的码。';
+            return '6 位码不正确。请确认 App 时间准确后，填写当前显示的码。';
         }
         [$codes, $hashes] = feat_totp_new_recovery_codes();
         if (!feat_totp_save(['totp_secret' => $secret, 'totp_recovery' => $hashes])) {
@@ -99,7 +99,7 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         }
         unset($_SESSION['totp_pending_secret']);
         $_SESSION['totp_new_recovery'] = $codes;
-        return '两步验证已开启！下面是恢复码，马上抄下来存好（只显示这一次）。';
+        return '两步验证已开启。请保存下方恢复码（仅显示一次）。';
     }
     if ($do === 'totp_recovery_regen') {
         if (!feat_totp_enabled()) return '两步验证还没开启。';
@@ -109,10 +109,10 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
         }
         [$codes, $hashes] = feat_totp_new_recovery_codes();
         if (!feat_totp_save(['totp_recovery' => $hashes])) {
-            return '保存失败：账号文件写入失败（可能已损坏或 data/ 目录不可写），旧恢复码仍然有效。';
+            return '保存失败：账号文件写入失败（请检查 data/ 权限），旧恢复码仍然有效。';
         }
         $_SESSION['totp_new_recovery'] = $codes;
-        return '新的恢复码已生成，旧的全部作废。马上抄下来存好（只显示这一次）。';
+        return '新恢复码已生成，旧恢复码已作废。请保存（仅显示一次）。';
     }
     if ($do === 'totp_disable') {
         if (!feat_totp_enabled()) return '两步验证还没开启。';
@@ -125,7 +125,7 @@ function admin_post_features(string $do, array &$data, string $m): ?string {
             return '动态码/恢复码不对，没有关闭。手机丢了可以用恢复码。';
         }
         if (!feat_totp_save(['totp_secret' => null, 'totp_recovery' => null])) {
-            return '保存失败：账号文件写入失败（可能已损坏或 data/ 目录不可写），两步验证仍然开启。';
+            return '保存失败：账号文件写入失败（请检查 data/ 权限），两步验证仍然开启。';
         }
         return '两步验证已关闭，登录只用账号密码了。';
     }
@@ -140,8 +140,8 @@ function view_subscribers(): void {
     $pending = array_values(array_filter($subs, static function ($s) { return ($s['status'] ?? '') === 'pending'; }));
     echo '<div class="panel"><div class="ptop"><h2>订阅名单 <span class="num">已订阅 ' . count($confirmed)
         . ' 人 · 待确认 ' . count($pending) . ' 人</span></h2></div>'
-        . '<p class="hint">访客在留言板下方或订阅页留邮箱，先收到确认邮件，点了确认才算订阅成功（防拿别人邮箱乱订）。'
-        . '你发布新笔记/新动态时，会自动邮件通知已订阅的人，每封都带退订链接。发信走「站点设置 → 邮件通知」里的发信邮箱。</p>';
+        . '<p class="hint">访客提交邮箱后需点击确认邮件，方可完成订阅。'
+        . '发布新内容时将自动邮件通知订阅者，邮件附退订链接。</p>';
     if (!$subs) {
         echo ui_empty_block('还没有人订阅', '访客在前台留言板下方留邮箱后会出现在这里。', 'empty');
     } else {
@@ -152,7 +152,7 @@ function view_subscribers(): void {
             echo '<tr><td data-label="邮箱">' . e((string)$s['email']) . '</td>'
                 . '<td data-label="状态">' . $label . '</td>'
                 . '<td data-label="时间">' . e((string)($s['confirmed_at'] ?? $s['created_at'] ?? '')) . '</td>'
-                . '<td class="ops"><form method="post" class="delf" data-confirm="从名单里移除这个邮箱？">'
+                . '<td class="ops"><form method="post" class="delf" data-confirm="从名单里移除这个邮箱？移除后对方不会再收到通知邮件。">'
                 . '<input type="hidden" name="do" value="subscriber_delete"><input type="hidden" name="p" value="subscribers">'
                 . '<input type="hidden" name="email" value="' . e((string)$s['email']) . '">'
                 . '<button class="mini danger">移除</button></form></td></tr>';
@@ -167,10 +167,10 @@ function view_subscribers(): void {
 function feat_autobackup_admin_html(): void {
     $c = feat_autobackup_config();
     $status = smtp_notification_status();
-    echo '<div class="bk-sec"><h3>自动备份到邮箱 <span>到期自动打包发邮件，不用设定时任务</span></h3>'
+    echo '<div class="bk-sec"><h3>自动备份到邮箱 <span>到期后自动打包并发送邮件</span></h3>'
         . '<form method="post"><input type="hidden" name="do" value="autobackup_save"><input type="hidden" name="p" value="backup">'
         . '<label class="bk-check"><input type="checkbox" name="autobackup_enabled" value="1"'
-        . ((string)$c['enabled'] === '1' ? ' checked' : '') . '> 开启自动备份（有人访问网站时检查到期，到期就发）</label>'
+        . ((string)$c['enabled'] === '1' ? ' checked' : '') . '> 开启自动备份（到期后访问时发送）</label>'
         . '<div class="bk-grid">'
         . '<div class="bk-fld"><label>接收备份的邮箱</label>'
         . '<input type="text" name="autobackup_email" value="' . e((string)$c['email']) . '" placeholder="you@example.com"></div>'
@@ -185,7 +185,7 @@ function feat_autobackup_admin_html(): void {
         . ((int)$c['last_sent'] > 0 ? '上次发送：' . date('Y-m-d H:i', (int)$c['last_sent']) . '。' : '还没发送过。')
         . ((string)$c['last_error'] !== '' ? '上次失败：' . e((string)$c['last_error']) : '')
         . ($status !== '' ? '发信邮箱还没配好：' . e($status) . '（在「站点设置 → 邮件通知（高级）」里填）' : '')
-        . '备份包含站点数据（不含上传图片），附件超过 15MB 会发不出去并在这里提示。备份里有账号与发信配置，别转发。</p>'
+        . '备份包含站点数据（不含上传图片）；附件超过 15MB 将发送失败。备份含账号与发信配置，请勿转发。</p>'
         . '</div>';
 }
 
@@ -194,14 +194,13 @@ function feat_autobackup_admin_html(): void {
 function feat_totp_admin_html(): void {
     echo '<div class="panel" style="margin-top:16px"><div class="ptop"><h2>两步验证（登录动态码）</h2></div>';
     if (!empty($_SESSION['totp_new_recovery'])) {
-        echo '<div class="flash flash-ok" role="status"><span class="flash-text">恢复码（只显示这一次，抄下来存好；手机丢了靠它登录，每枚只能用一次）：<br><code style="font-size:14px;line-height:2">'
+        echo '<div class="flash flash-ok" role="status"><span class="flash-text">恢复码（仅显示一次，请保存；每枚只能使用一次）：<br><code style="font-size:14px;line-height:2">'
             . implode('　', array_map('e', (array)$_SESSION['totp_new_recovery'])) . '</code></span></div>';
         unset($_SESSION['totp_new_recovery']);
     }
     if (!feat_totp_enabled()) {
         $pending = (string)($_SESSION['totp_pending_secret'] ?? '');
-        echo '<p class="hint">开启后，登录页多一个「动态码登录」：账号 + 手机验证器 App 的 6 位动态码就能进，和密码登录二选一，不用两样都填。'
-            . '用 Google Authenticator、微软 Authenticator、1Password 等 App 都行。</p>';
+        echo '<p class="hint">开启后可使用账号加 6 位动态码登录，与密码登录二选一。支持 Google Authenticator、Microsoft Authenticator、1Password 等应用。</p>';
         if ($pending === '') {
             echo '<form method="post"><input type="hidden" name="do" value="totp_begin"><input type="hidden" name="p" value="account">'
                 . '<button class="btn" type="submit">开始开启两步验证</button></form>';
@@ -241,7 +240,7 @@ function feat_versions_admin_html(string $type, string $id): void {
     $list = feat_version_list($type, $id);
     echo '<div class="panel" style="margin-top:16px"><div class="ptop"><h2>版本历史 <span class="num">最近 '
         . count($list) . ' 版（最多留 10 版）</span></h2></div>'
-        . '<p class="hint">每次保存都会把改之前的内容留一份。改错了点「回滚到这版」就能恢复，回滚前的版本也会留一份。</p>';
+        . '<p class="hint">每次保存自动保留上一版本，可随时回滚。</p>';
     if (!$list) {
         echo '<p class="hint">还没有历史版本，下次保存后这里就会出现。</p></div>';
         return;
@@ -272,7 +271,7 @@ function feat_versions_admin_html(string $type, string $id): void {
 function feat_friendfeed_admin_html(): void {
     $on = (string)(feat_load()['friendfeed_enabled'] ?? '1') === '1';
     echo '<div class="panel" style="margin-top:16px"><div class="ptop"><h2>友链最新动态</h2></div>'
-        . '<p class="hint">开启后，首页友链区下方会显示友链站的最新文章（自动抓对方 RSS，缓存 6 小时，抓不到就不显示，不影响打开速度）。</p>'
+        . '<p class="hint">开启后在首页友链区下方显示友链站点最新文章（RSS，缓存 6 小时）。</p>'
         . '<form method="post"><input type="hidden" name="do" value="friendfeed_toggle"><input type="hidden" name="p" value="friendapps">'
         . '<label class="bk-check" style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2);margin-bottom:12px">'
         . '<input type="checkbox" name="friendfeed_enabled" value="1"' . ($on ? ' checked' : '') . '> 显示友链最新动态</label>'

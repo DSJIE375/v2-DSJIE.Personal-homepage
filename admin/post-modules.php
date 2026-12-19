@@ -83,7 +83,7 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         }
         if ($act === 'publish') {
             $when = sched_normalize((string)($_POST['publish_at'] ?? ''));
-            if ($when === null) return '定时发布时间不对：请填真实存在的日期时间（例如 2026-01-01 09:00，2 月 30 日这类不存在的日期会被拒绝），没有改动任何条目。';
+            if ($when === null) return '定时发布时间无效：请填写真实存在的日期时间（例如 2026-01-01 09:00）。未改动任何条目。';
             foreach ($rows as $i => $row) {
                 if (!in_array((string)($row['id'] ?? ''), $ids, true)) continue;
                 $rows[$i]['publish_at'] = $when;
@@ -202,11 +202,11 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
         if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return '请填写一个有效的收件邮箱';
         $status = smtp_notification_status();
         if ($status !== '') return 'SMTP 还没配好：' . $status;
-        $html = notification_email_html('测试邮件', '收到这封邮件说明你的 SMTP 配置可以正常工作。', [
+        $html = notification_email_html('测试邮件', '收到此邮件，说明邮件发送设置正常。', [
             '站点' => (string)($data['site']['name'] ?? ''),
             '时间' => now_str(),
         ]);
-        $ok = send_notification_email($to, '测试邮件', "这是一封测试邮件，收到即表示 SMTP 配置正常。\n时间：" . now_str(), $html);
+        $ok = send_notification_email($to, '测试邮件', "这是一封测试邮件。收到此邮件，说明邮件发送设置正常。\n时间：" . now_str(), $html);
         if ($ok) return '测试邮件已发送到 ' . $to . '，去收件箱看看（也翻一下垃圾箱）';
         $diag = smtp_last_error_text();
         return '发送失败：' . ($diag !== '' ? $diag : '请检查授权码、端口和发件邮箱是否与 SMTP 账号一致') . '（诊断也记在「邮件通知」页顶部）';
@@ -242,12 +242,12 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             if (!fa_update($id, 'approved')) {
                 // 申请记录没写成功就整体放弃，友链也不要先加进去报假成功
                 $data = $GLOBALS['admin_data_base'] ?? $data;
-                return '审核失败：友链申请数据写入失败（data/friend_apps.json 可能已损坏或目录不可写），没有改动。';
+                return '审核失败：友链申请数据写入失败（请检查 data/ 权限）。未作改动。';
             }
             return $exists ? '这个网址已经在友链里了，已标记为通过' : '已通过，友链列表里已经能看到它了';
         }
         if (!fa_update($id, $status === 'rejected' ? 'rejected' : 'pending')) {
-            return '审核失败：友链申请数据写入失败（data/friend_apps.json 可能已损坏或目录不可写），没有改动。';
+            return '审核失败：友链申请数据写入失败（请检查 data/ 权限）。未作改动。';
         }
         return $status === 'rejected' ? '已拒绝这条申请' : '已重置为待审核';
     }

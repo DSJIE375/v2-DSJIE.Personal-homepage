@@ -17,6 +17,17 @@ function render_about(array $d): string {
     foreach ($skillNames as $sk) {
         $skills .= '<span class="sk">' . e($sk) . '</span>';
     }
+    /* 简介和技能都空 = 空板块：输出统一空状态并打 data-dsjie-empty="about" 标记，
+       build_sections 据此自动隐藏（与作品/笔记等同一口径）；关自动隐藏/装修预览时
+       看到的是空状态盒而不是一片空白。热力图不算「关于」内容，照常跟在后面。 */
+    $introText = trim(str_replace("\xc2\xa0", ' ', strip_tags($intro)));
+    if ($introText === '' && $skillNames === []) {
+        $empty = str_replace('<div class="stbox st-empty"',
+            '<div class="stbox st-empty" data-dsjie-empty="about"',
+            ui_empty_block('还没有自我介绍', '简介和技能添加后会显示在这里。'));
+        return "<section class='sect'>" . sect_head('关于我', 'INTRO')
+             . $empty . render_heatmap_html() . "</section>";
+    }
     return "<section class='sect'>" . sect_head('关于我', 'INTRO')
          . "<p class='para'>" . $intro . "</p>"
          . "<div class='skwrap'>" . $skills . "</div><div class='radar'></div>". render_heatmap_html() ."</section>";

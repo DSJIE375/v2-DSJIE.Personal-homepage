@@ -15,7 +15,7 @@ register_shutdown_function(function () {
     if (headers_sent()) return;
     http_response_code(500);
     require_once __DIR__ . '/error.php';
-    error_page(500, '服务器开小差了', '刚才那一下没处理成功。稍等片刻刷新页面，通常就好了。');
+    error_page(500, '服务器出错', '请求处理失败，请稍后刷新重试。');
 });
 
 /* B1 首页缓存：公开访客短缓存60s+ETag校验（内容文件变了ETag即变，及时失效）；

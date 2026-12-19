@@ -20,6 +20,14 @@ html[data-theme="dark"]{
   --navon:#f5f5f5; --navtx:#111827;
 }
 :root{--sh8:0 6px 18px rgba(0,0,0,.08);--sh14:0 18px 40px rgba(0,0,0,.14);--sh18:0 1px 3px rgba(0,0,0,.18);--rdfill:rgba(127,127,127,.18);}
+/* 前台毛玻璃卡片（与热力图/生日倒计时同风格）：浅色细边框 + 半透明底 + 模糊。
+   --glass 卡片/区块用（55%，叠在主窗面板上实际更实，文字对比不降）；
+   --glass-strong 输入框/浮层/弹窗用（更实，保证正文与输入可读）；
+   --glass-hover 列表行悬停用。装修中心改 --card/--border 时自动跟随。 */
+:root{--glass:color-mix(in srgb,var(--card) 55%,transparent);
+  --glass-strong:color-mix(in srgb,var(--card) 82%,transparent);
+  --glass-hover:color-mix(in srgb,var(--card) 68%,transparent);
+  --glass-blur:blur(12px) saturate(1.1);}
 html[data-theme="dark"]{--sh8:0 6px 18px rgba(0,0,0,.22);--sh14:0 18px 40px rgba(0,0,0,.45);--sh18:0 1px 3px rgba(0,0,0,.45);--rdfill:rgba(255,255,255,.14);}
 :root{--radius-shell:24px;--radius-card:24px;--radius-inset:10px;}
 :root{--accent:var(--t1, #111827);--accent-tx:var(--btntx, #ffffff);}
@@ -28,6 +36,17 @@ html[data-theme="dark"]{--hme:#1e1e1e;--hml1:#404040;--hml2:#737373;--hml3:#a8a8
 :root{
   --font-family:"MiSans Global","MiSans","PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
   --touch-target:44px; /* 触控目标最小尺寸（无障碍） */
+  /* 图标档位（全站只用这四档，描边统一 1.7；插画/生肖等大图不受此限） */
+  --icon-xs:14px; --icon-sm:16px; --icon-md:18px; --icon-lg:22px; --icon-stroke:1.7;
+  /* 图片裁切焦点：cover 裁切时纵向偏上保脸/标题，站长可在 custom/custom.css 改 --img-focus-y，
+     单图可用 data-focus="top|center|bottom" 覆盖（见 components.css 尾部） */
+  --img-focus-y:32%;
+  /* 浮层层级标尺（唯一出处，components.css 各浮层引用）：
+     特效70 < 底栏/顶栏700-800 < 引导880 < 节日/隐私/更新/播放器/PWA条910-960
+     < 阅读器1000 < 灯箱1010 < 生日1020 < 长图1030 < Aa/语言1040
+     < 搜索/分享1050 < toast1060 < 跳过链接1070 < 首屏loader1080 */
+  --z-guide:880; --z-bar:920; --z-player:930; --z-reader:1000; --z-lightbox:1010;
+  --z-birthday:1020; --z-yearshare:1030; --z-pop:1040; --z-modal:1050; --z-toast:1060;
   --ui-radius:20px;   /* 装修中心可覆盖（setup.php 只生成变量） */
 }
 /* 字体模式：site.font_mode=system 时不加载 MiSans，改用系统字体（默认 misans 保持现状） */

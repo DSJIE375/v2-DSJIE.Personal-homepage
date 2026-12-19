@@ -48,6 +48,13 @@
 .navcol>.navitems::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease;}
 .navcol:hover>.navitems::-webkit-scrollbar-thumb,.navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
 .navcol>.navitems::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+/* 触摸平板点按后 :hover 粘滞，滚动条会常显；无 hover 能力的设备只认「正在滚动」显形 */
+@media(hover:none){
+  .navcol:hover>.navitems{scrollbar-color:transparent transparent;}
+  .navcol:hover>.navitems::-webkit-scrollbar-thumb{background:transparent;}
+  .navcol>.navitems.nav-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  .navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+}
 /* 768–900 紧凑桌面：防侧栏/导航/内容重叠（原 style.css 断点原样保留） */
 @media (min-width:768px) and (max-width:900px){
   .stage{padding:16px 12px;}
@@ -56,10 +63,10 @@
   .window .side .dslogan,.window .side .dwelcome{max-width:none;}
   .window .btnrow{max-width:100%;}
   .socials{flex-wrap:wrap;justify-content:center;gap:10px;}
-  .window .navcol{width:56px;}
-  /* 紧凑宽度下 48px 按钮 + 6px 补偿内边距 + 预留滚动条位会超宽裁边，
-     这里取消补偿与预留，滚动条出现时按钮微偏 3px 但绝不裁切 */
-  .window .navcol>.navitems{padding-left:0;scrollbar-gutter:auto;}
+  /* 紧凑档导航列 62px = 48 按钮 + 6 左补偿 + 6 滚动条预留 + 2 余量：
+     与桌面同一套补偿/预留，溢出与否按钮都不横跳、不偏心、不裁边
+     （旧版取消补偿+预留，跨溢出临界按钮左右跳 3px）。代价是内容区窄 6px。 */
+  .window .navcol{width:62px;}
   .window .navbtn{width:48px;height:50px;}
   .online-count,.icp{max-width:none;}
 }
@@ -93,7 +100,7 @@
   /* 底部板块导航固定在屏幕底部，不随 .winbody 滚动；保持左右留边距的长条悬浮栏
      （显式宽度，避免 fixed 后被 components.css 的 width:auto 收缩成圆团） */
   .content>.prog{position:fixed;z-index:700;left:50%;right:auto;transform:translateX(-50%);width:min(94%,480px);max-width:none;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:46px;}
-  .wthumb{width:120px;height:120px;}
+  .wthumb{width:128px;height:72px;} /* 与桌面一致 16/9，横版截图不裁成方图 */
   /* 触控目标 ≥44px */
   .theme-btn,.sico{min-width:var(--touch-target);min-height:var(--touch-target);}
   /* 底部导航选项按原版小药丸尺寸（高30px），不要套44px触控目标，否则选项撑成正圆、栏显圆团 */

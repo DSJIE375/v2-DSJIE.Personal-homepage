@@ -166,6 +166,11 @@ function update_data(callable $mutator) {
  *   顺序以后台为准；期间新到的条目按它在最新列表里的相对位置插入——留言最新
  *   在前就回最前、回复最旧在前就回最后，不靠 time 字段重排：time 只有分钟
  *   精度且导入的旧条目可能没有，相对位置才是各列表自己的排序规则）；
+ * - 删除只删「另一边没动过」的条目：另一标签页删掉、而本次列表原样带着的
+ *   不复活；但删除撞上另一边的修改（或新回复）时保留修改版，宁可让站长
+ *   看见新内容再删一次，也不把没见过的改动一起删掉；
+ * - 无 id 的列表（社交账号等）按整行内容做多重集三方合并：期间新增的保留、
+ *   期间删掉且本次没改的不复活、本次删掉的不被期间旧行顶回来；
  * - 同一标量两边都改了 → 以后台这次提交为准。
  */
 function data_merge3($base, $admin, $fresh) {
@@ -195,23 +200,35 @@ function data_merge3($base, $admin, $fresh) {
             $mergedAdmin = [];
             foreach ($admin as $row) {
                 $id = (string)$row['id'];
-                $mergedAdmin[] = isset($freshMap[$id])
-                    ? data_merge3($baseMap[$id] ?? [], $row, $freshMap[$id])
-                    : $row; // 后台新增，或期间被别人删了但后台改过 → 保留后台版
+                if (!isset($freshMap[$id])) {
+                    // 期间被另一标签页删掉：本次原样带着（没改过）就不复活，
+                    // 本次改过才保留后台版（删除撞修改，修改优先）；后台新增
+                    // 的（base 里没有）照常保留。
+                    if (isset($baseMap[$id]) && $row === $baseMap[$id]) continue;
+                    $mergedAdmin[] = $row;
+                    continue;
+                }
+                $mergedAdmin[] = data_merge3($baseMap[$id] ?? [], $row, $freshMap[$id]);
             }
             // 期间新到的（不在 base、也不在 admin）保留，并按它在 fresh 里的相对
             // 位置插入：锚点 = 它后面第一个后台还留着的条目，插到锚点之前；
-            // 后面没有存活条目就追加末尾。base 里有、admin 里没的是后台明确
-            // 删除的：不复活，也不当锚点（锚点跳过它找下一个存活条目）。
+            // 后面没有存活条目就追加末尾。base 里有、admin 里没且 fresh 没改的
+            // 是后台明确删除的：不复活，也不当锚点（锚点跳过它找下一个存活
+            // 条目）；fresh 改过（比如留言多了新回复）则保留修改版，同样按
+            // 相对位置插入。锚点必须是真正存活在结果里的条目：被期间删除
+            // 挡下的 admin 条目不当锚点。
             // 这样新留言（fresh 里在最前）回最前、新回复（fresh 里在最后）回
             // 最后，不再统一沉底；已有条目的后台顺序原样不动。
+            $survivor = [];
+            foreach ($mergedAdmin as $row) $survivor[(string)$row['id']] = true;
             $anchorOf = [];
             $nextAnchor = null;
             for ($i = count($fresh) - 1; $i >= 0; $i--) {
                 $id = (string)$fresh[$i]['id'];
-                if (isset($adminMap[$id])) {
+                if (isset($survivor[$id])) {
                     $nextAnchor = $id;
-                } elseif (!isset($baseMap[$id])) {
+                } elseif (!isset($adminMap[$id])
+                    && (!isset($baseMap[$id]) || $fresh[$i] !== $baseMap[$id])) {
                     $anchorOf[$id] = $nextAnchor;
                 }
             }
@@ -233,8 +250,50 @@ function data_merge3($base, $admin, $fresh) {
             foreach ($tail as $newRow) $out[] = $newRow;
             return $out;
         }
-        // 无 id 的列表（社交账号等）后台改了就整表以后台为准
-        return $admin;
+        // 无 id 的列表（社交账号等）：按整行内容做多重集三方合并，不再整表
+        // 以后台为准（期间在另一标签页新增的行会被盖掉）。口径与带 id 的
+        // 一致：期间新增保留、期间删除且本次没改的不复活、本次删除不被
+        // 期间的旧行顶回来；同一行两边改成不同内容时两版都留（宁可出现
+        // 一行重复让站长删，也不丢没见过的改动）。顺序以本次列表为准，
+        // 期间新增的行追加到末尾（社交账号在另一标签页新增本就在末尾）。
+        $sig = static function ($row): string { return serialize($row); };
+        $countOf = static function (array $rows) use ($sig): array {
+            $counts = [];
+            foreach ($rows as $row) {
+                $s = $sig($row);
+                $counts[$s] = ($counts[$s] ?? 0) + 1;
+            }
+            return $counts;
+        };
+        $baseCounts = $countOf($base);
+        $adminCounts = $countOf($admin);
+        $freshCounts = $countOf($fresh);
+        $result = array_values($admin);
+        // 期间删掉的行：本次列表里原样带着的对应份数一并去掉（本次已改掉
+        // 或已删掉的，签名对不上，不受影响；本次新加的同内容行只去掉被删
+        // 的那份，多的那份保留）。
+        foreach ($baseCounts as $s => $baseN) {
+            $deleted = $baseN - ($freshCounts[$s] ?? 0);
+            for ($i = count($result) - 1; $i >= 0 && $deleted > 0; $i--) {
+                if ($sig($result[$i]) === $s) {
+                    array_splice($result, $i, 1);
+                    $deleted--;
+                }
+            }
+        }
+        // 期间新增的行：扣除本次也新增了的同内容份数，其余追加末尾。
+        $appended = [];
+        foreach ($fresh as $row) {
+            $s = $sig($row);
+            $freshAdded = ($freshCounts[$s] ?? 0) - ($baseCounts[$s] ?? 0);
+            $adminAdded = ($adminCounts[$s] ?? 0) - ($baseCounts[$s] ?? 0);
+            $need = $freshAdded - max(0, $adminAdded) - ($appended[$s] ?? 0);
+            if ($need > 0) {
+                $result[] = $row;
+                $appended[$s] = ($appended[$s] ?? 0) + 1;
+            }
+        }
+        return $result;
     }
     $out = $fresh;
     $keys = array_unique(array_merge(array_keys($base), array_keys($admin), array_keys($fresh)));
@@ -589,15 +648,27 @@ function smtp_last_error_text(): string {
  * $timeoutSec 为整封总时限（默认 8 秒）；结果（成功/失败分类）记入 smtp-last.json 后台可见。
  */
 function send_notification_email(string $to, string $subject, string $body, string $htmlBody = '', array $attachments = [], int $timeoutSec = 8): bool {
+    return send_notification_email_result($to, $subject, $body, $htmlBody, $attachments, $timeoutSec)[0];
+}
+
+/**
+ * 同 send_notification_email，但把本次发送的诊断一并返回 [是否成功, 诊断]。
+ * 诊断在同一次请求内直接取，不读 smtp-last.json（并发发送会互相覆盖）。
+ * 订阅确认/退订靠它区分「确定没发出去」和「正文已交给服务器、只是没等到
+ * 确认回应」：后者邮件可能已经送达，回滚令牌会让已送达邮件里的链接失效。
+ */
+function send_notification_email_result(string $to, string $subject, string $body, string $htmlBody = '', array $attachments = [], int $timeoutSec = 8): array {
     $identity = identity_config();
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
-        smtp_record_result(false, $to, $subject, ['category' => 'recipient', 'message' => '收件邮箱格式不对。', 'stage' => 'config']);
-        return false;
+        $diag = ['category' => 'recipient', 'message' => '收件邮箱格式不对。', 'code' => 0, 'stage' => 'config'];
+        smtp_record_result(false, $to, $subject, $diag);
+        return [false, $diag];
     }
     $status = smtp_notification_status();
     if ($status !== '') {
-        smtp_record_result(false, $to, $subject, ['category' => 'config', 'message' => $status, 'stage' => 'config']);
-        return false;
+        $diag = ['category' => 'config', 'message' => $status, 'code' => 0, 'stage' => 'config'];
+        smtp_record_result(false, $to, $subject, $diag);
+        return [false, $diag];
     }
     require_once __DIR__ . '/smtp_mailer.php';
     $siteName = trim((string)(load_data()['site']['name'] ?? '网站通知'));
@@ -605,8 +676,9 @@ function send_notification_email(string $to, string $subject, string $body, stri
     $fullSubject = '[' . $siteName . '] ' . $subject;
     $body = '网站：' . $siteName . "\n\n" . $body;
     $ok = site_smtp_send($identity, $to, $fullSubject, $body, $htmlBody, $attachments, $timeoutSec);
-    smtp_record_result($ok, $to, $subject, site_smtp_last_error());
-    return $ok;
+    $diag = site_smtp_last_error();
+    smtp_record_result($ok, $to, $subject, $diag);
+    return [$ok, $diag];
 }
 
 /** 角色签名覆盖身份与留言正文，改动 content.json 任一字段都会使签名失效 */

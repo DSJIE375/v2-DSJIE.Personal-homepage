@@ -130,9 +130,9 @@ function admin_health_checks(): array {
     $hasHt = is_file($root . '/data/.htaccess');
     $hasIdx = is_file($root . '/data/index.php');
     if ($hasHt && $hasIdx) {
-        $rows[] = ['ok', 'data/ 数据目录保护', '保护文件齐全（.htaccess + index.php）。Apache 下已禁止直达；Nginx 不读 .htaccess，请确认服务器配置里有：location ^~ /data/ { deny all; }，并亲手试一次访问 /data/content.json 应被拒绝。', ''];
+        $rows[] = ['ok', 'data/ 数据目录保护', '保护文件齐全。Nginx 不读 .htaccess，请确认配置含 location ^~ /data/ { deny all; }，并测试访问 /data/content.json 应被拒绝。', ''];
     } else {
-        $rows[] = ['bad', 'data/ 数据目录保护', '缺少保护文件（' . (!$hasHt ? '.htaccess ' : '') . (!$hasIdx ? 'index.php' : '') . '），data/ 里有账号与留言数据，可能被直接下载。点右侧按钮补齐；Nginx 还需在服务器配置加：location ^~ /data/ { deny all; }。', 'fix_data'];
+        $rows[] = ['bad', 'data/ 数据目录保护', '缺少保护文件（' . (!$hasHt ? '.htaccess ' : '') . (!$hasIdx ? 'index.php' : '') . '），data/ 数据可能被直接下载。请点右侧按钮补齐；Nginx 还需在配置中添加 location ^~ /data/ { deny all; }。', 'fix_data'];
     }
 
     // uploads/ 禁执行
@@ -141,7 +141,7 @@ function admin_health_checks(): array {
     if ($upBody !== '' && (stripos($upBody, 'php') !== false)) {
         $rows[] = ['ok', 'uploads/ 上传目录禁执行', '已配置禁止在上传目录运行 PHP。Nginx 请另加：location ^~ /uploads/ { location ~ \\.php$ { deny all; } }。', ''];
     } else {
-        $rows[] = ['warn', 'uploads/ 上传目录禁执行', '未发现禁执行规则。上传的图片目录不应能运行程序，点右侧按钮生成保护文件（Nginx 需另在服务器配置加规则，见按钮旁说明）。', 'fix_uploads'];
+        $rows[] = ['warn', 'uploads/ 上传目录禁执行', '未发现禁执行规则。请点右侧按钮生成保护文件；Nginx 还需在服务器配置中添加规则。', 'fix_uploads'];
     }
 
     // HTTPS
@@ -149,35 +149,35 @@ function admin_health_checks(): array {
         || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
     $rows[] = $https
         ? ['ok', 'HTTPS 加密访问', '当前后台走 HTTPS，登录密码在传输中是加密的。', '']
-        : ['warn', 'HTTPS 加密访问', '当前不是 HTTPS，登录密码可能被同网络的人截获。建议在主机面板开启免费 SSL 证书并强制跳转 HTTPS。', ''];
+        : ['warn', 'HTTPS 加密访问', '当前未启用 HTTPS，登录密码可能被截获。请在主机面板开启 SSL 证书并强制跳转 HTTPS。', ''];
 
     // display_errors
     $de = strtolower(trim((string)ini_get('display_errors')));
     $deOn = in_array($de, ['1', 'on', 'true', 'yes'], true);
     $rows[] = $deOn
-        ? ['warn', '错误信息显示（display_errors）', '当前开启：程序出错时会把服务器路径等信息显示给访客。正式站点建议在 PHP 设置里关闭 display_errors，错误改记日志。', '']
+        ? ['warn', '错误信息显示（display_errors）', '当前已开启，程序出错时会向访客显示服务器路径。正式站点请关闭 display_errors，错误改记日志。', '']
         : ['ok', '错误信息显示（display_errors）', '已关闭，访客看不到服务器内部路径。', ''];
 
     // install.php（改名也算还在：按向导特征扫描根目录 php 文件）
     $wizardFiles = admin_install_wizard_files($root);
     $rows[] = $wizardFiles
-        ? ['warn', '安装向导 install.php', '安装向导文件还在（' . implode('、', $wizardFiles) . '，改名也算）。站点已安装完成时它不会开放重装，但删掉更干净；以后要重装再从程序包里放回即可。', '']
+        ? ['warn', '安装向导 install.php', '安装向导文件还在（' . implode('、', $wizardFiles) . '，改名也算）。建议删除；重装时可从程序包恢复。', '']
         : ['ok', '安装向导 install.php', '已删除，安装入口不存在。', ''];
 
     // robots 是否泄露后台名（robots.txt 或 inc/seo 生成逻辑不在本域，这里只查现存文件）
     $adminName = function_exists('admin_dir_name') ? admin_dir_name() : 'admin';
     $robots = is_file($root . '/robots.txt') ? (string)@file_get_contents($root . '/robots.txt') : '';
     if ($robots !== '' && $adminName !== '' && strpos($robots, $adminName) !== false) {
-        $rows[] = ['bad', 'robots.txt 泄露后台地址', 'robots.txt 里写了后台目录名「' . $adminName . '」，等于把改名隐藏的后台地址公开给所有爬虫和扫描器。请删掉 robots.txt 中含该名称的行（后台不需要靠 robots 屏蔽，登录校验才是防线）。', ''];
+        $rows[] = ['bad', 'robots.txt 泄露后台地址', 'robots.txt 里写了后台目录名「' . $adminName . '」，会公开后台地址。请删除 robots.txt 中含该名称的行。', ''];
     } elseif ($robots !== '') {
         $rows[] = ['ok', 'robots.txt', '未发现后台目录名泄露。', ''];
     } else {
-        $rows[] = ['info', 'robots.txt', '站点根目录暂无 robots.txt 文件（可能由程序动态生成）。确认生成内容里不要写后台目录名。', ''];
+        $rows[] = ['info', 'robots.txt', '根目录暂无 robots.txt（可能由程序动态生成）。请确认生成内容不含后台目录名。', ''];
     }
 
     // config 备份文件
     $rows[] = is_file($root . '/config.php.bak')
-        ? ['warn', 'config.php.bak 备份文件', '根目录有配置备份文件，可能被直接下载看到配置。确认不需要后请手动删除。', '']
+        ? ['warn', 'config.php.bak 备份文件', '根目录存在配置备份文件，可能被直接下载。确认不需要后请删除。', '']
         : ['ok', 'config.php.bak 备份文件', '未发现可被下载的配置备份。', ''];
 
     // 目录可写
@@ -200,11 +200,11 @@ function admin_health_checks(): array {
     // 403.php 等在 Nginx 下会直接输出同名静态页内容并返回真实状态码。
     $nginxSnippet = 'error_page 403 /403.html; error_page 404 /404.html; error_page 500 502 503 504 /500.html;';
     if (!$errFiles) {
-        $rows[] = ['warn', '自定义错误页（403/404/500）', '根目录缺少错误页文件（403/404/500 的 .php 或 .html），访客打开不存在的地址只能看到服务器默认报错页。请从程序包补回这六个文件。', ''];
+        $rows[] = ['warn', '自定义错误页（403/404/500）', '根目录缺少 403/404/500 错误页文件，访客将看到服务器默认报错页。请从程序包补回这六个文件。', ''];
     } elseif ($htOk) {
-        $rows[] = ['ok', '自定义错误页（403/404/500）', '错误页文件齐全，根目录 .htaccess 已写 ErrorDocument（Apache 生效）。若服务器是 Nginx（如宝塔默认），.htaccess 不起作用，还需在宝塔「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页，状态码最正确）：' . $nginxSnippet . ' 保存后重载 Nginx；已有 error_page 行请替换掉（已指向 .php 的也能显示且状态码真实，但开了 fastcgi 错误拦截时正文可能被默认页替换，指向 .html 最稳）。加好后访问一个不存在的地址，应看到本站的 404 页。', ''];
+        $rows[] = ['ok', '自定义错误页（403/404/500）', '错误页文件齐全，Apache 已生效。Nginx 不读 .htaccess，请在宝塔「网站 → 设置 → 配置文件」的 server 段内加入：' . $nginxSnippet . ' 保存后重载 Nginx，已有 error_page 行请替换。完成后访问不存在的地址，应显示本站 404 页。', ''];
     } else {
-        $rows[] = ['warn', '自定义错误页（403/404/500）', '错误页文件齐全，但根目录 .htaccess 没有 ErrorDocument 规则，Apache 下不会显示自带错误页；Nginx 则完全不读 .htaccess。Apache：在根目录 .htaccess 加 ErrorDocument 403 /403.php、ErrorDocument 404 /404.php、ErrorDocument 500 /500.php。Nginx（宝塔）：在「网站 → 设置 → 配置文件」的 server 段内加入（推荐指向静态页）：' . $nginxSnippet . ' 保存后重载 Nginx，已有 error_page 行请替换（已指向 .php 的也能显示且状态码真实，但开了 fastcgi 错误拦截时正文可能被默认页替换，指向 .html 最稳）。', ''];
+        $rows[] = ['warn', '自定义错误页（403/404/500）', '错误页文件齐全，但尚未配置指向。Apache 请在根目录 .htaccess 添加 ErrorDocument 403 /403.php、404 /404.php、500 /500.php；Nginx 请在宝塔「网站 → 设置 → 配置文件」的 server 段内加入：' . $nginxSnippet . ' 保存后重载 Nginx，已有 error_page 行请替换。', ''];
     }
 
     // PHP 版本
@@ -244,23 +244,83 @@ function admin_health_fix(string $which): string {
 }
 
 /* =====================================================================
- * 媒体库：扫描站内图片，判断是否被内容引用
- * 扫描范围：uploads/（现行上传目录）+ files/、images/、img/、
- *   assets/uploads/、upload/、media/ 等常见旧目录（如存在），
- *   再补上数据里引用到、且站内文件真实存在的本地图片路径——
- *   素材库上线之前老版本传的图，打开媒体库就能自动补录显示。
- * 排除：程序自带素材（assets/brand、assets/pwa、files/dsjie-* 等）、
- *   缩略图/缓存目录、data/ 内部文件。
- * 删除保护：只有 uploads/ 内未引用的图可删；旧目录/引用补录的
+ * 媒体库：全站资产汇总（图片 / 音乐 / 歌词 / 视频 / 文件 / 其他）
+ * 扫描范围：uploads/（含 uploads/music/ 音频与 LRC）+ files/（下载与
+ *   App 安装包）+ images/、img/、assets/uploads/、upload/、media/ 等
+ *   常见旧目录（如存在），再补上数据里引用到、且站内文件真实存在的
+ *   本地路径——图库/作品展示图/笔记配图/头像/Logo/背景图/友链头像/
+ *   音乐文件/音乐封面/歌词/下载文件/App 安装包/关于与动态内嵌图，
+ *   素材库上线之前老版本传的文件，打开媒体库就能自动补录显示。
+ * 排除：程序自带素材（assets/brand、assets/pwa、files/dsjie-* 等，
+ *   含内置 Logo/PWA 图标/开发者收款码）、缩略图/缓存目录、data/
+ *   内部文件、程序代码与配置文件（php/html/js/css 等不进媒体库）。
+ * 删除保护：只有 uploads/ 内未引用的文件可删；旧目录/引用补录的
  *   只显示 + 标引用状态，防误删程序文件或站长手动放的文件。
- * 引用判断：把 data/*.json|php 文本拼起来搜相对路径与文件名。
- * 宁可误报「已引用」也不误删：命中文件名即算引用。
+ * 引用判断：结构化解析内容/设置/歌单得出「被哪里引用」，再用
+ *   data/*.json|php 文本兜底搜索。宁可误报「已引用」也不误删。
  * ===================================================================== */
 
-/** 媒体库排除判断：程序自带素材 / 缓存 / data 内部文件不进媒体库 */
+/** 媒体类型：kind => [中文名, 扩展名表]；不在表里的安全文件归「其他」 */
+function admin_media_kinds(): array {
+    return [
+        'image'  => ['图片', ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico']],
+        'audio'  => ['音乐', ['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'weba']],
+        'lyrics' => ['歌词', ['lrc']],
+        'video'  => ['视频', ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi']],
+        'file'   => ['文件', ['pdf', 'txt', 'md', 'csv', 'json', 'zip', 'rar', '7z',
+                              'apk', 'exe', 'msi', 'dmg', 'ipa', 'appx', 'aab',
+                              'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+                              'odt', 'ods', 'odp', 'epub']],
+        'other'  => ['其他', []],
+    ];
+}
+
+function admin_media_kind(string $ext): string {
+    $ext = strtolower($ext);
+    foreach (admin_media_kinds() as $kind => $def) {
+        if (in_array($ext, $def[1], true)) return $kind;
+    }
+    return 'other';
+}
+
+function admin_media_kind_label(string $kind): string {
+    $kinds = admin_media_kinds();
+    return $kinds[$kind][0] ?? '其他';
+}
+
+/** 来源分类：key => 中文名（筛选下拉与卡片标注共用） */
+function admin_media_source_labels(): array {
+    return [
+        'upload'     => '上传',
+        'gallery'    => '图库',
+        'works'      => '作品',
+        'essays'     => '笔记',
+        'updates'    => '动态',
+        'about'      => '关于我',
+        'background' => '背景图',
+        'avatar'     => '头像',
+        'logo'       => 'Logo/图标',
+        'music'      => '音乐',
+        'cover'      => '音乐封面',
+        'lyrics'     => '歌词',
+        'download'   => '下载',
+        'app'        => 'App安装包',
+        'friend'     => '友链头像',
+        'message'    => '留言',
+        'social'     => '社交链接',
+        'files'      => '下载目录',
+        'legacy'     => '旧目录',
+        'reference'  => '内容引用',
+        'other'      => '其他引用',
+    ];
+}
+
+/** 媒体库排除判断：程序自带素材 / 缓存 / data 内部文件 / 代码配置不进媒体库 */
 function admin_media_excluded(string $rel): bool {
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
-    foreach (['data/', 'assets/brand/', 'assets/pwa/', 'assets/css/', 'assets/js/', 'assets/misans/'] as $pre) {
+    foreach (['data/', 'assets/brand/', 'assets/pwa/', 'assets/css/', 'assets/js/',
+              'assets/misans/', 'custom/', 'inc/', 'admin/', 'templates/', 'src/',
+              'tools/', 'install-data/', 'introduce/', 'docs/'] as $pre) {
         if (strpos($rel, $pre) === 0) return true;
     }
     $parts = explode('/', $rel);
@@ -268,6 +328,10 @@ function admin_media_excluded(string $rel): bool {
         if (in_array(strtolower($seg), ['thumbs', 'thumb', 'thumbnails', 'cache', '.cache', '_thumb', '.git'], true)) return true;
     }
     $base = strtolower((string)end($parts));
+    if (in_array($base, ['index.php', 'index.html', '.htaccess', '.gitkeep', 'config.php'], true)) return true;
+    $ext = strtolower(pathinfo($base, PATHINFO_EXTENSION));
+    if (in_array($ext, ['php', 'phtml', 'html', 'htm', 'js', 'css', 'scss', 'map',
+                         'ini', 'log', 'sql', 'sh', 'bat', 'lock', 'dist'], true)) return true;
     if (strpos($rel, 'files/') === 0 && strpos($base, 'dsjie-') === 0) return true;
     foreach (['dsjie-logo', 'dsjie-icon', 'dev-wechat-qr', 'dev-alipay-qr', 'gonganlogo', 'icplogo'] as $brand) {
         if (strpos($base, $brand) === 0) return true;
@@ -275,25 +339,234 @@ function admin_media_excluded(string $rel): bool {
     return false;
 }
 
+/**
+ * 把字段值归一化成站内相对路径；外链/穿越/data URI 返回 null。
+ * 本站完整 URL（同域名）取路径部分；站外 URL 只有路径里含
+ * uploads/files 等站内目录段时才认（防外站同名路径误报引用）。
+ */
+function admin_media_norm_ref(string $value): ?string {
+    $v = trim($value);
+    $v = trim($v, " \t\n\r\0\x0B\"'()[]<>`");
+    if ($v === '' || preg_match('#^(data:|javascript:|mailto:|tel:)#i', $v)) return null;
+    if (preg_match('#^(?:https?:)?//#i', $v)) {
+        $parts = parse_url(strpos($v, '//') === 0 ? 'https:' . $v : $v);
+        if (!is_array($parts) || empty($parts['path'])) return null;
+        $host = strtolower((string)($parts['host'] ?? ''));
+        $self = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+        $path = urldecode((string)$parts['path']);
+        if ($host !== '' && $self !== '' && $host === $self) {
+            $v = $path;
+        } elseif (preg_match('#/(uploads|files|images|img|media|upload)/(.+)$#', $path, $m)) {
+            $v = $m[1] . '/' . $m[2];
+        } else {
+            return null;
+        }
+    }
+    $v = str_replace('\\', '/', $v);
+    $v = (string)preg_replace('/[?#].*$/', '', $v);
+    $v = urldecode(trim($v));
+    $v = ltrim($v, '/');
+    while (strpos($v, './') === 0 || strpos($v, '../') === 0) {
+        $v = substr($v, strpos($v, '/') + 1);
+    }
+    if ($v === '' || strpos($v, '..') !== false || strpos($v, ':') !== false) return null;
+    if (!preg_match('/\.[A-Za-z0-9]{1,10}$/', $v)) return null;
+    return $v;
+}
+
+/** 从正文/HTML/Markdown 里抽站内文件路径（配图、附件链接等） */
+function admin_media_extract_refs(string $text): array {
+    if ($text === '') return [];
+    $exts = [];
+    foreach (admin_media_kinds() as $def) $exts = array_merge($exts, $def[1]);
+    $out = [];
+    $pat = '#(?:https?://[^\s"\'<>()\[\]\\\\]+|/?[^\s"\'<>()\[\]\\\\]+)\.(?:' . implode('|', $exts) . ')(?:\?[^\s"\'<>\\\\]*)?#iu';
+    if (preg_match_all($pat, str_replace('\\/', '/', $text), $m)) {
+        foreach (array_slice(array_unique($m[0]), 0, 2000) as $cand) {
+            $rel = admin_media_norm_ref((string)$cand);
+            if ($rel !== null) $out[$rel] = true;
+        }
+    }
+    return array_keys($out);
+}
+
+/**
+ * 结构化引用地图：rel => ['keys' => 来源key表, 'labels' => 「图库《x》」表]
+ * 覆盖站点设置（Logo/头像/背景/App 包）、各内容类型、歌单、留言、社交链接。
+ */
+function admin_media_ref_map(array $data): array {
+    $map = [];
+    $add = static function (?string $rel, string $key, string $label) use (&$map): void {
+        if ($rel === null || $rel === '' || admin_media_excluded($rel)) return;
+        if (!isset($map[$rel])) $map[$rel] = ['keys' => [], 'labels' => []];
+        if (!in_array($key, $map[$rel]['keys'], true)) $map[$rel]['keys'][] = $key;
+        if (!in_array($label, $map[$rel]['labels'], true) && count($map[$rel]['labels']) < 8) {
+            $map[$rel]['labels'][] = $label;
+        }
+    };
+    $addField = static function ($value, string $key, string $label) use ($add): void {
+        if (is_string($value) && trim($value) !== '') $add(admin_media_norm_ref($value), $key, $label);
+    };
+    $addText = static function ($value, string $key, string $label) use ($add): void {
+        if (!is_string($value) || $value === '') return;
+        foreach (admin_media_extract_refs($value) as $rel) $add($rel, $key, $label);
+    };
+    $title = static function (array $item, string $fallback): string {
+        $t = admin_item_title($item);
+        return $t === '未命名' ? $fallback : '《' . mb_substr($t, 0, 24, 'UTF-8') . '》';
+    };
+
+    $site = (array)($data['site'] ?? []);
+    $addField($site['logo'] ?? '', 'logo', 'Logo/图标（分享图）');
+    $addField($site['avatar_img'] ?? '', 'avatar', '头像');
+    $addField($site['bg_image'] ?? '', 'background', '背景图');
+    $addField($site['app_file'] ?? '', 'app', 'App安装包');
+    foreach ((array)($site['socials'] ?? []) as $s) {
+        if (is_array($s)) $addField($s['url'] ?? '', 'social', '社交链接');
+    }
+    $addText((string)($data['about']['intro'] ?? ''), 'about', '关于我');
+
+    foreach ((array)($data['works'] ?? []) as $item) {
+        if (!is_array($item)) continue;
+        $lb = '作品' . $title($item, '');
+        $addField($item['pic'] ?? '', 'works', $lb);
+        $addText((string)($item['desc'] ?? ''), 'works', $lb);
+    }
+    foreach ((array)($data['essays'] ?? []) as $item) {
+        if (!is_array($item)) continue;
+        $lb = '笔记' . $title($item, '');
+        $addText((string)($item['content'] ?? ''), 'essays', $lb);
+        $addText((string)($item['excerpt'] ?? ''), 'essays', $lb);
+    }
+    foreach ((array)($data['gallery'] ?? []) as $item) {
+        if (is_array($item)) $addField($item['img'] ?? '', 'gallery', '图库' . $title($item, ''));
+    }
+    foreach ((array)($data['downloads'] ?? []) as $item) {
+        if (is_array($item)) $addField($item['file'] ?? '', 'download', '下载' . $title($item, ''));
+    }
+    foreach ((array)($data['friends'] ?? []) as $item) {
+        if (is_array($item)) $addField($item['avatar'] ?? '', 'friend', '友链' . $title($item, '') . '头像');
+    }
+    foreach ((array)($data['updates'] ?? []) as $item) {
+        if (!is_array($item)) continue;
+        $lb = '动态' . $title($item, '');
+        $addText((string)($item['text'] ?? ''), 'updates', $lb);
+    }
+    foreach ((array)($data['messages'] ?? []) as $msg) {
+        if (!is_array($msg)) continue;
+        $addText((string)($msg['text'] ?? ''), 'message', '留言');
+        foreach ((array)($msg['replies'] ?? []) as $r) {
+            if (is_array($r)) $addText((string)($r['text'] ?? ''), 'message', '留言回复');
+        }
+    }
+
+    // 友链申请 data/friend_apps.json：申请者头像（待审核也算引用，防误删）
+    $faFile = dirname(DATA_FILE) . '/friend_apps.json';
+    if (is_file($faFile)) {
+        $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($faFile)) ?? '';
+        $apps = json_decode(ltrim($raw, "\xEF\xBB\xBF"), true);
+        foreach ((array)$apps as $app) {
+            if (is_array($app)) $addField($app['avatar'] ?? '', 'friend', '友链申请头像');
+        }
+    }
+
+    // 歌单 data/music.json：音频 / 封面 / 歌词
+    $musicFile = dirname(DATA_FILE) . '/music.json';
+    if (is_file($musicFile)) {
+        $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($musicFile)) ?? '';
+        $music = json_decode(ltrim($raw, "\xEF\xBB\xBF"), true);
+        foreach ((array)($music['tracks'] ?? []) as $track) {
+            if (!is_array($track)) continue;
+            $name = trim((string)($track['title'] ?? ''));
+            $suffix = $name !== '' ? '《' . mb_substr($name, 0, 24, 'UTF-8') . '》' : '';
+            $addField($track['file'] ?? '', 'music', '音乐' . $suffix);
+            $addField($track['cover'] ?? '', 'cover', '音乐封面' . $suffix);
+            $addField($track['lyrics'] ?? '', 'lyrics', '歌词' . $suffix);
+        }
+    }
+    return $map;
+}
+
+/** 歌单曲目地图：音频/歌词 rel => [歌名, 歌手, 封面rel]，媒体库图块分辨用 */
+function admin_media_track_map(): array {
+    $map = [];
+    $musicFile = dirname(DATA_FILE) . '/music.json';
+    if (!is_file($musicFile)) return $map;
+    $raw = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($musicFile)) ?? '';
+    $music = json_decode(ltrim($raw, "\xEF\xBB\xBF"), true);
+    foreach ((array)($music['tracks'] ?? []) as $track) {
+        if (!is_array($track)) continue;
+        $info = [
+            'title'  => trim((string)($track['title'] ?? '')),
+            'artist' => trim((string)($track['artist'] ?? '')),
+            'cover'  => admin_media_norm_ref((string)($track['cover'] ?? '')) ?? '',
+        ];
+        foreach (['file', 'lyrics'] as $k) {
+            $rel = admin_media_norm_ref((string)($track[$k] ?? ''));
+            if ($rel !== null && $rel !== '') $map[$rel] = $info;
+        }
+    }
+    return $map;
+}
+
+/** 歌词预览：读文件头，剥时间轴/元信息，取前两句；顺带捞 [ti:]/[ar:] 兜底歌名歌手 */
+function admin_media_lyrics_preview(string $abs): array {
+    $head = (string)@file_get_contents($abs, false, null, 0, 16384);
+    $head = ltrim($head, "\xEF\xBB\xBF");
+    if (!mb_check_encoding($head, 'UTF-8')) {
+        $conv = @mb_convert_encoding($head, 'UTF-8', 'GB18030');
+        if (is_string($conv) && $conv !== '') $head = $conv;
+    }
+    $lines = [];
+    $ti = '';
+    $ar = '';
+    foreach (preg_split('/\r\n|\r|\n/', $head) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '') continue;
+        if (preg_match('/^\[(ti|ar):(.*)\]$/i', $line, $m)) {
+            if (strtolower($m[1]) === 'ti') $ti = trim($m[2]); else $ar = trim($m[2]);
+            continue;
+        }
+        $text = trim((string)preg_replace('/\[[0-9:.]+\]/', '', $line));
+        $text = trim((string)preg_replace('/^\[[a-zA-Z#][^\]]*\]$/', '', $text));
+        if ($text === '') continue;
+        $lines[] = mb_substr($text, 0, 60, 'UTF-8');
+        if (count($lines) >= 2) break;
+    }
+    return ['lines' => $lines, 'title' => $ti, 'artist' => $ar];
+}
+
 function admin_media_list(array $data): array {
+    static $cacheKey = null;
+    static $cacheRows = null;
+    $musicFile = dirname(DATA_FILE) . '/music.json';
+    $key = md5((string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+        . '|' . (is_file($musicFile) ? (int)@filemtime($musicFile) . ':' . (int)@filesize($musicFile) : '0'));
+    if ($cacheKey === $key && is_array($cacheRows)) return $cacheRows;
+
     $root = dirname(__DIR__);
-    $exts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'bmp'];
-    $maxRows = 2000; // 扫描上限：文件再多也不拖慢后台
+    $maxRows = 3000; // 扫描上限：文件再多也不拖慢后台
 
     $hay = '';
     foreach (glob(dirname(DATA_FILE) . '/*.{json,php}', GLOB_BRACE) ?: [] as $f) {
-        if (basename($f) === 'login-log.json' || basename($f) === 'ratelimit.json') continue;
+        if (in_array(basename($f), ['login-log.json', 'ratelimit.json', 'i18n.json'], true)) continue;
         $hay .= (string)@file_get_contents($f) . "\n";
     }
     $hay .= (string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $hayNorm = str_replace('\\/', '/', $hay);
+
+    $refMap = admin_media_ref_map($data);
+    $trackMap = admin_media_track_map();
+    $sourceLabels = admin_media_source_labels();
+    $exifReady = is_file(__DIR__ . '/../inc/exif.php');
+    if ($exifReady) require_once __DIR__ . '/../inc/exif.php';
 
     $rows = [];   // rel => row，天然去重
-    $add = static function (string $rel, string $source, bool $forceUsed = false) use (&$rows, $root, $hay, $exts, $maxRows): void {
+    $add = static function (string $rel, string $origin, bool $forceUsed = false)
+        use (&$rows, $root, $hayNorm, $maxRows, $refMap, $trackMap, $sourceLabels, $exifReady): void {
         if (count($rows) >= $maxRows) return;
         $rel = ltrim(str_replace('\\', '/', $rel), '/');
         if ($rel === '' || isset($rows[$rel]) || admin_media_excluded($rel)) return;
-        $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
-        if (!in_array($ext, $exts, true)) return;
         $abs = $root . '/' . $rel;
         if (!is_file($abs)) return;
         // realpath 复查：符号链接指到站外 / data 内的不收
@@ -302,19 +575,102 @@ function admin_media_list(array $data): array {
         if ($real === false || $realRoot === false || strpos($real, $realRoot . DIRECTORY_SEPARATOR) !== 0) return;
         $realRel = str_replace('\\', '/', substr($real, strlen($realRoot) + 1));
         if (admin_media_excluded($realRel)) return;
+
         $name = basename($rel);
+        $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+        $kind = admin_media_kind($ext);
+        $size = (int)@filesize($abs);
+        $time = (int)@filemtime($abs);
+        $refs = $refMap[$rel]['labels'] ?? [];
+        $used = $forceUsed || $refs !== []
+            || strpos($hayNorm, $rel) !== false || strpos($hayNorm, $name) !== false;
+        if ($used && $refs === []) $refs = ['其他引用'];
+
+        // 来源分类：引用来源 + 所在目录来源，筛选时任一命中即显示
+        $sources = $refMap[$rel]['keys'] ?? [];
+        if ($used && $sources === []) $sources[] = 'other';
+        if (strpos($rel, 'uploads/music/') === 0) {
+            $sources[] = $kind === 'lyrics' ? 'lyrics' : 'music';
+        } elseif (strpos($rel, 'uploads/') === 0) {
+            $sources[] = 'upload';
+        } elseif (strpos($rel, 'files/') === 0) {
+            $sources[] = 'files';
+        } elseif (preg_match('#^(images|img|media|upload|assets/uploads)/#', $rel)) {
+            $sources[] = 'legacy';
+        } else {
+            $sources[] = 'reference';
+        }
+        $sources = array_values(array_unique($sources));
+
+        // 图片尺寸（SVG 读 width/height 或 viewBox）
+        $width = 0;
+        $height = 0;
+        if ($kind === 'image' && $ext !== 'svg') {
+            $sz = @getimagesize($abs);
+            if (is_array($sz)) { $width = (int)($sz[0] ?? 0); $height = (int)($sz[1] ?? 0); }
+        } elseif ($ext === 'svg') {
+            $head = (string)@file_get_contents($abs, false, null, 0, 4096);
+            if (preg_match('/\bwidth=["\']([\d.]+)/', $head, $mw)
+                && preg_match('/\bheight=["\']([\d.]+)/', $head, $mh)) {
+                $width = (int)round((float)$mw[1]);
+                $height = (int)round((float)$mh[1]);
+            } elseif (preg_match('/viewBox=["\'][\d.\-]+\s+[\d.\-]+\s+([\d.]+)\s+([\d.]+)/', $head, $mv)) {
+                $width = (int)round((float)$mv[1]);
+                $height = (int)round((float)$mv[2]);
+            }
+        }
+
+        // EXIF 一行（只读存档/现读解析，不写盘；无 GPS）
+        $exif = '';
+        if ($exifReady && in_array($ext, ['jpg', 'jpeg', 'webp'], true)
+            && function_exists('exif_store_read') && function_exists('exif_format_line')) {
+            $info = exif_store_read($rel, $time, $size);
+            if ($info === null && function_exists('exif_extract_file')) $info = exif_extract_file($abs);
+            if (is_array($info) && $info !== []) $exif = exif_format_line($info);
+        }
+
+        // 图块分辨信息：曲目歌名/歌手/封面、歌词前两句（图块无背景色，统一毛玻璃）
+        $track = $trackMap[$rel] ?? ['title' => '', 'artist' => '', 'cover' => ''];
+        $lyricLines = [];
+        if ($kind === 'lyrics') {
+            $pv = admin_media_lyrics_preview($abs);
+            $lyricLines = $pv['lines'];
+            if ($track['title'] === '') $track['title'] = $pv['title'];
+            if ($track['artist'] === '') $track['artist'] = $pv['artist'];
+        }
+        $coverRel = '';
+        if ($kind === 'audio' && $track['cover'] !== ''
+            && admin_media_kind(strtolower(pathinfo($track['cover'], PATHINFO_EXTENSION))) === 'image'
+            && is_file($root . '/' . $track['cover']) && !admin_media_excluded($track['cover'])) {
+            $coverRel = $track['cover'];
+        }
         $rows[$rel] = [
-            'rel'       => $rel,
-            'name'      => $name,
-            'size'      => (int)@filesize($abs),
-            'time'      => (int)@filemtime($abs),
-            'used'      => $forceUsed || strpos($hay, $rel) !== false || strpos($hay, $name) !== false,
-            'source'    => $source,
-            'deletable' => strpos($rel, 'uploads/') === 0,
+            'track_title'   => $track['title'],
+            'track_artist'  => $track['artist'],
+            'cover_rel'     => $coverRel,
+            'lyric_lines'   => $lyricLines,
+            'rel'           => $rel,
+            'name'          => $name,
+            'ext'           => $ext,
+            'kind'          => $kind,
+            'kind_label'    => admin_media_kind_label($kind),
+            'size'          => $size,
+            'time'          => $time,
+            'width'         => $width,
+            'height'        => $height,
+            'used'          => $used,
+            'refs'          => $refs,
+            'sources'       => $sources,
+            'source_labels' => array_map(static function ($k) use ($sourceLabels) {
+                return $sourceLabels[$k] ?? $k;
+            }, $sources),
+            'source'        => $origin,
+            'exif'          => $exif,
+            'deletable'     => strpos($rel, 'uploads/') === 0,
         ];
     };
 
-    // 1) 目录扫描：现行 uploads/ + 常见旧目录（存在才扫）
+    // 1) 目录扫描：uploads/（含 music 子目录）+ files/ + 常见旧目录（存在才扫）
     $scanDirs = ['uploads', 'files', 'images', 'img', 'assets/uploads', 'upload', 'media'];
     foreach ($scanDirs as $scanDir) {
         $dir = $root . '/' . $scanDir;
@@ -341,39 +697,36 @@ function admin_media_list(array $data): array {
         }
     }
 
-    // 2) 数据引用补录：内容/设置里写到的本地图片路径，文件在站内就显示
-    //    （含老版本写死的相对路径、根相对路径、本站完整 URL 的路径部分）
-    $hayNorm = str_replace('\\/', '/', $hay);
-    if (preg_match_all('#(?:https?://[A-Za-z0-9.\-]+(?::\d+)?)?/?([^\s"\'<>()\[\]\\\\]+\.(?:' . implode('|', $exts) . '))(?:\?[^\s"\'<>\\\\]*)?#iu', $hayNorm, $m)) {
-        foreach (array_slice(array_unique($m[1]), 0, 4000) as $cand) {
-            if (count($rows) >= $maxRows) break;
-            $cand = trim(urldecode((string)$cand));
-            // 去掉 markdown / HTML 残留前缀，只留路径本身
-            $cand = preg_replace('#^[^A-Za-z0-9_\x{4e00}-\x{9fff}./-]+#u', '', $cand) ?? $cand;
-            $cand = ltrim($cand, '/');
-            while (strpos($cand, './') === 0 || strpos($cand, '../') === 0) {
-                $cand = substr($cand, strpos($cand, '/') + 1);
-            }
-            if ($cand === '' || strpos($cand, '..') !== false || strpos($cand, ':') !== false) continue;
-            if (isset($rows[$cand])) continue;
-            $dirPart = dirname($cand);
-            $source = ($dirPart === '.' || $dirPart === '') ? '站根目录' : $dirPart . '/';
-            $add($cand, $source, true);
-        }
+    // 2) 结构化引用补录：内容/设置/歌单里写到的本地文件，站内存在就显示
+    foreach (array_keys($refMap) as $rel) {
+        if (count($rows) >= $maxRows) break;
+        if (isset($rows[$rel])) continue;
+        $dirPart = dirname($rel);
+        $add($rel, ($dirPart === '.' || $dirPart === '') ? '站根目录' : $dirPart . '/', true);
+    }
+
+    // 3) 文本兜底补录：数据文件里出现的本地文件路径（老数据/未知字段）
+    foreach (admin_media_extract_refs($hayNorm) as $cand) {
+        if (count($rows) >= $maxRows) break;
+        if (isset($rows[$cand])) continue;
+        $dirPart = dirname($cand);
+        $add($cand, ($dirPart === '.' || $dirPart === '') ? '站根目录' : $dirPart . '/', true);
     }
 
     $rows = array_values($rows);
     usort($rows, static function ($a, $b) { return $b['time'] <=> $a['time']; });
+    $cacheKey = $key;
+    $cacheRows = $rows;
     return $rows;
 }
 
-/** 删除媒体文件：只允许删 uploads/ 内、且当前未被引用的图片（服务端复查） */
+/** 删除媒体文件：只允许删 uploads/ 内、且当前未被引用的文件（服务端复查） */
 function admin_media_delete(array $data, string $rel): string {
     $root = dirname(__DIR__);
     $rel = ltrim(str_replace('\\', '/', $rel), '/');
     if (strpos($rel, '..') !== false) return '路径无效，未删除';
     if (strpos($rel, 'uploads/') !== 0) {
-        return '这张图不在 uploads/ 内（老目录/引用补录），媒体库只显示不删除，防误删；要删请用宝塔文件管理';
+        return '该文件不在 uploads/ 内，媒体库不予删除；如需删除，请使用服务器文件管理。';
     }
     $abs = $root . '/' . $rel;
     $realDir = realpath($root . '/uploads');
@@ -382,9 +735,12 @@ function admin_media_delete(array $data, string $rel): string {
         return '文件不存在或不在 uploads/ 内，未删除';
     }
     foreach (admin_media_list($data) as $row) {
-        if ($row['rel'] === $rel && $row['used']) return '这张图还在被内容引用，未删除（先在内容里换掉它再清理）';
+        if ($row['rel'] === $rel && $row['used']) {
+            $where = !empty($row['refs']) ? '（' . implode('、', array_slice($row['refs'], 0, 4)) . '）' : '';
+            return '这个文件还在被引用' . $where . '，未删除（先在对应内容里换掉它再清理）';
+        }
     }
-    return @unlink($real) ? '已删除未引用图片：' . basename($rel) : '删除失败：文件权限不足，请检查 uploads/ 权限';
+    return @unlink($real) ? '已删除未引用文件：' . basename($rel) : '删除失败：文件权限不足，请检查 uploads/ 权限';
 }
 
 function admin_fmt_size(int $b): string {
@@ -497,7 +853,7 @@ function admin_setup_checklist(array $data): array {
 
     return [
         ['key' => 'profile', 'label' => '换上自己的头像和名字',
-         'hint' => '昵称显示在头像下方（留空就用站点名，不用强填）；头像可以贴图片链接或用文字',
+         'hint' => '昵称显示在头像下方，留空则用站点名；头像可使用图片链接或文字。',
          'href' => 'index.php?p=site#set-nickname',
          'done' => ($nickname !== '' || $nameIsOwn) && $customAvatar],
         ['key' => 'about', 'label' => '改「关于我」介绍',
@@ -515,7 +871,7 @@ function admin_setup_checklist(array $data): array {
         ['key' => 'install', 'label' => '删掉 install.php 安装向导',
          'hint' => $installGone
              ? '安装向导已删除'
-             : '在服务器文件管理里删掉站点根目录的 ' . implode('、', $wizardFiles) . '（改名不算删掉），更干净安全',
+             : '在服务器文件管理里删掉站点根目录的 ' . implode('、', $wizardFiles) . '（改名不算删除）。',
          'href' => 'index.php?p=perf',
          'done' => $installGone],
     ];

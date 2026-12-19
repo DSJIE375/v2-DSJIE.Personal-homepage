@@ -21,26 +21,22 @@
         function notifyUpdate() {
           if (notified || !navigator.serviceWorker.controller) return;
           notified = true;
+          /* 样式在 components.css .pwa-update-bar：手机避让底部板块栏，层级走 --z-* 标尺 */
           var bar = document.createElement('div');
           bar.className = 'pwa-update-bar';
           bar.setAttribute('role', 'status');
-          bar.style.cssText = 'position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));'
-            + 'transform:translateX(-50%);z-index:1300;display:flex;gap:10px;align-items:center;'
-            + 'background:var(--card,#fff);color:var(--t1,#111827);border:1px solid var(--border,#e5e7eb);'
-            + 'border-radius:999px;padding:8px 8px 8px 16px;box-shadow:0 12px 32px rgba(0,0,0,.18);font-size:13px;max-width:92vw;';
           var txt = document.createElement('span');
-          txt.textContent = '站点有新版本';
+          txt.textContent = '有新版本可用';
           var btn = document.createElement('button');
           btn.type = 'button';
+          btn.className = 'pwa-update-btn';
           btn.textContent = '刷新看看';
-          btn.style.cssText = 'border:0;border-radius:999px;padding:7px 14px;cursor:pointer;'
-            + 'background:var(--btnbg,#111827);color:var(--btntx,#fff);font-size:13px;';
           btn.addEventListener('click', function () { location.reload(); });
           var x = document.createElement('button');
           x.type = 'button';
+          x.className = 'pwa-update-x';
           x.setAttribute('aria-label', '稍后再说');
           x.textContent = '×';
-          x.style.cssText = 'border:0;background:none;cursor:pointer;font-size:16px;color:var(--t3,#5f6b7a);padding:2px 6px;';
           x.addEventListener('click', function () { bar.remove(); });
           bar.appendChild(txt); bar.appendChild(btn); bar.appendChild(x);
           document.body.appendChild(bar);
@@ -131,7 +127,7 @@
       var iosShow = function () {
         showEntry(function () {
           if (typeof window.showToast === 'function') {
-            window.showToast('点浏览器「分享」→「添加到主屏幕」，就能像 App 一样打开');
+            window.showToast('点「分享」→「添加到主屏幕」即可安装');
           }
         });
       };
@@ -292,21 +288,31 @@
   }, 1000);
 })();
 
-/* B3 图片占位：加载中显示站长 Logo 底图，加载完淡入，失败也用 Logo 占位（图库/作品/笔记封面统一） */
+/* B3 图片占位：加载中显示站长 Logo 底图，加载完淡入，失败也用 Logo 占位。
+   覆盖：图库/作品/笔记封面 + 头像/友链头像/留言头像/音乐封面/阅读器与正文图。 */
 (function () {
   var logo = window.__SITE_LOGO || '';
   function arm(img) {
     if (!img || img.dataset.phArmed) return;
     img.dataset.phArmed = '1';
     var box = img.parentElement;
-    if (box && logo) {
-      box.classList.add('img-ph');
-      box.style.setProperty('--ph-logo', 'url("' + logo.replace(/"/g, '') + '")');
+    /* 正文图父级是段落：占位打在图片本身，不给段落铺底图 */
+    var selfPh = img.closest && img.closest('.ebody,.md-body,.solo-page');
+    if (logo) {
+      var host = selfPh ? img : box;
+      if (host) {
+        host.classList.add(selfPh ? 'img-ph-self' : 'img-ph');
+        host.style.setProperty('--ph-logo', 'url("' + logo.replace(/"/g, '') + '")');
+      }
     }
-    if (img.complete && img.naturalWidth > 0) { img.classList.add('img-loaded'); return; }
-    img.classList.add('img-loading');
-    img.addEventListener('load', function () { img.classList.remove('img-loading'); img.classList.add('img-loaded'); });
-    img.addEventListener('error', function () {
+    /* 已加载完（含缓存命中）的图绝不补加 opacity:0，避免已显示的图闪一下；
+       complete 但 naturalWidth=0 是已失败，同样不走淡入、直接进坏图提示。 */
+    if (img.complete) {
+      img.classList.add('img-loaded');
+      if (img.naturalWidth === 0 && img.getAttribute('src')) onBroken();
+      return;
+    }
+    function onBroken() {
       /* 坏图不再被 Logo 占位悄悄掩盖：留原地址 + 角标提示，站长一眼能发现原图失效 */
       if (!img.dataset.brokenSrc) img.dataset.brokenSrc = img.src;
       img.classList.add('img-broken');
@@ -320,9 +326,18 @@
       }
       if (logo && img.src.indexOf(logo) === -1) { img.src = logo; img.classList.add('img-fallback'); }
       img.classList.remove('img-loading'); img.classList.add('img-loaded');
-    });
+    }
+    /* complete 分支在上面已 return，这里只处理还没加载完的图 */
+    if (img.complete) return;
+    img.classList.add('img-loading');
+    img.addEventListener('load', function () { img.classList.remove('img-loading'); img.classList.add('img-loaded'); });
+    img.addEventListener('error', onBroken);
   }
-  function scan() { document.querySelectorAll('.gimg img,.wthumb img,.ecard img,.gcell img').forEach(arm); }
+  function scan() {
+    document.querySelectorAll('.gimg img,.wthumb img,.ecard img,.gcell img,'
+      + '.avatar img,.favatar img,.gavatar img,.mz-cover img,'
+      + '.ereader .ebody img,.md-body img,img.solo-cover').forEach(arm);
+  }
   scan();
   if (window.MutationObserver) new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
 })();

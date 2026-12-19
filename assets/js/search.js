@@ -42,8 +42,16 @@
     return "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'>" + (p[name] || p.search) + "</svg>";
   }
 
+  /* 实际渲染的板块列表：内容热更新/装修预览会换掉 window.__SECTIONS，
+     每次用时重读，别拿脚本加载时的旧列表判断（否则搜到已隐藏板块、点了跳不过去） */
+  function currentSections() {
+    if (window.__SECTIONS && window.__SECTIONS.length) SECTIONS = window.__SECTIONS;
+    return SECTIONS;
+  }
+
   function sectionIndex(id) {
-    for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return i;
+    var secs = currentSections();
+    for (var i = 0; i < secs.length; i++) if (secs[i].id === id) return i;
     return -1;
   }
 
@@ -90,8 +98,9 @@
 
   function defaultItems() {
     var list = [];
-    for (var i = 0; i < SECTIONS.length; i++) {
-      var id = SECTIONS[i].id;
+    var secs = currentSections();
+    for (var i = 0; i < secs.length; i++) {
+      var id = secs[i].id;
       if (!SECTION_LABELS[id]) continue;
       list.push({ title: SECTION_LABELS[id], sub: '跳转到这个板块', sec: id, kind: 'section' });
     }
@@ -136,7 +145,10 @@
       '<div class="sk-row"><span class="sk-dot"></span><span class="sk-line w60"></span></div>' +
       '<div class="sk-row"><span class="sk-dot"></span><span class="sk-line w84"></span></div>' +
       '<div class="sk-row"><span class="sk-dot"></span><span class="sk-line w40"></span></div></div></div>';
-    fetch('search.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+    /* 装修预览（?preview=1）里空板块看得见，告诉服务端按预览口径给快捷入口；
+       隐藏板块/草稿服务端仍不返回（preview 无鉴权，防泄露） */
+    var inPreview = /[?&]preview=/.test(window.location.search || '');
+    fetch('search.php?q=' + encodeURIComponent(q) + (inPreview ? '&preview=1' : ''), { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         if (mySeq !== seq) return;
@@ -144,8 +156,13 @@
         var flat = [], html = '', idx = 0;
         (data.groups || []).forEach(function (g) {
           if (!g.items || !g.items.length) return;
-          html += groupHTML(g, idx);
-          flat = flat.concat(g.items);
+          /* 只留当前页面真渲染了的板块：自动隐藏的空板块（如全 0 回顾）、
+             预览里被临时关掉的板块，服务端判断不了的在这里兜底过滤，
+             免得给出点了没反应的快捷入口/结果 */
+          var visible = g.items.filter(function (it) { return sectionIndex(it.sec) >= 0; });
+          if (!visible.length) return;
+          html += groupHTML({ label: g.label, items: visible }, idx);
+          flat = flat.concat(visible);
           idx = flat.length;
         });
         items = flat;
@@ -155,23 +172,23 @@
             '<div class="stbox st-empty" role="status">' +
             '<span class="st-ico" aria-hidden="true">' + iconSvg('search') + '</span>' +
             '<p class="st-title">没有找到「' + esc(q) + '」</p>' +
-            '<p class="st-desc">换个关键词试试，或者直接输入板块名（作品 / 笔记 / 图库）。</p>' +
+            '<p class="st-desc">请更换关键词，或输入板块名称。</p>' +
             '</div></div>';
           if (live) live.textContent = '没有结果';
           return;
         }
         var notes = '';
         if (data.q_truncated || q.length > 50) {
-          notes += '<div class="srch-note">关键词太长，只搜了前 50 个字</div>';
+          notes += '<div class="srch-note">关键词过长，仅搜索前 50 个字</div>';
         }
-        var contentShown = typeof data.shown === 'number' ? data.shown
-          : flat.filter(function (x) { return x.kind !== 'section'; }).length;
+        /* 显示条数按过滤后实际渲染的算，服务端 shown 可能含被过滤掉的不可见板块结果 */
+        var contentShown = flat.filter(function (x) { return x.kind !== 'section'; }).length;
         if ((data.total || 0) > contentShown) {
-          notes += '<div class="srch-note">共 ' + data.total + ' 条，只显示前 ' + contentShown
-            + ' 条，换个更具体的词能找得更准</div>';
+          notes += '<div class="srch-note">共 ' + data.total + ' 条，仅显示前 ' + contentShown
+            + ' 条</div>';
         }
         if (data.index_truncated) {
-          notes += '<div class="srch-note">内容很多，较早的条目没进搜索范围</div>';
+          notes += '<div class="srch-note">较早的内容不在搜索范围内</div>';
         }
         body.innerHTML = html + notes;
         if (live) live.textContent = '找到 ' + (data.total || flat.length) + ' 条结果'
@@ -184,7 +201,7 @@
         body.innerHTML = '<div class="srch-empty"><div class="stbox st-error" role="alert">' +
           '<span class="st-ico" aria-hidden="true">' + iconSvg('search') + '</span>' +
           '<p class="st-title">搜索暂时不可用</p>' +
-          '<p class="st-desc">' + (serverMsg ? esc(serverMsg) : '网络好像断了，检查一下连接再试。') + '</p>' +
+          '<p class="st-desc">' + (serverMsg ? esc(serverMsg) : '网络连接失败，请检查后重试。') + '</p>' +
           '<div class="st-act"><button type="button" class="st-btn primary" data-retry="1">重试</button></div>' +
           '</div></div>';
         var rb = body.querySelector('[data-retry]');
@@ -227,11 +244,14 @@
   }
 
   function activate(it) {
-    close();
     var sec = it.sec === 'messages' ? 'guestbook' : it.sec;   /* 兼容旧接口命名 */
     var idx = sectionIndex(sec);
-    if (it.kind === 'section' || idx < 0) {
-      if (idx >= 0 && typeof window.render === 'function') window.render(idx);
+    /* 板块不在当前页面（被隐藏/自动隐藏）时不关面板、不装作跳了：
+       留在结果列表里，用户还能改选别的（正常情况下结果已被过滤，不会走到这） */
+    if (idx < 0) return;
+    close();
+    if (it.kind === 'section') {
+      if (typeof window.render === 'function') window.render(idx);
       return;
     }
     if (typeof window.render !== 'function') return;

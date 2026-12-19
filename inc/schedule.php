@@ -196,10 +196,10 @@ function sched_check_due_notifications(array $data): array {
     $subject = count($rows) === 1
         ? '定时内容已上线：' . $rows[0]['title']
         : count($rows) . ' 条定时内容已上线';
-    $body = "你定时发布的内容已经到点上线，访客现在能看到了。\n\n"
-        . implode("\n", $lines) . "\n\n想关掉这类提醒，去后台「邮件通知」里关「定时上线」。\n";
+    $body = "定时发布的内容已上线。\n\n"
+        . implode("\n", $lines) . "\n\n如需关闭此类提醒，请在后台「邮件通知」中关闭「定时上线」。\n";
     $html = function_exists('notification_email_html')
-        ? notification_email_html($subject, '你定时发布的内容已经到点上线，访客现在能看到了。', $details)
+        ? notification_email_html($subject, '定时发布的内容已上线。', $details)
         : '';
     try {
         if (!send_notification_email($to, $subject, $body, $html)) {

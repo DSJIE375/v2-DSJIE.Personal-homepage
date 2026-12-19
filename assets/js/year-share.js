@@ -117,7 +117,7 @@
     });
     ctx.fillStyle = muted;
     ctx.font = '400 36px ' + FONT;
-    var sub = '这一年，一共留下了 ' + (data.total || 0) + ' 条内容';
+    var sub = '今年共 ' + (data.total || 0) + ' 条内容';
     if (data.zodiac) {
       sub += ' · ' + (data.zodiacLabel || '') + data.zodiac + (data.zodiacLabel ? '' : '年');
     }
@@ -195,7 +195,7 @@
     if (data.busyDay) {
       ctx.fillStyle = muted;
       ctx.font = '400 32px ' + FONT;
-      ctx.fillText('最热闹的一天是 ' + data.busyDay + '，那天有 ' + data.busyN + ' 次访问。', PAD, y + 32);
+      ctx.fillText('访问最多：' + data.busyDay + '，共 ' + data.busyN + ' 次访问。', PAD, y + 32);
       y += 84;
     }
 
@@ -235,10 +235,11 @@
     overlay.className = 'yr-save-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-label', '保存分享长图');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);'
+    if (window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1030;background:rgba(0,0,0,.88);'
       + 'overflow:auto;-webkit-overflow-scrolling:touch;padding:64px 16px 32px;box-sizing:border-box';
     var tip = document.createElement('p');
-    tip.textContent = ios ? '图片已生成，长按图片保存到相册' : '图片已生成，点「保存图片」存下来';
+    tip.textContent = ios ? '长按图片可保存到相册' : '点「保存图片」即可保存';
     tip.style.cssText = 'position:fixed;top:0;left:0;right:0;margin:0;padding:16px;'
       + 'text-align:center;color:#fff;font-size:15px;font-weight:700;background:rgba(0,0,0,.55)';
     var img = document.createElement('img');
@@ -292,9 +293,9 @@
         if (revoke) URL.revokeObjectURL(url);
         if (onClose) onClose(); /* 关预览就把生成按钮恢复可点 */
       });
-      done(isIOS() ? '图片已生成，长按图片保存到相册' : '图片已生成，点「保存图片」存下来', true);
+      done(isIOS() ? '长按图片可保存到相册' : '点「保存图片」即可保存', true);
     }
-    function fail() { done('生成失败，换个浏览器再试'); }
+    function fail() { done('生成失败，请重试'); }
     function viaDataURL() {
       try { handle(canvas.toDataURL('image/png'), false); } catch (e) { fail(); }
     }
@@ -349,7 +350,7 @@
     try { data = dataEl ? JSON.parse(dataEl.textContent || '{}') : null; } catch (e) { data = null; }
     if (!data || typeof data !== 'object') {
       btn.disabled = true;
-      finish('没找到回顾数据，刷新页面再试');
+      finish('未找到回顾数据，请刷新后重试');
       return;
     }
     btn.disabled = true;
@@ -357,13 +358,13 @@
     btn.textContent = '正在生成…';
     if (status) status.textContent = '正在生成…';
     /* toBlob 极少数情况下不回调：15 秒没结果就报失败，别让按钮一直禁用 */
-    timer = setTimeout(function () { finish('生成失败，换个浏览器再试'); }, 15000);
+    timer = setTimeout(function () { finish('生成失败，请重试'); }, 15000);
     /* 让「正在生成…」先画出来再做同步绘制，避免点了像没反应 */
     setTimeout(function () {
       try {
         download(draw(data), data, finish, restoreBtn);
       } catch (e) {
-        finish('生成失败，换个浏览器再试');
+        finish('生成失败，请重试');
       }
     }, 30);
   });

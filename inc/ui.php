@@ -5,8 +5,8 @@
  * 目标：加载中 / 空数据 / 出错 三种状态的文案、图标、间距、留白全站一致，
  * 不再各处手写「暂无内容」这类散装提示。
  * 用法：
- *   ui_empty_block('还没有作品', '后台发布第一条作品后会显示在这里');
- *   ui_error_block('500', '服务器开小差了', '稍后刷新试试', ['href'=>'/','label'=>'回首页']);
+ *   ui_empty_block('还没有作品', '站长还没往这里放作品，过段时间再来看看。');
+ *   ui_error_block('500', '服务器出错', '请求处理失败，请稍后刷新重试。', ['href'=>'/','label'=>'回首页']);
  *   ui_skeleton('card', 3);
  */
 
@@ -27,7 +27,7 @@ function ui_icon(string $name): string {
 /** 图标 HTML */
 function ui_icon_html(string $name, string $cls = 'st-ico'): string {
     return '<span class="' . $cls . '" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        . 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' . ui_icon($name) . '</svg></span>';
+        . 'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' . ui_icon($name) . '</svg></span>';
 }
 
 /**
@@ -84,17 +84,25 @@ function ui_skeleton(string $kind = 'list', int $rows = 3): string {
     return $out . '</div>';
 }
 
-/** 前台板块空状态文案表（各板块空时统一走这里） */
+/**
+ * 前台板块空状态文案表（各板块空时统一走这里）
+ * 口吻对访客说话，不写「后台发布/上传」这类站长操作提示——
+ * 看到空状态的绝大多数是访客，站长自己知道去哪发。
+ */
 function ui_section_empty(string $section): string {
     $map = [
-        'works'     => ['还没有作品', '发布后会在首页「作品」里按日期排列。'],
-        'essays'    => ['还没有笔记', '写下的第一段文字会出现在这里。'],
-        'gallery'   => ['图库里还空着', '上传照片后会以网格形式展示。'],
-        'updates'   => ['暂无动态', '发布作品、笔记、图库或下载时会自动生成一条动态。'],
-        'friends'   => ['还没有友链', '互相加个链接吧。'],
-        'downloads' => ['没有可下载的文件', '上传文件后这里会出现下载按钮。'],
-        'messages' => ['还没有留言', '来都来了，说一句吧。'],
-        'search'    => ['没有找到相关内容', '换个关键词试试，比如「作品」「笔记」里的标题。'],
+        'works'     => ['还没有作品', '站长还没往这里放作品，过段时间再来看看。'],
+        'essays'    => ['还没有笔记', '这里暂时没有文字，之后会有新的记录。'],
+        'gallery'   => ['图库里还空着', '暂时没有照片，有了会展示在这里。'],
+        'updates'   => ['暂无动态', '最近没什么新动静，有更新会出现在这里。'],
+        'friends'   => ['还没有友链', '暂时没有互加的站点。'],
+        'downloads' => ['没有可下载的文件', '暂时没有提供下载的资源。'],
+        'messages'  => ['还没有留言', '欢迎发表留言。'],
+        'app'       => ['App 还没发布', '应用介绍和下载入口之后会出现在这里。'],
+        'copyright' => ['暂无版权信息', '站点说明之后会补充在这里。'],
+        'about'     => ['还没有介绍', '站长还没写自我介绍，先看看其它板块吧。'],
+        'year'      => ['今年还没有记录', '发了内容之后，这里会自动统计这一年。'],
+        'search'    => ['没有找到相关内容', '换个关键词试试，比如「作品」「笔记」里的标题；也可以清空关键词看全部。'],
     ];
     $m = $map[$section] ?? ['暂无内容', ''];
     $icon = $section === 'search' ? 'search' : 'empty';

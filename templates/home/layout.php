@@ -15,11 +15,14 @@
  * - 滚动进度条 .gbar：assets/js/scrollbar.js；生日彩蛋：assets/js/birthday.js
  * - 分享卡片弹窗 .share-root：assets/js/share.js；节日主题横幅 .festival-bar：assets/js/festival.js
  */
-require __DIR__ . '/../../setup.php';
 require_once __DIR__ . '/../../lib_visits.php';
-require_once __DIR__ . '/../../inc/music.php';
 require_once __DIR__ . '/../../inc/security.php';
+/* 先记录本次访问、再装配板块：setup.php 里 build_sections 会渲染热力图/回顾，
+   侧栏累计浏览在后面渲染；若计数排在装配之后，热力图是本次访问前的快照、
+   侧栏含本次，两数永远差 1。计数提前后同页三处都含本次访问。 */
 if (empty($_GET['preview'])) visit_log(); // 访问统计（后台装修预览不计数）
+require __DIR__ . '/../../setup.php';
+require_once __DIR__ . '/../../inc/music.php';
 // 站点 Logo：微信分享卡 og:image + 浏览器标签页图标共用；未填 → 回退字母图标
 $lgraw = trim((string)($s['logo'] ?? ''));
 $lgicon = is_img_url($lgraw) ? $lgraw : '';
@@ -82,7 +85,7 @@ $__ld = ['@context'=>'https://schema.org','@graph'=>[
 </head>
 <body>
 <a class="skip-link" href="#dsjieMain">跳到主要内容</a>
-<div class="loader" aria-hidden="true"><div class="ring"></div></div>
+<div class="loader" aria-hidden="true"><div class="loader-card"><div class="loader-avatar"><?= avatar_markup($s) ?></div><div class="loader-name"><?= e(site_nickname($s)) ?></div><div class="loader-bar"><i></i></div><div class="loader-credit"><span>项目开发者：</span><b>DSJIE.</b><br><span>项目名字：</span><b>v2-DSJIE.Personal-homepage</b><br><span>项目仓库：</span><b>https://github.com/DSJIE375/v2-DSJIE.Personal-homepage</b></div></div></div>
 <div class="stage">
   <div class="window">
     <div class="winbar">
@@ -130,28 +133,30 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
   'message' => (string)($s['birthday_message'] ?? ''),
 ], $enc) ?>;
 </script>
-<script src="<?= asset_url('assets/js/intro.js') ?>"></script>
-<script src="<?= asset_url('assets/js/scrollbar.js') ?>"></script>
-<script src="<?= asset_url('assets/js/home.js') ?>"></script>
-<script src="<?= asset_url('assets/js/runtime.js') ?>"></script>
-<script src="<?= asset_url('assets/js/navigation.js') ?>"></script>
-<script src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
+<?php /* 以下脚本全部 defer：并行下载、不阻塞首屏骨架绘制，执行顺序与文档顺序一致；
+         内联数据脚本（上）解析期已执行，theme-init（head）保持阻塞防主题闪烁 */ ?>
+<script defer src="<?= asset_url('assets/js/intro.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/scrollbar.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/home.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/runtime.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/navigation.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
 <?php /* 回顾分享长图：必须在这里加载。板块 HTML 经 innerHTML 注入，写在板块里的 <script> 不执行 */ ?>
-<script src="<?= asset_url('assets/js/year-share.js') ?>"></script>
-<script src="<?= asset_url('assets/js/tour.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/year-share.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/tour.js') ?>"></script>
 <script>window.__SW_VERSION=<?= json_encode((is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') . '-' . (is_file(__DIR__ . '/../../manifest.php') ? (string)filemtime(__DIR__ . '/../../manifest.php') : '')) ?>;</script>
-<script src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
-<script src="<?= asset_url('assets/js/effects.js') ?>"></script>
-<script src="<?= asset_url('assets/js/appearance.js') ?>"></script>
-<script src="<?= asset_url('assets/js/birthday.js') ?>"></script>
-<script src="<?= asset_url('assets/js/share.js') ?>"></script>
-<script src="<?= asset_url('assets/js/festival.js') ?>"></script>
-<script src="<?= asset_url('assets/js/live.js') ?>"></script>
-<script src="<?= asset_url('assets/js/search.js') ?>"></script>
-<script src="<?= asset_url('assets/js/notify.js') ?>"></script>
-<?php if (!empty($music_public['enabled']) || (!empty($music_public['empty']) && !empty($_GET['preview']))): ?><script src="<?= asset_url('assets/js/music.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/effects.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/appearance.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/birthday.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/share.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/festival.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/live.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/search.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/notify.js') ?>"></script>
+<?php if (!empty($music_public['enabled']) || (!empty($music_public['empty']) && !empty($_GET['preview']))): ?><script defer src="<?= asset_url('assets/js/music.js') ?>"></script>
 <?php endif; ?>
-<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
-<script src="<?= asset_url('assets/js/typewriter.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/i18n.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/typewriter.js') ?>"></script>
 </body>
 </html>

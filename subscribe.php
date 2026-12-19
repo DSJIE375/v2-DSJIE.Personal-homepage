@@ -57,12 +57,21 @@ if ($action === 'confirm' || $action === 'unsubscribe') {
                 sec_rate_hit($ipKey, $ip, 1000, 3600);
                 sec_rate_hit($mailKey, $email, 1000, 3600);
             }
-            // 邮件真发出去才提示成功；发送失败如实提示，且不计邮箱限流，可立即重发
-            [$ok, $msg] = $isUnsub
+            // 邮件真发出去才提示成功；确定没发出去（或站点数据出错）如实提示，
+            // 且把这次占用的 IP/邮箱限流各退还一格，可立即重发——以前只退
+            // 邮箱不限 IP，SMTP 坏时重试几次就被 IP 限流锁一小时，修好也发
+            // 不了。邮箱格式不对不退（没真正尝试发送，防拿无效地址刷接口）；
+            // 发送结果不确定时邮件可能已送达，不退额度也不催重发，避免新
+            // 令牌把已送达邮件里的链接顶失效。
+            $result = $isUnsub
                 ? feat_subscribe_request_unsubscribe_result($email)
                 : feat_subscribe_result($email);
-            if (!$ok && function_exists('sec_rate_reset')) {
-                sec_rate_reset($mailKey, $email);
+            [$ok, $msg] = $result;
+            $status = (string)($result[2] ?? '');
+            if (!$ok && in_array($status, ['failed', 'storage'], true)
+                && function_exists('sec_rate_refund')) {
+                sec_rate_refund($ipKey, $ip);
+                sec_rate_refund($mailKey, $email);
             }
         }
     }

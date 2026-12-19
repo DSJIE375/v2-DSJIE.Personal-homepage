@@ -1,9 +1,11 @@
 <?php
-/** 访问热力图 v3 —— 聚合 data/visits.php 生成 GitHub 风格年度访问矩阵（1月→12月）
- *  数据源：lib_visits.php 落盘的每行记录 {"t":"Y-m-d H:i:s",...}
- *  缓存：data/heatmap_cache.json（10 分钟 TTL + visits.php mtime 双失效）
- *  格子携带 data-d/data-n 供 assets/patch.js 交互（PC 悬停浮层 / 手机点选数值）使用
+/** 访问热力图 v3 —— 生成 GitHub 风格年度访问矩阵（1月→12月）
+ *  数据源：lib_visits.php 的按天聚合 data/visit_days.php（真人访问，爬虫不计），
+ *  与侧栏「累计浏览」、年度回顾访问卡读同一份，三处数字天然对齐；
+ *  原始日志归档覆盖/按保留期清理都不影响聚合，不再从日志重算。
+ *  格子携带 data-d/data-n 供 assets/js/heatmap.js 交互（悬停浮层 / 点选读数）使用
  */
+require_once __DIR__ . '/lib_visits.php';
 if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
     && realpath((string)$_SERVER['SCRIPT_FILENAME']) === __FILE__) {
     http_response_code(403);
@@ -12,45 +14,10 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
 
 function heatmap_daily_counts(): array
 {
-    // 与侧栏「累计浏览」同一口径：只算真人访问（爬虫不计，见 lib_visits.php
-    // visit_counter_bump），归档日志 visits_1.php 一并算，免得两边数字对不上。
-    $files = [__DIR__ . '/data/visits_1.php', __DIR__ . '/data/visits.php'];
-    $cache = __DIR__ . '/data/heatmap_cache.json';
-    // 缓存签名带文件大小：同一秒内新增访问 mtime 不变，只看 mtime 会读到旧数
-    $sig = '';
-    foreach ($files as $f) {
-        $sig .= is_file($f) ? filemtime($f) . ':' . filesize($f) . ';' : '0:0;';
-    }
-    if (is_file($cache)) {
-        $rawCache = preg_replace('/^<\?php exit;\/\//', '', (string)file_get_contents($cache));
-        $c = json_decode((string)$rawCache, true);
-        if (is_array($c) && (($c['gen'] ?? 0) > time() - 600) && (($c['sig'] ?? '') === $sig)) {
-            return $c['days'] ?? [];
-        }
-    }
-    $days = [];
-    foreach ($files as $f) {
-        if (!is_file($f)) continue;
-        foreach (file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-            $p = strpos($line, '{');
-            if ($p === false) continue;
-            $j = json_decode(substr($line, $p), true);
-            if (!is_array($j) || !empty($j['bot'])) continue; // 爬虫不计，与累计浏览一致
-            $t = (string)($j['t'] ?? '');
-            if (strlen($t) >= 10) {
-                $d        = substr($t, 0, 10);
-                $days[$d] = ($days[$d] ?? 0) + 1;
-            }
-        }
-    }
-    ksort($days);
-    $cacheJson = json_encode(['gen' => time(), 'sig' => $sig, 'days' => $days], JSON_UNESCAPED_UNICODE);
-    if (class_exists('DsjieStorage')) {
-        DsjieStorage::writeAtomic($cache, (string)$cacheJson);
-    } else {
-        @file_put_contents($cache, '<?php exit;//' . $cacheJson, LOCK_EX);
-    }
-    return $days;
+    // 与侧栏「累计浏览」、年度回顾访问卡同一数据源（visit_days 按天聚合，
+    // 只算真人）；聚合文件很小，直接读，不再扫日志也不用缓存，
+    // 免得缓存/日志清理让三处数字各说各话。
+    return visit_days_load();
 }
 
 /** 渲染热力图 HTML；无数据时返回空串（板块内静默不出现） */

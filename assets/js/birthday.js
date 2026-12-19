@@ -109,6 +109,7 @@
   }
 
   function showBirthdayDialog() {
+    if (window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
     var siteName = String(window.__NICKNAME || window.__SITE_NAME || '').trim() || '\u4f60';
     var overlay = document.createElement('div');
     overlay.className = 'birthday-overlay';

@@ -135,7 +135,7 @@ function view_i18n(): void {
 </style>';
 
     echo '<div class="panel"><div class="ptop"><h2>多语言 <span class="num">' . count($langs) . ' 种语言 · 词条 ' . count(i18n_dict()) . ' 条</span></h2></div>'
-        . '<p class="i18n-hint">语言包存在 data/i18n.json，整站备份时会一起打包，升级不会被覆盖。</p>'
+        . '<p class="i18n-hint">语言包保存在 data/i18n.json，随整站备份打包，升级不会覆盖。</p>'
         . '<div class="i18n-tabs">'
         . '<a class="' . ($tab === 'langs' ? 'on' : '') . '" href="index.php?p=langs">语言与覆盖率</a>'
         . '<a class="' . ($tab === 'keys' ? 'on' : '') . '" href="index.php?p=langs&amp;tab=keys&amp;lang=' . e($lang) . '">词条编辑</a>'
@@ -150,8 +150,8 @@ function view_i18n(): void {
 /* ---------------- 语言列表 ---------------- */
 function view_i18n_langs(array $langs): void {
     echo '<div class="i18n-note"><b>为什么有些字切换了还是中文？</b><br>'
-        . '① 站长自己写的标题、简介、笔记正文默认保持原文（机器乱翻作者原文比不翻更糟）。想翻的话，去「词条编辑 → 新增词条」把这句原文加进去，填上译文即可。<br>'
-        . '② 新增语言时如果只加了语言、没补译文，切过去就几乎没变化。这里的「覆盖率」就是干这个用的 —— 建议新增时勾选从 English 复制，先到 100%，再逐条改成自己的说法。</div>';
+        . '① 自行撰写的内容默认保留原文；如需翻译，请在「词条编辑」中添加。<br>'
+        . '② 新增语言需补充译文，建议先复制 English 再逐条修改。</div>';
 
     echo '<table class="tbl i18n-tbl"><tr><th>语言</th><th>代码</th><th>HTML lang</th><th>覆盖率</th><th>状态</th><th class="ops">操作</th></tr>';
     foreach ($langs as $code => $meta) {
@@ -175,7 +175,7 @@ function view_i18n_langs(array $langs): void {
                 . '</form>';
         }
         if (empty($meta['builtin'])) {
-            echo '<form method="post" data-confirm="删除这个语言会同时删掉它的全部译文，确定？"><input type="hidden" name="do" value="i18n_del_lang"><input type="hidden" name="p" value="langs">'
+            echo '<form method="post" data-confirm="删除这个语言？它的全部译文会一起删除，无法恢复。"><input type="hidden" name="do" value="i18n_del_lang"><input type="hidden" name="p" value="langs">'
                 . '<input type="hidden" name="code" value="' . e((string)$code) . '"><button class="mini danger" type="submit" formnovalidate>删除</button></form>';
         }
         echo '</div></td></tr>';
@@ -184,9 +184,8 @@ function view_i18n_langs(array $langs): void {
 
     // 新增语言
     echo '<div style="border-top:1px solid var(--border);margin-top:20px;padding-top:18px;">'
-        . '<h3 style="font-size:14px;margin:0 0 6px;">新增语言</h3>'
-        . '<p class="i18n-hint" style="margin-bottom:8px;">语言代码用标准的 2 位小写（fr、es、de、ru…），中文地区可用 zh-TW 这种写法。'
-        . '「复制自」建议保留 English：新语言一加上就是全覆盖，不会出现切了没反应。</p>'
+        . '<h3 style="font-size:14px;margin:0 0 6px;">添加语言</h3>'
+        . '<p class="i18n-hint" style="margin-bottom:8px;">语言代码使用标准小写形式（如 fr、es、de、ru），中文地区可用 zh-TW。「复制自」建议保留 English，避免切换后无译文。</p>'
         . '<form method="post" class="i18n-form"><input type="hidden" name="do" value="i18n_add_lang"><input type="hidden" name="p" value="langs">'
         . '<label>语言代码<input type="text" name="code" placeholder="fr" maxlength="12" required></label>'
         . '<label>显示名称<input type="text" name="label" placeholder="Français" maxlength="24" required></label>'
@@ -201,7 +200,7 @@ function view_i18n_langs(array $langs): void {
     // 导入导出
     echo '<div style="border-top:1px solid var(--border);margin-top:20px;padding-top:18px;">'
         . '<h3 style="font-size:14px;margin:0 0 6px;">导入 / 导出语言包</h3>'
-        . '<p class="i18n-hint" style="margin-bottom:8px;">导出的 JSON 只含自建语言和你改过的译文，换服务器时直接导回去就行，不用手抄。</p>'
+        . '<p class="i18n-hint" style="margin-bottom:8px;">导出的 JSON 仅含自建语言与已修改译文，可在其他服务器直接导入。</p>'
         . '<div class="i18n-bar">'
         . '<a class="mini" href="index.php?p=langs&amp;export=1">导出语言包</a>'
         . '<form method="post" enctype="multipart/form-data" class="i18n-form" style="margin:0;">'
@@ -243,7 +242,7 @@ function view_i18n_keys(array $langs, string $lang): void {
     echo '</div>';
 
     if ($lang === 'zh') {
-        echo '<div class="i18n-note">中文是原文语言，不需要翻译。这里显示的是站点当前所有可翻译的原文，切到其它语言才能编辑译文。</div>';
+        echo '<div class="i18n-note">中文为原文语言，无需翻译。切换到其他语言后可编辑译文。</div>';
     } else {
         echo '<p class="i18n-hint">正在编辑 <b>' . e((string)$meta['label']) . '</b>：已翻译 ' . (int)$cov['done'] . ' / ' . (int)$cov['total'] . ' 条。'
             . '留空 = 自动回退到 ' . e((string)($langs[$meta['base'] ?? 'en']['label'] ?? 'English')) . '，再缺就回退中文。</p>';
@@ -259,7 +258,16 @@ function view_i18n_keys(array $langs, string $lang): void {
         . '<a class="mini" href="index.php?p=langs&amp;tab=keys&amp;lang=' . e($lang) . '">重置</a></form>';
 
     if (!$slice) {
-        echo '<div class="i18n-note">没有匹配的词条。</div>';
+        $clearUrl = 'index.php?p=langs&amp;tab=keys&amp;lang=' . e($lang);
+        if ($q !== '') {
+            echo '<div class="i18n-note">没有找到和「' . e($q) . '」匹配的词条。换个关键词试试（原文或译文都能搜），'
+                . '或<a href="' . $clearUrl . '">清除搜索</a>看全部词条。</div>';
+        } elseif ($onlyMissing) {
+            echo '<div class="i18n-note">没有未翻译的词条，这一页已经翻完了。'
+                . '<a href="' . $clearUrl . '">清除筛选</a>看全部词条。</div>';
+        } else {
+            echo '<div class="i18n-note">没有匹配的词条。<a href="' . $clearUrl . '">清除筛选</a>看全部词条。</div>';
+        }
     } else {
         echo '<form method="post"><input type="hidden" name="do" value="i18n_save_dict"><input type="hidden" name="p" value="langs">'
             . '<input type="hidden" name="lang" value="' . e($lang) . '">'
@@ -304,7 +312,7 @@ function view_i18n_keys(array $langs, string $lang): void {
     if ($lang !== 'zh') {
         echo '<div style="border-top:1px solid var(--border);margin-top:20px;padding-top:18px;">'
             . '<h3 style="font-size:14px;margin:0 0 6px;">补齐未翻译</h3>'
-            . '<p class="i18n-hint" style="margin-bottom:8px;">把空着的译文从另一种语言复制过来（只补空位，不覆盖你已经改过的）。</p>'
+            . '<p class="i18n-hint" style="margin-bottom:8px;">将其他语言的译文复制到空缺处，不覆盖已修改内容。</p>'
             . '<form method="post" class="i18n-form" style="margin:0;"><input type="hidden" name="do" value="i18n_fill"><input type="hidden" name="p" value="langs">'
             . '<input type="hidden" name="lang" value="' . e($lang) . '">'
             . '<label>从<select name="from">';
@@ -316,9 +324,8 @@ function view_i18n_keys(array $langs, string $lang): void {
     }
 
     echo '<div style="border-top:1px solid var(--border);margin-top:20px;padding-top:18px;">'
-        . '<h3 style="font-size:14px;margin:0 0 6px;">新增自定义词条</h3>'
-        . '<p class="i18n-hint" style="margin-bottom:8px;">站点上任何一句话都能加进来翻译 —— 包括你的站点名、口号、板块标题、笔记正文。'
-        . '原文要和页面上显示的完全一致（标点、空格都算），引擎会再自动忽略首尾标点差异。</p>'
+        . '<h3 style="font-size:14px;margin:0 0 6px;">添加自定义词条</h3>'
+        . '<p class="i18n-hint" style="margin-bottom:8px;">可添加站点名、口号、板块标题、笔记正文等任意文本。原文须与页面显示一致（标点、空格计入）；首尾标点差异会自动忽略。</p>'
         . '<form method="post" class="i18n-form" style="margin:0;"><input type="hidden" name="do" value="i18n_add_key"><input type="hidden" name="p" value="langs">'
         . '<input type="hidden" name="lang" value="' . e($lang) . '">'
         . '<input type="hidden" name="ret_tab" value="keys"><input type="hidden" name="ret_lang" value="' . e($lang) . '">'

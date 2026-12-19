@@ -281,6 +281,7 @@
   }
 
   function open(data) {
+    if (window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
     current = data;
     if (!root) buildRoot();
     root.hidden = false;
@@ -321,7 +322,7 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      toast('图片已生成，开始下载');
+      toast('图片已开始下载');
     }
     try {
       if (canvas.toBlob) {
@@ -350,7 +351,7 @@
       document.body.appendChild(ta);
       ta.select();
       try { document.execCommand('copy'); ok(); }
-      catch (e) { toast('复制失败，请长按链接手动复制'); }
+      catch (e) { toast('复制失败，请手动复制链接'); }
       ta.remove();
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {

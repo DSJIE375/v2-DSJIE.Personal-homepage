@@ -217,10 +217,10 @@ function view_backup(): void {
     echo '<div class="bk-sec"><h3>立即备份 <span>数据文件很小，含上传文件的备份受 200MB 上限保护</span></h3>'
         . '<form method="post" style="display:inline"><input type="hidden" name="do" value="backup_create"><input type="hidden" name="p" value="backup">'
         . '<button class="mini primary" type="submit">备份站点数据</button></form>'
-        . '<form method="post" style="display:inline;margin-left:8px" data-confirm="包含 uploads 与 files 目录，文件较多时需要等待一会儿，继续？">'
+        . '<form method="post" style="display:inline;margin-left:8px" data-confirm="备份数据和上传文件？包含 uploads 与 files 目录，文件较多时需要等待一会儿。" data-confirm-ok="确定备份">'
         . '<input type="hidden" name="do" value="backup_create"><input type="hidden" name="p" value="backup"><input type="hidden" name="with_uploads" value="1">'
         . '<button class="mini" type="submit">备份数据 + 上传文件</button></form>'
-        . '<p class="bk-note">备份包含：站点内容、账号、身份与 SMTP 配置、版本日志、隐私设置、自定义垃圾词。备份文件存放在 data/backups/，只能登录后台下载。</p>'
+        . '<p class="bk-note">备份包含站点内容与全部配置，文件仅供登录后台后下载。</p>'
         . '</div>';
 
 
@@ -238,7 +238,7 @@ function view_backup(): void {
                 . ' · 大小：' . backup_human((int)$pv['bytes'])
                 . '<br>文件：<code>' . e($pv['name']) . '</code></p>';
             if ($pv['encrypted']) {
-                echo '<p class="bk-note">这是加密备份，没填口令前看不到里面的条目数。填对口令点恢复后才会解密并写回。</p>';
+                echo '<p class="bk-note">这是加密备份，输入口令前不显示条目数。口令正确后将解密并恢复。</p>';
             } else {
                 echo '<p class="bk-note">包内共 ' . (int)$pv['entries'] . ' 个文件'
                     . ($pv['data_files'] ? '，数据文件：' . e(implode('、', $pv['data_files'])) : '')
@@ -250,17 +250,17 @@ function view_backup(): void {
                     echo '<p class="bk-note">内容概要' . ($pv['site_name'] !== '' ? '（站点名：' . e($pv['site_name']) . '）' : '')
                         . '：' . e(implode(' · ', $parts)) . '。恢复后站点会回到这份备份时的样子。</p>';
                 } else {
-                    echo '<p class="bk-note">没能读出内容概要（content.json 太大或已损坏），恢复时系统还会再校验一遍，损坏会中止。</p>';
+                    echo '<p class="bk-note">无法读取内容概要（content.json 过大或已损坏）。恢复时将再次校验，损坏则中止。</p>';
                 }
             }
-            echo '<form method="post" data-confirm="恢复这份备份？当前数据会先自动存一份快照，恢复错了还能退回。" data-confirm-ok="确认恢复">'
+            echo '<form method="post" data-confirm="恢复这份备份？当前数据会先自动存一份快照，恢复错了还能退回。" data-confirm-ok="确定恢复">'
                 . '<input type="hidden" name="do" value="backup_restore"><input type="hidden" name="p" value="backup">'
                 . '<input type="hidden" name="name" value="' . e($pv['name']) . '">';
             if ($pv['encrypted']) {
                 echo '<div class="bk-fld"><label>备份口令（加密备份必填）</label>'
                     . '<input type="password" name="backup_password" autocomplete="off" required></div>';
             }
-            echo '<div class="bk-btns"><button class="mini primary" type="submit">确认恢复这份备份</button>'
+            echo '<div class="bk-btns"><button class="mini primary" type="submit">恢复这份备份</button>'
                 . '<a class="mini" href="index.php?p=backup">取消，不恢复了</a></div></form>';
         }
         echo '</div>';
@@ -279,7 +279,7 @@ function view_backup(): void {
                 . '<span class="bk-acts">'
                 . '<a class="mini" href="index.php?p=backup&download=' . rawurlencode($b['name']) . '">下载</a>'
                 . '<a class="mini" href="index.php?p=backup&amp;restore_preview=' . rawurlencode($b['name']) . '#restore-preview">恢复</a>'
-                . '<form method="post" style="display:inline" data-confirm="删除这个备份文件？">'
+                . '<form method="post" style="display:inline" data-confirm="删除这个备份文件？删除后无法恢复。">'
                 . '<input type="hidden" name="do" value="backup_delete"><input type="hidden" name="p" value="backup">'
                 . '<input type="hidden" name="name" value="' . e($b['name']) . '"><button class="mini danger" type="submit">删除</button></form>'
                 . '</span></div>';
@@ -291,11 +291,11 @@ function view_backup(): void {
 
     // 清理
     echo '<div class="bk-sec"><h3>数据清理 <span>按保留期删除旧记录，不影响现有内容</span></h3>'
-        . '<div class="bk-btns"><form method="post" data-confirm="按保留期清理过期日志、事件、缩略图与限流记录，继续？">'
+        . '<div class="bk-btns"><form method="post" data-confirm="按保留期清理过期日志、事件、缩略图与限流记录？清理后无法恢复。">'
         . '<input type="hidden" name="do" value="backup_cleanup"><input type="hidden" name="p" value="backup">'
         . '<button class="mini" type="submit">立即清理过期数据</button></form>'
         . '<span class="bk-meta">访问日志保留 ' . (int)$cfg['retention_days'] . ' 天 · 统计事件保留 ' . (int)$cfg['analytics_retention_days'] . ' 天</span></div>'
-        . '<p class="bk-note">清理内容包括：超过保留期的访问日志与点击事件、45 天未使用的缩略图缓存、失效的频率限制记录，以及第 10 份之后的旧备份。站点内容、留言与上传文件不会被删除。</p>'
+        . '<p class="bk-note">清理过期日志、缓存及旧备份。站点内容、留言与上传文件不受影响。</p>'
         . '</div>';
 
     // 隐私设置
@@ -310,10 +310,10 @@ function view_backup(): void {
         . '<div class="bk-fld"><label>统计事件保留（天）</label><input type="number" name="analytics_retention_days" min="7" max="3650" value="' . (int)$cfg['analytics_retention_days'] . '"></div>'
         . '<div class="bk-fld"><label>统计保留天数（访问日志+统计事件，0 = 永久保留）</label><input type="number" name="stats_retention_days" min="0" max="3650" value="' . ($statsRetention === null ? 365 : (int)$statsRetention) . '"></div>'
         . '</div>'
-        . '<p class="bk-note">「统计保留天数」默认 365 天，填 0 表示永久保留、不清理。保存后，上面「立即清理过期数据」会按这个天数清理访问日志与统计事件（0 则跳过这两项）；没保存过这个设置的老站，清理仍按上面两个保留天数走。</p>'
+        . '<p class="bk-note">默认保留 365 天，填 0 为永久保留。</p>'
         . '<div class="bk-btns"><button class="mini primary" type="submit">保存隐私设置</button>'
         . '<a class="mini" href="../privacy.php" target="_blank" rel="noopener">查看隐私说明页 ↗</a></div>'
-        . '<p class="bk-note">提示开关和文案控制首页首次访问时显示的隐私提示条；访客确认后本机不再重复显示（测试时可清除浏览器的 <code>dsjie_privacy_ack</code>，或使用无痕窗口）。保留天数显示在 <code>privacy.php</code>，允许退出统计会控制隐私说明页上的退出按钮。</p>'
+        . '<p class="bk-note">控制首页首次访问的隐私提示。访客确认后不再重复显示。</p>'
         . '</form></div>';
 
     echo '</div>';

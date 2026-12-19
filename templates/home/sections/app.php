@@ -6,8 +6,8 @@
 /** App 介绍和安装包下载 */
 function render_app(array $d): string {
     $site = $d['site'] ?? [];
-    $title = trim((string)($site['app_title'] ?? ''));
-    $title = $title !== '' ? $title : '我的 App';
+    $rawTitle = trim((string)($site['app_title'] ?? ''));
+    $title = $rawTitle !== '' ? $rawTitle : '我的 App';
     $version = trim((string)($site['app_version'] ?? ''));
     $intro = trim((string)($site['app_intro'] ?? ''));
     $usage = preg_split('/\r\n|\r|\n/', trim((string)($site['app_use'] ?? '')));
@@ -29,6 +29,12 @@ function render_app(array $d): string {
         $item = trim($item);
         if ($item !== '') $usageItems .= '<li>' . e($item) . '</li>';
     }
+    /* 名称/版本/介绍/用途/安装包全空 = 还没发布：走统一空状态并打
+       data-dsjie-empty="app" 标记，build_sections 据此自动隐藏（与作品等同一口径）；
+       关自动隐藏/装修预览时看到空状态盒。只填了名称也算有内容，照常出卡片。 */
+    if ($rawTitle === '' && $version === '' && $intro === '' && $usageItems === '' && $file === '') {
+        return "<section class='sect'>" . sect_head('App 下载', 'APP') . ui_section_empty('app') . '</section>';
+    }
     $download = $file !== ''
         ? "<button class='dbtn app-download' type='button' data-url='" . e($file) . "' data-name='" . e($title) . " 安装包'>立即下载</button>"
         : "<button class='dbtn app-download' type='button' disabled>安装包暂未提供</button>";
@@ -39,9 +45,9 @@ function render_app(array $d): string {
         . "</div><div class='app-title-wrap'><span class='app-kicker'>PERSONAL APP</span><h3>" . e($title) . "</h3>"
         . ($version !== '' ? "<span class='app-version'>版本 " . e($version) . '</span>' : '')
         . "</div></div><div class='app-details'><article><h4>应用介绍</h4><p>"
-        . ($intro !== '' ? nl2br(e($intro)) : '应用介绍尚未发布。')
+        . ($intro !== '' ? nl2br(e($intro)) : '暂无介绍。')
         . "</p></article><article><h4>应用用途</h4>"
-        . ($usageItems !== '' ? '<ul>' . $usageItems . '</ul>' : '<p>用途说明尚未发布。</p>')
+        . ($usageItems !== '' ? '<ul>' . $usageItems . '</ul>' : '<p>暂无说明。</p>')
         . "</article></div><div class='app-download-row'><div class='app-file-meta'><span>安装包大小</span><strong>"
         . ($size !== '' ? e($size) : '暂未提供')
         . "</strong></div>" . $download . '</div></div></section>';

@@ -75,8 +75,14 @@ function gup(){
       el.addEventListener("wheel", intent, {passive:true});
       el.addEventListener("touchstart", intent, {passive:true});
       el.addEventListener("touchmove", intent, {passive:true});
-      el.addEventListener("pointerdown", intent, {passive:true});
-      el.addEventListener("keydown", intent);
+      /* 点击导航按钮不算滚动意图：点完程序把选中项滚入可见区，
+         若把 pointerdown 记为意图，那次自动滚动会被误判成用户滚动而闪条。
+         只有按在滚动容器本身（滚动条区域，target===el）才算。 */
+      el.addEventListener("pointerdown", function(e){ if (e.target === el) intent(); }, {passive:true});
+      /* 键盘只认滚动键，Enter/空格激活按钮同样不算 */
+      el.addEventListener("keydown", function(e){
+        if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "PageUp" || e.key === "PageDown" || e.key === "Home" || e.key === "End") intent();
+      });
       el.addEventListener("scroll", function(){
         if (Date.now() > intentUntil && !el.classList.contains("nav-scrolling")) return;
         intent();

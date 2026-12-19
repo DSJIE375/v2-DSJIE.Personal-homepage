@@ -47,6 +47,8 @@
      计时器统一用 t._h，和 home.js 共用同一个 #toast 时互相清掉对方的定时器，
      不会出现提示被上一次的定时器提前关掉。 */
   function toast(msg) {
+    /* 首页有 home.js 的 toast 队列就走队列，不与其它提示互相覆盖 */
+    if (typeof window.showToast === 'function' && document.getElementById('toast')) { window.showToast(msg); return; }
     var t = document.getElementById('toast');
     if (!t && document.body) {
       /* 独立页面（隐私/内容/错误页）没有 #toast 元素，自建一个兜底，
@@ -59,7 +61,7 @@
       t.__dsjieFallback = true;
       t.style.cssText = 'position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);' +
         'background:var(--accent,var(--t1,#222));color:var(--accent-tx,var(--btntx,#fff));font-size:14px;' +
-        'padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:10045;' +
+        'padding:10px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:.3s;z-index:1060;' +
         'max-width:calc(100vw - 32px);text-align:center;';
       document.body.appendChild(t);
     }
@@ -525,6 +527,7 @@
         m.style.top = (r.bottom + 8) + 'px';
         if (r.left > window.innerWidth / 2) { m.style.right = (window.innerWidth - r.right) + 'px'; m.style.left = ''; }
         else { m.style.left = r.left + 'px'; m.style.right = ''; }
+        if (!m.classList.contains('show') && window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
         m.classList.toggle('show');
       });
       anchor.parentNode.insertBefore(b, anchor);
@@ -618,7 +621,7 @@
       btn.classList.add('pop');
     }).catch(function () {
       btn.classList.remove('busy');
-      toast('网络有点问题，稍后再试');
+      toast('网络异常，请重试');
     });
   }, true);
 
