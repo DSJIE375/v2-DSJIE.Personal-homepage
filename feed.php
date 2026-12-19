@@ -45,7 +45,7 @@ echo '<lastBuildDate>' . date('r') . '</lastBuildDate>' . "\n";
 
 // essays 存储为新 → 旧；RSS 惯例旧 → 新
 foreach (array_reverse($essays) as $es) {
-    $t   = str_replace('.', '-', (string)($es['date'] ?? ''));
+    $t   = content_date_display($es['date'] ?? '');
     $ts  = $t !== '' ? (int)@strtotime($t) : 0;
     if ($ts <= 0) $ts = time();
     $body = trim((string)($es['excerpt'] ?? ''));

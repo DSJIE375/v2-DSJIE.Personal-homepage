@@ -285,7 +285,8 @@ function import_md_run(array &$data, string $target, array $sources, array $preS
             'id' => function_exists('nid') ? nid() : 'n' . bin2hex(random_bytes(10)),
             'created_at' => date('Y-m-d H:i:s'),
             'title' => $p['title'],
-            'date' => $target === 'essays' ? str_replace('-', '.', $p['date']) : $p['date'],
+            // 日期统一存 YYYY-MM-DD（与后台保存、动态一致）；旧版导入的点分日期靠显示层 content_date_display() 兜底
+            'date' => $p['date'],
             'tags' => $p['tags'],
             'status' => 'draft',
             'publish_at' => import_md_draft_at(),

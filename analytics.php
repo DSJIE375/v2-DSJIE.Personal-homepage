@@ -25,7 +25,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 
 // 访客已在隐私说明页选择「退出统计」：收下请求但一条都不记
 if (isset($_COOKIE['dsjie_optout']) && (string)$_COOKIE['dsjie_optout'] === '1') {
-    analytics_reply(['ok' => 1, 'optout' => 1]);
+    analytics_reply(['ok' => 1, 'optout' => 1, 'online' => analytics_online_count(), 'visits' => visit_counter_total()]);
 }
 
 // 频率限制：同一 IP 每分钟最多 120 次上报
@@ -40,7 +40,7 @@ if (!is_array($input)) analytics_reply(['ok' => 0], 400);
 $visitor = strtolower((string)($input['visitor'] ?? ''));
 if (!analytics_valid_visitor($visitor)) analytics_reply(['ok' => 0], 400);
 list(, , , $isBot) = ua_info((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
-if ($isBot) analytics_reply(['ok' => 1, 'online' => analytics_online_count()]);
+if ($isBot) analytics_reply(['ok' => 1, 'online' => analytics_online_count(), 'visits' => visit_counter_total()]);
 
 if (($input['action'] ?? '') === 'heartbeat') {
     analytics_reply(['ok' => 1, 'online' => analytics_online_update($visitor), 'visits' => visit_counter_total()]);

@@ -131,7 +131,7 @@ function view_overview(array $data): void {
             . '<span><b>' . (int)$week['pv'] . '</b><em>近 7 天浏览 PV</em></span>'
             . '<span><b>' . (int)$week['uv'] . '</b><em>近 7 天访客 UV</em></span>'
             . '<a href="index.php?p=messages"><b>' . (int)$week['messages'] . '</b><em>新增留言</em></a>'
-            . '<a href="index.php?p=friendapps"><b>' . (int)$week['friend_apps'] . '</b><em>新友链申请</em></a>'
+            . '<a href="index.php?p=friendapps"><b>' . (int)$week['friend_apps'] . '</b><em>近 7 天新友链申请（含已审核，待审核 ' . (int)($week['friend_apps_pending'] ?? 0) . '）</em></a>'
             . '</div>';
         if ($week['hot']) {
             echo '<div class="ov-week-hot"><span>热门内容 Top ' . count($week['hot']) . '</span><ol>';
@@ -192,7 +192,7 @@ function view_overview(array $data): void {
             echo '<li><span class="ov-type">' . e($r['label']) . '</span>'
                 . '<a class="ov-title" href="index.php?p=' . $r['type'] . '&amp;act=edit&amp;id=' . e((string)($item['id'] ?? '')) . '">' . e(admin_item_title($item)) . '</a>'
                 . ui_status_badge($r['state'], $r['state'] === 'scheduled' ? (string)($item['publish_at'] ?? '') : '')
-                . '<em>' . e((string)($item['date'] ?? '')) . '</em></li>';
+                . '<em>' . e(content_date_display($item['date'] ?? '')) . '</em></li>';
         }
         echo '</ul>';
     }
@@ -206,9 +206,9 @@ function view_overview(array $data): void {
     foreach (admin_hideable_modules() as $key => $label) {
         $on = !in_array($key, $hidden, true);
         echo '<label class="modrow"><span>' . e($label) . '</span>'
-            . '<span class="switch"><input type="checkbox" name="show_module[]" value="' . e($key) . '"' . ($on ? ' checked' : '') . '><i></i></span></label>';
+            . '<span class="switch"><input type="checkbox" name="show_module[]" value="' . e($key) . '"' . ($on ? ' checked' : '') . ' data-instant="modules:' . e($key) . '"><i></i></span></label>';
     }
-    echo '<div class="fbtns"><button class="btn">保存显示设置</button></div></form></div>';
+    echo '<p class="hint">开关切换后自动保存。</p></form></div>';
 
     // 支持开发者（内置收款码，只在后台展示，前台不显示，站长不可改）
     echo '<div class="ov-sec dev-sponsor"><h3>♥ 支持开发者</h3>'
@@ -238,7 +238,9 @@ function view_media(array $data): void {
         foreach ($r['sources'] as $sk) $sourceCounts[$sk] = ($sourceCounts[$sk] ?? 0) + 1;
     }
 
-    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 个文件 · 未引用 ' . count($unused) . ' 个</span></h2>';
+    $uncleanable = count($unused) - count($cleanable);
+    echo '<div class="panel"><div class="ptop"><h2>媒体库 <span class="num">' . count($rows) . ' 个条目 · 未引用 ' . count($unused) . ' 个（可清理 ' . count($cleanable) . ' 个'
+        . ($uncleanable > 0 ? ' · 不可在此删除 ' . $uncleanable . ' 个' : '') . '）</span></h2>';
     echo '<span class="media-topacts"><a class="btn ghost" href="index.php?p=media&amp;rescan=1">重新扫描</a>';
     if ($cleanable) {
         echo '<form method="post" data-confirm="将删除 uploads/ 内全部 ' . count($cleanable) . ' 个未被引用的文件（' . admin_fmt_size((int)$cleanableSize) . '），删除后无法恢复。旧目录补录的文件不会删。继续？" data-confirm-ok="确定清理">'
@@ -250,7 +252,7 @@ function view_media(array $data): void {
         echo '<div class="flash">重新扫描完成：共扫到 ' . count($rows) . ' 个文件'
             . ($legacyCount > 0 ? '，其中 ' . $legacyCount . ' 个来自旧目录/内容引用补录' : '') . '。</div>';
     }
-    echo '<p class="hint">站内图片、音乐、歌词、视频及下载文件均在此管理。引用中的文件不可删除，未引用文件可清理。</p>';
+    echo '<p class="hint">站内图片、音乐、歌词、视频及下载文件均在此管理，外链音乐与缺失文件也会列出。引用中的文件不可删除；未引用文件仅 uploads/ 内的可清理，其余不在 uploads/ 内、不能在此删除。</p>';
 
     if (!$rows) {
         echo ui_empty_block('媒体库还是空的', '上传过图片、音乐或文件后会出现在这里，可预览、可复用、可清理。', 'empty');
@@ -263,9 +265,9 @@ function view_media(array $data): void {
     echo '<div class="media-kind-chips">';
     echo '<button type="button" class="chip on" data-media-kind="all">全部 ' . count($rows) . '</button>';
     foreach (admin_media_kinds() as $kind => $def) {
-        if (empty($kindCounts[$kind])) continue;
+        // 全部分类都显示（含 0），避免「没有音乐/视频分类」的误解
         echo '<button type="button" class="chip" data-media-kind="' . e($kind) . '">'
-            . e($def[0]) . ' ' . (int)$kindCounts[$kind] . '</button>';
+            . e($def[0]) . ' ' . (int)($kindCounts[$kind] ?? 0) . '</button>';
     }
     echo '</div>';
     echo '<label class="media-filter-sel"><span>来源</span><select data-media-source>'
@@ -300,11 +302,19 @@ function view_media(array $data): void {
             . ' data-time="' . e(date('Y-m-d H:i', $r['time'])) . '"'
             . ' data-dims="' . e($dims) . '" data-refs="' . e($refsText) . '"'
             . ' data-source-labels="' . e(implode('、', $r['source_labels'])) . '"'
-            . ' data-exif="' . e((string)$r['exif']) . '">';
+            . ' data-exif="' . e((string)$r['exif']) . '"'
+            . ' data-external="' . e((string)($r['external'] ?? '')) . '"'
+            . ' data-missing="' . (!empty($r['missing']) ? '1' : '0') . '">';
         echo '<button type="button" class="media-thumb-btn" data-media-open aria-label="查看 ' . e($r['name']) . '">';
         $extUp = strtoupper($r['ext'] !== '' ? $r['ext'] : $r['kind_label']);
         $stem = (string)preg_replace('/\.[A-Za-z0-9]+$/', '', $r['name']);
-        if ($r['kind'] === 'image') {
+        if ($r['kind'] === 'image' && !empty($r['external'])) {
+            echo '<img src="' . e($r['external']) . '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">'
+                . '<span class="media-tile-badge">' . e(implode(' · ', $r['source_labels'])) . '</span>';
+        } elseif ($r['kind'] === 'image' && !empty($r['missing'])) {
+            echo '<span class="media-tile media-tile-plain" aria-hidden="true"><span class="media-tile-badge">文件缺失</span>'
+                . '<b class="media-tile-title">' . e($r['name']) . '</b></span>';
+        } elseif ($r['kind'] === 'image') {
             $thumb = in_array($r['ext'], ['svg', 'ico'], true) ? $r['rel'] : media_thumb($r['rel'], 480);
             echo '<img src="../' . e($thumb) . '" alt="" loading="lazy" decoding="async">';
         } elseif ($r['kind'] === 'audio' && ($r['cover_rel'] ?? '') !== '') {
@@ -318,14 +328,14 @@ function view_media(array $data): void {
                 . '</span></span>';
         } elseif ($r['kind'] === 'audio') {
             echo '<span class="media-tile media-tile-plain" aria-hidden="true">'
-                . '<span class="media-tile-badge">♪ ' . e($extUp) . '</span>'
+                . '<span class="media-tile-badge">♪ ' . e(!empty($r['external']) ? '外链' : (!empty($r['missing']) ? '文件缺失' : $extUp)) . '</span>'
                 . '<b class="media-tile-title">' . e($r['track_title'] !== '' ? $r['track_title'] : $stem) . '</b>'
                 . ($r['track_artist'] !== '' ? '<i class="media-tile-sub">' . e($r['track_artist']) . '</i>' : '')
                 . '</span>';
         } elseif ($r['kind'] === 'lyrics') {
             $lines = (array)($r['lyric_lines'] ?? []);
             echo '<span class="media-tile media-tile-lyrics" aria-hidden="true">'
-                . '<span class="media-tile-badge">♬ 歌词</span>'
+                . '<span class="media-tile-badge">♬ ' . e(!empty($r['external']) ? '歌词 · 外链' : (!empty($r['missing']) ? '歌词 · 文件缺失' : '歌词')) . '</span>'
                 . '<span class="media-lyric-card">'
                 . ($lines ? implode('', array_map(static function ($l) {
                     return '<span>' . e($l) . '</span>';
@@ -351,7 +361,9 @@ function view_media(array $data): void {
         echo '<figcaption><span class="media-name" title="' . e($r['rel']) . '">' . e($r['name']) . '</span>'
             . '<span class="media-meta">' . e($r['kind_label'])
             . ($dims !== '' ? ' · ' . e($dims) : '')
-            . ' · ' . admin_fmt_size($r['size']) . ' · ' . date('Y-m-d', $r['time']) . '</span>'
+            . (!empty($r['external']) ? ' · 外链文件，不占站内空间'
+                : (!empty($r['missing']) ? ' · 站内文件不存在，请重新上传或改外链'
+                : ' · ' . admin_fmt_size($r['size']) . ' · ' . date('Y-m-d', $r['time']))) . '</span>'
             . '<span class="media-meta">来源：' . e(implode('、', $r['source_labels']))
             . (empty($r['deletable']) ? ' · 只显示' : '') . '</span>'
             . '<span class="media-meta media-refs" title="' . e($refsText) . '">'
@@ -359,9 +371,11 @@ function view_media(array $data): void {
             . ($r['used'] ? '<span class="status-badge st-live">已引用</span>' : '<span class="status-badge st-draft">未引用</span>')
             . '<span class="media-acts">'
             . '<button type="button" class="mini" data-media-open>查看</button>'
-            . '<button type="button" class="mini" data-copy="' . e($r['rel']) . '">复制路径</button>'
-            . '<button type="button" class="mini" data-copy-link="' . e($r['rel']) . '">复制链接</button>';
-        if ($r['kind'] === 'image') {
+            . (!empty($r['external'])
+                ? '<button type="button" class="mini" data-copy-link="' . e($r['external']) . '">复制链接</button>'
+                : '<button type="button" class="mini" data-copy="' . e($r['rel']) . '">复制路径</button>'
+                  . '<button type="button" class="mini" data-copy-link="' . e($r['rel']) . '">复制链接</button>');
+        if ($r['kind'] === 'image' && empty($r['external']) && empty($r['missing'])) {
             echo '<a class="mini" href="index.php?p=gallery&amp;act=new&amp;img=' . rawurlencode($r['rel']) . '">用作图库</a>';
         }
         if (!$r['used'] && !empty($r['deletable'])) {
@@ -370,6 +384,8 @@ function view_media(array $data): void {
                 . '<input type="hidden" name="rel" value="' . e($r['rel']) . '"><button class="mini danger">删除</button></form>';
         } elseif ($r['used'] && !empty($r['deletable'])) {
             echo '<span class="media-meta" title="引用中：' . e($refsText) . '">引用中，不能删</span>';
+        } elseif (!$r['used'] && empty($r['deletable'])) {
+            echo '<span class="media-meta">未引用，但不在 uploads/ 内，不能在此删除</span>';
         }
         echo '</span></figcaption></figure>';
     }

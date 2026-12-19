@@ -27,7 +27,7 @@ html[data-theme="dark"]{
 :root{--glass:color-mix(in srgb,var(--card) 55%,transparent);
   --glass-strong:color-mix(in srgb,var(--card) 82%,transparent);
   --glass-hover:color-mix(in srgb,var(--card) 68%,transparent);
-  --glass-blur:blur(12px) saturate(1.1);}
+  --glass-blur:blur(8px) saturate(1.05);}
 html[data-theme="dark"]{--sh8:0 6px 18px rgba(0,0,0,.22);--sh14:0 18px 40px rgba(0,0,0,.45);--sh18:0 1px 3px rgba(0,0,0,.45);--rdfill:rgba(255,255,255,.14);}
 :root{--radius-shell:24px;--radius-card:24px;--radius-inset:10px;}
 :root{--accent:var(--t1, #111827);--accent-tx:var(--btntx, #ffffff);}
@@ -51,3 +51,11 @@ html[data-theme="dark"]{--hme:#1e1e1e;--hml1:#404040;--hml2:#737373;--hml3:#a8a8
 }
 /* 字体模式：site.font_mode=system 时不加载 MiSans，改用系统字体（默认 misans 保持现状） */
 html[data-font="system"]{--font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}
+
+/* ===== 动画体系（装修中心「动画」+ 访客 Aa 设置）=====
+   站长默认值由 setup.php 输出到 <html data-anim-*>，访客自选由 theme-init.js
+   在首屏前覆盖同一批属性，CSS 只认属性，不关心来源。
+   时长只走这两个变量：改速度一处生效全站。动画只用 transform/opacity。 */
+:root{--anim-dur:.28s;--anim-dur-out:.2s;--anim-ease:cubic-bezier(.28,.11,.32,1);}
+html[data-anim-speed="slow"]{--anim-dur:.45s;--anim-dur-out:.32s;}
+html[data-anim-speed="fast"]{--anim-dur:.16s;--anim-dur-out:.12s;}

@@ -310,26 +310,26 @@ function view_music(): void {
     /* ---------- 播放器设置 ---------- */
     echo '<form method="post" class="fbox mz-settings-form"><input type="hidden" name="do" value="music_settings"><input type="hidden" name="p" value="music">'
        . '<div class="mz-panel"><div class="mz-grid">'
-       . '<label class="fld"><span>播放器</span><select name="enabled">'
+       . '<label class="fld"><span>播放器</span><select name="enabled" data-instant="music:enabled">'
        . '<option value="1"' . ((int)$s['enabled'] === 1 ? ' selected' : '') . '>启用（有曲目时前台显示）</option>'
        . '<option value="0"' . ((int)$s['enabled'] === 0 ? ' selected' : '') . '>关闭</option></select></label>'
        . '<label class="fld"><span>播放器名称（列表标题）</span><input name="title" value="' . e($s['title']) . '" maxlength="40" placeholder="站点音乐"></label>'
        . '<label class="fld"><span>默认音量（0–100）</span><input name="volume" type="number" min="0" max="100" value="' . (int)$s['volume'] . '"></label>'
-       . '<label class="fld"><span>默认播放模式</span><select name="mode">';
+       . '<label class="fld"><span>默认播放模式</span><select name="mode" data-instant="music:mode">';
     foreach ($modeLabels as $k => $label) {
         echo '<option value="' . e($k) . '"' . ($s['mode'] === $k ? ' selected' : '') . '>' . e($label) . '</option>';
     }
     echo '</select></label>'
-       . '<label class="fld"><span>手机端</span><select name="show_mobile">'
+       . '<label class="fld"><span>手机端</span><select name="show_mobile" data-instant="music:show_mobile">'
        . '<option value="1"' . ((int)$s['show_mobile'] === 1 ? ' selected' : '') . '>显示播放器</option>'
        . '<option value="0"' . ((int)$s['show_mobile'] === 0 ? ' selected' : '') . '>不显示</option></select></label>'
-       . '<label class="fld"><span>记住访客上次听到哪里</span><select name="remember">'
+       . '<label class="fld"><span>记住访客上次听到哪里</span><select name="remember" data-instant="music:remember">'
        . '<option value="1"' . ((int)$s['remember'] === 1 ? ' selected' : '') . '>记住（仅本机浏览器）</option>'
        . '<option value="0"' . ((int)$s['remember'] === 0 ? ' selected' : '') . '>每次从头开始</option></select></label>'
-       . '<label class="fld"><span>允许访客下载音频</span><select name="allow_download">'
+       . '<label class="fld"><span>允许访客下载音频</span><select name="allow_download" data-instant="music:allow_download">'
        . '<option value="0"' . ((int)$s['allow_download'] === 0 ? ' selected' : '') . '>不提供下载</option>'
        . '<option value="1"' . ((int)$s['allow_download'] === 1 ? ' selected' : '') . '>显示下载按钮</option></select></label>'
-       . '<label class="fld"><span>访客进入站点时尝试自动播放</span><select name="autoplay">'
+       . '<label class="fld"><span>访客进入站点时尝试自动播放</span><select name="autoplay" data-instant="music:autoplay">'
        . '<option value="0"' . ((int)$s['autoplay'] === 0 ? ' selected' : '') . '>不自动播放（推荐）</option>'
        . '<option value="1"' . ((int)$s['autoplay'] === 1 ? ' selected' : '') . '>尝试自动播放</option></select></label>'
        . '</div>'

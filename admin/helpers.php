@@ -62,8 +62,9 @@ function admin_auto_excerpt(string $text, int $len = 120): string {
     $t = preg_replace('/!\[[^\]]*\]\([^)]*\)/', ' ', $t) ?? $t;
     $t = preg_replace('/\[([^\]]*)\]\([^)]*\)/', '$1', $t) ?? $t;
     $t = str_replace(['#', '*', '`', '>', '~', '|'], ' ', $t);
-    $t = preg_replace('/\s+/u', ' ', strip_tags($t)) ?? $t;
-    return mb_substr(trim($t), 0, $len, 'UTF-8');
+    $t = trim(preg_replace('/\s+/u', ' ', strip_tags($t)) ?? $t);
+    // 截断要带省略号，不然摘要像没写完就断了
+    return mb_strlen($t, 'UTF-8') > $len ? rtrim(mb_substr($t, 0, $len, 'UTF-8')) . '…' : $t;
 }
 
 /** 保存反馈分类：ok 成功 / err 失败 / info 提示（决定 flash 样式与读屏角色） */
@@ -312,6 +313,8 @@ function admin_media_source_labels(): array {
         'legacy'     => '旧目录',
         'reference'  => '内容引用',
         'other'      => '其他引用',
+        'external'   => '外链',
+        'missing'    => '文件缺失',
     ];
 }
 
@@ -358,6 +361,10 @@ function admin_media_norm_ref(string $value): ?string {
             $v = $path;
         } elseif (preg_match('#/(uploads|files|images|img|media|upload)/(.+)$#', $path, $m)) {
             $v = $m[1] . '/' . $m[2];
+        } elseif (preg_match('/\.[A-Za-z0-9]{1,10}$/', $path)) {
+            // 外站/旧域名链接（如主站配置复制到 demo 后 logo 仍指主站）：
+            // 保留路径作引用候选，站内同路径文件存在才补录并标已引用，防误删。
+            $v = $path;
         } else {
             return null;
         }
@@ -405,7 +412,17 @@ function admin_media_ref_map(array $data): array {
         }
     };
     $addField = static function ($value, string $key, string $label) use ($add): void {
-        if (is_string($value) && trim($value) !== '') $add(admin_media_norm_ref($value), $key, $label);
+        if (!is_string($value) || trim($value) === '') return;
+        $rel = admin_media_norm_ref($value);
+        $add($rel, $key, $label);
+        if ($rel !== null && strpos($rel, '/') === false) {
+            // 裸文件名兼容：头像/logo 老数据可能只写文件名，实际文件在 uploads/
+            $add('uploads/' . $rel, $key, $label);
+            $add('files/' . $rel, $key, $label);
+        } elseif ($rel !== null) {
+            // 路径对不上时同名文件也算引用（宁可误报已引用，不误删 logo/头像）
+            $add('uploads/' . basename($rel), $key, $label);
+        }
     };
     $addText = static function ($value, string $key, string $label) use ($add): void {
         if (!is_string($value) || $value === '') return;
@@ -424,6 +441,12 @@ function admin_media_ref_map(array $data): array {
     foreach ((array)($site['socials'] ?? []) as $s) {
         if (is_array($s)) $addField($s['url'] ?? '', 'social', '社交链接');
     }
+    // 站点设置兜底：递归扫全部字符串字段（logo/头像/背景/分享图等新旧字段都覆盖）
+    $walkSite = static function ($v) use (&$walkSite, $addText): void {
+        if (is_array($v)) { foreach ($v as $x) $walkSite($x); return; }
+        if (is_string($v) && $v !== '') $addText($v, 'other', '站点设置');
+    };
+    $walkSite($site);
     $addText((string)($data['about']['intro'] ?? ''), 'about', '关于我');
 
     foreach ((array)($data['works'] ?? []) as $item) {
@@ -554,6 +577,7 @@ function admin_media_list(array $data): array {
     }
     $hay .= (string)json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $hayNorm = str_replace('\\/', '/', $hay);
+    $hayNorm .= "\n" . urldecode(html_entity_decode($hayNorm, ENT_QUOTES, 'UTF-8'));
 
     $refMap = admin_media_ref_map($data);
     $trackMap = admin_media_track_map();
@@ -667,6 +691,8 @@ function admin_media_list(array $data): array {
             'source'        => $origin,
             'exif'          => $exif,
             'deletable'     => strpos($rel, 'uploads/') === 0,
+            'external'      => '',
+            'missing'       => false,
         ];
     };
 
@@ -711,6 +737,48 @@ function admin_media_list(array $data): array {
         if (isset($rows[$cand])) continue;
         $dirPart = dirname($cand);
         $add($cand, ($dirPart === '.' || $dirPart === '') ? '站根目录' : $dirPart . '/', true);
+    }
+
+    // 外链/缺失曲目条目：歌单里有、站内没文件的音乐/歌词/封面也要在库中可见，
+    // 否则分类里连「音乐/歌词」都没有，站长以为文件丢了。只显示，不可删。
+    $musicRaw = is_file($musicFile)
+        ? json_decode(ltrim((string)preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($musicFile)), "\xEF\xBB\xBF"), true)
+        : null;
+    foreach ((array)($musicRaw['tracks'] ?? []) as $track) {
+        if (!is_array($track)) continue;
+        $tTitle = trim((string)($track['title'] ?? ''));
+        $tArtist = trim((string)($track['artist'] ?? ''));
+        foreach (['file' => 'audio', 'lyrics' => 'lyrics', 'cover' => 'image'] as $field => $kind) {
+            $val = trim((string)($track[$field] ?? ''));
+            if ($val === '') continue;
+            $rel = admin_media_norm_ref($val);
+            if ($rel !== null && isset($rows[$rel])) continue;
+            if ($rel !== null && is_file($root . '/' . $rel) && !admin_media_excluded($rel)) continue;
+            $isExt = (bool)preg_match('#^(?:https?:)?//#i', $val);
+            $ext = strtolower(pathinfo((string)parse_url($val, PHP_URL_PATH), PATHINFO_EXTENSION));
+            if ($ext === '') $ext = $field === 'file' ? 'mp3' : ($field === 'lyrics' ? 'lrc' : 'jpg');
+            $rowKey = ($isExt ? 'ext:' : 'missing:') . $val;
+            if (isset($rows[$rowKey])) continue;
+            $label = ($field === 'file' ? '音乐' : ($field === 'lyrics' ? '歌词' : '音乐封面'))
+                . ($tTitle !== '' ? '《' . mb_substr($tTitle, 0, 24, 'UTF-8') . '》' : '');
+            $rows[$rowKey] = [
+                'track_title' => $tTitle, 'track_artist' => $tArtist,
+                'cover_rel' => '', 'lyric_lines' => [],
+                'rel' => $isExt ? $val : ($rel ?? $val),
+                'name' => $tTitle !== '' ? $tTitle : basename((string)parse_url($val, PHP_URL_PATH)),
+                'ext' => $ext, 'kind' => $kind, 'kind_label' => admin_media_kind_label($kind),
+                'size' => 0, 'time' => 0, 'width' => 0, 'height' => 0,
+                'used' => true, 'refs' => [$label],
+                /* 来源同时带用途与存放方式：筛选「外链」能找到，
+                   卡片也写清是「音乐封面 · 外链」而不是只有一个「外链」 */
+                'sources' => [$field === 'file' ? 'music' : ($field === 'lyrics' ? 'lyrics' : 'cover'),
+                              $isExt ? 'external' : 'missing'],
+                'source_labels' => [($field === 'file' ? '音乐' : ($field === 'lyrics' ? '歌词' : '音乐封面')),
+                                    $isExt ? '外链' : '文件缺失'],
+                'source' => $isExt ? '外链' : '站内缺失', 'exif' => '',
+                'deletable' => false, 'external' => $isExt ? $val : '', 'missing' => !$isExt,
+            ];
+        }
     }
 
     $rows = array_values($rows);

@@ -128,7 +128,56 @@
     }, true);
   }
 
-  /* ---------- 5. 预览模式 ---------- */
+  /* ---------- 5. 顶栏标题自适应 ----------
+     手机顶栏里 logo + 标题 + Aa/语言/搜索/主题/音乐多达 5 个 44px 图标按钮，
+     标题只剩几十像素，站名被省略号截断（如「DSJIE. 个…」）。
+     图标尺寸不动：标题先逐步缩小字号（12→9.5px）塞进可用宽度，
+     还放不下（站名很长）就允许两行显示，始终完整可见。
+     语言/搜索/音乐按钮由后加载脚本插入顶栏，靠 MutationObserver 在它们
+     出现/显隐时重算；窗口尺寸变化、字体加载完成也重算。 */
+  function fitWinTitle() {
+    var bar = document.querySelector('.winbar');
+    var title = bar && bar.querySelector('.wintitle');
+    if (!title) return;
+    title.classList.remove('wintitle-wrap');
+    title.style.fontSize = '';
+    if (!title.clientWidth) return;
+    var size = parseFloat(window.getComputedStyle(title).fontSize) || 12;
+    while (size > 9.5 && title.scrollWidth > title.clientWidth + 1) {
+      size = Math.max(9.5, size - 0.5);
+      title.style.fontSize = size + 'px';
+    }
+    if (title.scrollWidth > title.clientWidth + 1 &&
+        window.matchMedia && window.matchMedia('(max-width:767px)').matches) {
+      title.classList.add('wintitle-wrap');
+    }
+  }
+  function winTitleFit() {
+    var bar = document.querySelector('.winbar');
+    if (!bar || !bar.querySelector('.wintitle')) return;
+    var queued = false;
+    function queue() {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(function () { queued = false; fitWinTitle(); });
+    }
+    queue();
+    window.addEventListener('resize', queue);
+    window.addEventListener('orientationchange', queue);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+    if (window.MutationObserver) {
+      var title = bar.querySelector('.wintitle');
+      new MutationObserver(function (records) {
+        /* 忽略 fitWinTitle 自己改标题 style/class 引起的记录，避免自触发循环 */
+        for (var i = 0; i < records.length; i++) {
+          if (records[i].target !== title) { queue(); return; }
+        }
+      }).observe(bar, { childList: true, characterData: true, subtree: true,
+                        attributes: true, attributeFilter: ['style', 'class'] });
+    }
+  }
+
+  /* ---------- 6. 预览模式 ---------- */
   function previewMode() {
     if (!isPreview) return;
     document.documentElement.setAttribute('data-preview', '1');
@@ -144,6 +193,7 @@
     a11y();
     fontSize();
     imgGuard();
+    winTitleFit();
     previewMode();
   }
 

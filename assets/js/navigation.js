@@ -39,8 +39,8 @@
   }
   /* 包装 render：切换后同步 URL hash + 给当前分区挂 id（锚点可分享、刷新不丢位置） */
   var _render = render;
-  render = function(i){
-    _render(i);
+  render = function(i, forceTop){
+    _render(i, forceTop);
     markSectionId();
     syncHash();
   };
@@ -52,8 +52,13 @@
     if(i < 0) return false;
     if(window.dsjieIntroExitInstant) window.dsjieIntroExitInstant();
     else if(window.dsjieIntroExit) window.dsjieIntroExit();
-    if(i !== cur) render(i);
-    else { markSectionId(); syncHash(); }
+    if(i !== cur) render(i, true);
+    else {
+      markSectionId(); syncHash();
+      /* 已在该板块时点锚点也要回标题处，不停在上次滚到的位置 */
+      if(mainScroll) mainScroll.scrollTop = 0;
+      if(typeof winBody !== 'undefined' && winBody) winBody.scrollTop = 0;
+    }
     syncNavActive();
     return true;
   }

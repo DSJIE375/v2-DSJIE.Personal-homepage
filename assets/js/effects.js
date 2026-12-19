@@ -1,7 +1,9 @@
 /* =====================================================================
    视觉特效：樱花/枫叶/气泡/雪花/萤火虫/爱心/星光/雨滴/气泡上升/生日纸屑/季节自动
    - 外观面板里开关，偏好存 localStorage（仅本浏览器）
-   - 默认开樱花、枫叶、气泡、生日纸屑；系统开了「减少动态效果」时默认全关，手动开则尊重
+   - 系统开了「减少动态效果」或站长关了动效（html[data-motion="off"]）时全部特效停（含点击类），
+     访客在外观面板手动开也不例外；恢复后按原偏好自动继续（偏好不清除）
+   - 主循环节流到约 30fps 绘制，步进量按实际帧间隔缩放（dt），速度与 60fps 时一致
    - 季节自动开时，飘落类（樱花/雪花/气泡上升/枫叶飘落）按月份选，手动开关暂时让位；
      关掉季节自动即恢复手动状态
    - 一块 canvas，pointer-events:none，不挡点击；页面隐藏时暂停
@@ -12,7 +14,13 @@
   window.__dsjieFxReady = true;
 
   var KEY = 'dsjie_fx';
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var reducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reduced = !!(reducedMq && reducedMq.matches);
+  /* 系统减少动态 / 站长关动效时全停，访客手动开特效也不例外（以系统为准） */
+  function motionBlocked() {
+    return !!((reducedMq && reducedMq.matches) ||
+      document.documentElement.getAttribute('data-motion') === 'off');
+  }
   var KEYS = ['sakura', 'maple', 'bubble', 'snow', 'firefly', 'heart', 'sparkle', 'rain', 'rise', 'confetti', 'season'];
   /* 站长定版默认（2026-12-18）：枫叶跟随/星光拖尾/点击气泡/点击爱心/雨滴/萤火虫/
      生日纸屑/季节自动开，樱花/雪花/气泡上升关（季节自动会按月份接管飘落类） */
@@ -51,6 +59,7 @@
   }
   var SEASONAL = { sakura: 1, snow: 1, rise: 1, mapleFall: 1 };
   function eff(name) {
+    if (motionBlocked()) return false;
     if (state.season && SEASONAL[name]) return seasonFx() === name;
     return !!state[name];
   }
@@ -58,6 +67,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
   function anyOn() {
+    if (motionBlocked()) return false;
     return eff('sakura') || eff('snow') || eff('rise') || eff('mapleFall') ||
       state.maple || state.bubble || state.firefly || state.heart ||
       state.sparkle || state.rain || confettiPieces.length > 0;
@@ -66,6 +76,7 @@
   function isMobile() { return window.innerWidth <= 767; }
 
   var canvas = null, ctx = null, raf = 0, W = 0, H = 0;
+  var lastDpr = 0, resizeRaf = 0, lastDraw = 0, dt = 1; /* dt：本帧步进倍数（1 = 60fps 的一帧） */
   var petals = [], leaves = [], balls = [];
   var flakes = [], flies = [], hearts = [], sparks = [], drops = [], rises = [], fallLeaves = [], confettiPieces = [];
   var lastLeaf = { x: -99, y: -99 };
@@ -82,7 +93,9 @@
   }
   function resize() {
     if (!canvas) return;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var dpr = Math.min(window.devicePixelRatio || 1, isMobile() ? 1.25 : 1.5);
+    if (window.innerWidth === W && window.innerHeight === H && dpr === lastDpr) return;
+    lastDpr = dpr;
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
@@ -136,11 +149,11 @@
   function stepPetals() {
     for (var i = 0; i < petals.length; i++) {
       var p = petals[i];
-      p.sway += p.swaySpeed;
-      p.flip += 0.03;
-      p.rot += p.vr;
-      p.x += Math.sin(p.sway) * 0.9 + 0.25;
-      p.y += p.vy;
+      p.sway += p.swaySpeed * dt;
+      p.flip += 0.03 * dt;
+      p.rot += p.vr * dt;
+      p.x += (Math.sin(p.sway) * 0.9 + 0.25) * dt;
+      p.y += p.vy * dt;
       if (p.y > H + 24 || p.x > W + 24) petals[i] = newPetal(false);
       drawPetal(petals[i]);
     }
@@ -190,12 +203,13 @@
   function stepLeaves() {
     for (var i = leaves.length - 1; i >= 0; i--) {
       var l = leaves[i];
-      l.x += l.vx; l.y += l.vy; l.vy += 0.02; l.rot += l.vr; l.life--;
+      l.x += l.vx * dt; l.y += l.vy * dt; l.vy += 0.02 * dt; l.rot += l.vr * dt; l.life -= dt;
       if (l.life <= 0 || l.y > H + 30) { leaves.splice(i, 1); continue; }
       drawLeaf(l);
     }
   }
   function onMove(e) {
+    if (motionBlocked()) return;
     var x = e.clientX, y = e.clientY;
     if (state.maple && Math.hypot(x - lastLeaf.x, y - lastLeaf.y) > 14) {
       spawnLeaf(x, y);
@@ -210,7 +224,7 @@
      滑动时不再每帧每指各喷一堆粒子（中低端机掉帧主因） */
   var lastTouchFx = 0;
   function onTouchMove(e) {
-    if (!e.touches || !e.touches.length) return;
+    if (motionBlocked() || !e.touches || !e.touches.length) return;
     var now = Date.now();
     if (now - lastTouchFx < 50) return;
     var t = e.touches[0];
@@ -232,14 +246,14 @@
   var BALL_COLORS = ['#F73859', '#14FFEC', '#00E0FF', '#FF99FE', '#FAF15D'];
   function pushBalls(count, x, y, power) {
     for (var i = 0; i < count; i++) {
-      if (balls.length > 220) return;
+      if (balls.length > 110) return;
       var ang = Math.PI * 2 * Math.random();
       var speed = power + Math.random() * 2;
       balls.push({
         x: x, y: y,
         vx: speed * Math.cos(ang),
         vy: speed * Math.sin(ang),
-        r: 7 + Math.random() * 7,
+        r: 4.5 + Math.random() * 4.5,
         color: BALL_COLORS[Math.floor(Math.random() * BALL_COLORS.length)]
       });
     }
@@ -247,13 +261,13 @@
   function stepBalls() {
     for (var i = balls.length - 1; i >= 0; i--) {
       var b = balls[i];
-      b.x += b.vx; b.y += b.vy;
-      b.vx *= 0.9; b.vy *= 0.9;
-      b.r -= 0.3;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      var fr = Math.pow(0.9, dt); b.vx *= fr; b.vy *= fr;
+      b.r -= 0.3 * dt;
       if (b.r <= 0 || b.x < -30 || b.x > W + 30 || b.y < -30 || b.y > H + 30) {
         balls.splice(i, 1); continue;
       }
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.5;
       ctx.fillStyle = b.color;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
@@ -262,20 +276,22 @@
     ctx.globalAlpha = 1;
   }
   function onDown(e) {
+    if (motionBlocked()) return;
     if (e.button !== undefined && e.button !== 0) return;
     if (state.heart) spawnHearts(e.clientX, e.clientY);
     if (!state.bubble) return;
     pressing = true; longPressed = false; charge = 0;
-    pushBalls(10 + Math.floor(Math.random() * 10), e.clientX, e.clientY, 5);
+    pushBalls(6 + Math.floor(Math.random() * 5), e.clientX, e.clientY, 3.6);
     clearTimeout(pressTimer);
     pressTimer = setTimeout(function () { longPressed = true; }, 500);
   }
   function onUp(e) {
+    if (motionBlocked()) { pressing = false; longPressed = false; charge = 0; clearTimeout(pressTimer); return; }
     if (!state.bubble || !pressing) return;
     pressing = false;
     clearTimeout(pressTimer);
     if (longPressed) {
-      pushBalls(50 + Math.floor(charge), e.clientX, e.clientY, 11 + charge * 0.05);
+      pushBalls(22 + Math.floor(charge / 2), e.clientX, e.clientY, 7.5 + charge * 0.03);
       longPressed = false; charge = 0;
     }
   }
@@ -284,6 +300,7 @@
   /* ---------- 雪花 / 萤火虫 / 雨滴 / 气泡上升 / 枫叶飘落（常驻氛围类） ---------- */
   function ambientTarget(on, mobile, desktop) { return on ? (isMobile() ? mobile : desktop) : 0; }
   function seedAmbient() {
+    if (motionBlocked()) { petals = []; flakes = []; flies = []; drops = []; rises = []; fallLeaves = []; return; }
     seedPetals();
     var i, target;
     target = ambientTarget(eff('snow'), 45, 90);
@@ -316,7 +333,7 @@
     ctx.fillStyle = isDark() ? '#ffffff' : '#8fb0cc';
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
-      f.sway += 0.012; f.x += Math.sin(f.sway) * 0.6; f.y += f.vy;
+      f.sway += 0.012 * dt; f.x += Math.sin(f.sway) * 0.6 * dt; f.y += f.vy * dt;
       if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
       ctx.globalAlpha = f.a * (isDark() ? 0.95 : 0.95);
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
@@ -327,8 +344,8 @@
     var dark = isDark(), now = Date.now() / 700;
     for (var i = 0; i < flies.length; i++) {
       var f = flies[i];
-      f.x += f.vx + Math.sin(now + f.ph) * 0.25;
-      f.y += f.vy + Math.cos(now * 0.8 + f.ph) * 0.2;
+      f.x += (f.vx + Math.sin(now + f.ph) * 0.25) * dt;
+      f.y += (f.vy + Math.cos(now * 0.8 + f.ph) * 0.2) * dt;
       if (f.x < -10) f.x = W + 10; if (f.x > W + 10) f.x = -10;
       if (f.y < -10) f.y = H + 10; if (f.y > H + 10) f.y = -10;
       var glow = 0.35 + 0.65 * Math.abs(Math.sin(now + f.ph));
@@ -344,7 +361,7 @@
     ctx.lineWidth = 1.1; ctx.beginPath();
     for (var i = 0; i < drops.length; i++) {
       var d = drops[i];
-      d.y += d.v; d.x -= d.v * 0.18;
+      d.y += d.v * dt; d.x -= d.v * 0.18 * dt;
       if (d.y > H + 20) { d.y = -20; d.x = Math.random() * (W + 80); }
       ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.len * 0.18, d.y + d.len);
     }
@@ -353,7 +370,7 @@
   function stepRise() {
     for (var i = 0; i < rises.length; i++) {
       var b = rises[i];
-      b.sway += 0.02; b.x += Math.sin(b.sway) * 0.5; b.y -= b.vy;
+      b.sway += 0.02 * dt; b.x += Math.sin(b.sway) * 0.5 * dt; b.y -= b.vy * dt;
       if (b.y < -18) rises[i] = b = newRise(false);
       ctx.globalAlpha = 0.5;
       ctx.strokeStyle = isDark() ? 'rgba(160,220,255,.8)' : 'rgba(70,150,200,.65)';
@@ -367,7 +384,7 @@
   function stepFallLeaves() {
     for (var i = 0; i < fallLeaves.length; i++) {
       var l = fallLeaves[i];
-      l.sway += 0.015; l.x += Math.sin(l.sway) * 1 + 0.3; l.y += l.vy; l.rot += l.vr;
+      l.sway += 0.015 * dt; l.x += (Math.sin(l.sway) * 1 + 0.3) * dt; l.y += l.vy * dt; l.rot += l.vr * dt;
       if (l.y > H + 26 || l.x > W + 26) fallLeaves[i] = l = newFallLeaf(false);
       drawLeaf(l);
     }
@@ -376,8 +393,8 @@
   /* ---------- 点击爱心 / 星光拖尾 ---------- */
   var HEART_COLORS = ['#f43f5e', '#ec4899', '#fb7185', '#e11d48'];
   function spawnHearts(x, y) {
-    for (var i = 0; i < 6; i++) {
-      if (hearts.length > 90) return;
+    for (var i = 0; i < 4; i++) {
+      if (hearts.length > 48) return;
       hearts.push({ x: x + (Math.random() - 0.5) * 26, y: y - Math.random() * 8,
         vy: 0.9 + Math.random() * 0.9, sway: Math.random() * 6.28, s: 5 + Math.random() * 6,
         life: 55 + Math.random() * 30, maxLife: 85,
@@ -387,7 +404,7 @@
   function stepHearts() {
     for (var i = hearts.length - 1; i >= 0; i--) {
       var h = hearts[i];
-      h.sway += 0.06; h.x += Math.sin(h.sway) * 0.7; h.y -= h.vy; h.life--;
+      h.sway += 0.06 * dt; h.x += Math.sin(h.sway) * 0.7 * dt; h.y -= h.vy * dt; h.life -= dt;
       if (h.life <= 0) { hearts.splice(i, 1); continue; }
       var s = h.s;
       ctx.save(); ctx.translate(h.x, h.y);
@@ -410,7 +427,7 @@
   function stepSparks() {
     for (var i = sparks.length - 1; i >= 0; i--) {
       var s = sparks[i];
-      s.y += s.vy; s.rot += 0.05; s.life--;
+      s.y += s.vy * dt; s.rot += 0.05 * dt; s.life -= dt;
       if (s.life <= 0) { sparks.splice(i, 1); continue; }
       ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot);
       ctx.globalAlpha = Math.min(1, s.life / 26) * 0.95;
@@ -428,7 +445,7 @@
   /* ---------- 生日五彩纸屑 ---------- */
   var CONFETTI_COLORS = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ec4899', '#facc15'];
   function burstConfetti() {
-    if (!state.confetti) return;
+    if (!state.confetti || motionBlocked()) return;
     ensureCanvas();
     var count = isMobile() ? 90 : 160;
     for (var i = 0; i < count; i++) {
@@ -447,8 +464,8 @@
   function stepConfetti() {
     for (var i = confettiPieces.length - 1; i >= 0; i--) {
       var c = confettiPieces[i];
-      c.vy += 0.22; c.vx *= 0.985; c.vy *= 0.99;
-      c.x += c.vx + Math.sin(c.life * 0.15) * 0.8; c.y += c.vy; c.rot += c.vr; c.life--;
+      c.vy += 0.22 * dt; c.vx *= Math.pow(0.985, dt); c.vy *= Math.pow(0.99, dt);
+      c.x += (c.vx + Math.sin(c.life * 0.15) * 0.8) * dt; c.y += c.vy * dt; c.rot += c.vr * dt; c.life -= dt;
       if (c.life <= 0 || c.y > H + 24) { confettiPieces.splice(i, 1); continue; }
       ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
       ctx.globalAlpha = Math.min(1, c.life / 40);
@@ -460,9 +477,14 @@
   }
 
   /* ---------- 主循环 ---------- */
-  function frame() {
+  function frame(now) {
     raf = 0;
-    if (!anyOn() || document.hidden) return;
+    if (!anyOn() || document.hidden) { lastDraw = 0; return; }
+    /* 节流到约 30fps 绘制（留 3ms 容差防 60Hz 抖动掉到 20fps）；
+       步进倍数 dt 按实际帧间隔算并封顶 3，速度不变、卡顿时不雪崩跳步 */
+    if (lastDraw && now - lastDraw < 30) { raf = requestAnimationFrame(frame); return; }
+    dt = lastDraw ? Math.min((now - lastDraw) / 16.667, 3) : 1;
+    lastDraw = now;
     ctx.clearRect(0, 0, W, H);
     if (eff('sakura')) stepPetals();
     if (eff('snow')) stepSnow();
@@ -474,7 +496,7 @@
     if (state.sparkle) stepSparks();
     if (state.heart) stepHearts();
     if (state.bubble) {
-      if (longPressed) charge = Math.min(charge + 0.6, 60);
+      if (longPressed) charge = Math.min(charge + 0.6 * dt, 60);
       stepBalls();
     }
     if (confettiPieces.length) stepConfetti();
@@ -483,10 +505,10 @@
   function kick() {
     if (!anyOn()) {
       if (raf) cancelAnimationFrame(raf);
-      raf = 0;
+      raf = 0; lastDraw = 0;
       if (ctx) ctx.clearRect(0, 0, W, H);
       petals = []; leaves = []; balls = []; flakes = []; flies = []; hearts = [];
-      sparks = []; drops = []; rises = []; fallLeaves = [];
+      sparks = []; drops = []; rises = []; fallLeaves = []; confettiPieces = [];
       return;
     }
     ensureCanvas();
@@ -494,17 +516,30 @@
     if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
   }
 
-  window.addEventListener('resize', function () { if (canvas) resize(); });
+  /* resize 用 rAF 合并：拖窗口/旋转屏幕时一帧最多重设一次 canvas + 播种 */
+  window.addEventListener('resize', function () {
+    if (!canvas || resizeRaf) return;
+    resizeRaf = requestAnimationFrame(function () { resizeRaf = 0; resize(); });
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       if (raf) cancelAnimationFrame(raf);
-      raf = 0;
+      raf = 0; lastDraw = 0;
     } else kick();
   });
   document.addEventListener('mousemove', onMove, { passive: true });
   document.addEventListener('touchmove', onTouchMove, { passive: true });
   document.addEventListener('mousedown', onDown, { passive: true });
   document.addEventListener('mouseup', onUp, { passive: true });
+  /* 动效开关动态变化：系统减少动态切换 / data-motion 改动时立即停或恢复 */
+  if (reducedMq) {
+    if (reducedMq.addEventListener) reducedMq.addEventListener('change', kick);
+    else if (reducedMq.addListener) reducedMq.addListener(kick);
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(kick).observe(document.documentElement,
+      { attributes: true, attributeFilter: ['data-motion'] });
+  }
 
   function boot() { kick(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

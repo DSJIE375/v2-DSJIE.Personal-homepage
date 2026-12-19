@@ -227,6 +227,12 @@ function i18n_extra_dict(): array {
         '复制链接' => ['en' => 'Copy link', 'ja' => 'リンクをコピー', 'ko' => '링크 복사'],
         '系统分享' => ['en' => 'Share via system', 'ja' => 'システム共有', 'ko' => '시스템 공유'],
         '链接已复制' => ['en' => 'Link copied', 'ja' => 'リンクをコピーしました', 'ko' => '링크가 복사되었습니다'],
+        '邮箱已复制：{0}' => ['en' => 'Email copied: {0}', 'ja' => 'メールをコピーしました：{0}', 'ko' => '이메일이 복사되었습니다: {0}'],
+        '联系邮箱：{0}' => ['en' => 'Contact email: {0}', 'ja' => '連絡先メール：{0}', 'ko' => '연락 이메일: {0}'],
+        '正在打开拨号…' => ['en' => 'Opening dialer…', 'ja' => 'ダイヤルを開いています…', 'ko' => '다이얼을 여는 중…'],
+        '正在打开链接…' => ['en' => 'Opening link…', 'ja' => 'リンクを開いています…', 'ko' => '링크를 여는 중…'],
+        '季节自动开启时随季节变化，暂不可单独开关' => ['en' => 'Controlled by the season while Seasonal auto is on', 'ja' => '季節自動がオンの間は季節で決まります', 'ko' => '계절 자동이 켜져 있는 동안 계절에 따라 결정됩니다'],
+        '季节自动开启时，樱花 / 雪花 / 气泡上升随季节变化，暂不可单独开关' => ['en' => 'While Seasonal auto is on, cherry blossom / snow / rising bubbles follow the season and cannot be toggled separately.', 'ja' => '季節自動がオンの間、桜 / 雪 / 上昇バブルは季節で決まり、個別に切り替えできません。', 'ko' => '계절 자동이 켜져 있는 동안 벚꽃 / 눈 / 상승 거품은 계절에 따라 결정되어 따로 끌 수 없습니다.'],
         '复制失败，请手动复制链接' => ['en'=>'Copy failed. Copy the link manually.','ja'=>'コピーに失敗しました。リンクを手動でコピーしてください。','ko'=>'복사에 실패했습니다. 링크를 직접 복사하세요.'],
         '图片已开始下载' => ['en'=>'Image download started.','ja'=>'画像のダウンロードを開始しました。','ko'=>'이미지 다운로드를 시작했습니다.'],
         // 后台手机端常用收藏入口
@@ -329,10 +335,10 @@ function i18n_extra_dict(): array {
         '网页字体：' => ['en' => 'Web font: ', 'ja' => 'Webフォント：', 'ko' => '웹 폰트:'],
         'Xiaomi MiSans （点我前往）' => ['en' => 'Xiaomi MiSans (visit)', 'ja' => 'Xiaomi MiSans（こちら）', 'ko' => 'Xiaomi MiSans (바로가기)'],
         '点我了解MiSans 字体' => ['en' => 'About the MiSans font', 'ja' => 'MiSansフォントについて', 'ko' => 'MiSans 폰트 알아보기'],
-        '本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。' => [
-            'en' => 'This site uses anonymous analytics to understand visits: time, page, device and referrer are recorded to improve content. No advertising cookies are set, and data is never sold or shared with third parties.',
-            'ja' => '当サイトは匿名統計でアクセス状況を把握しています：時刻・ページ・端末・参照元を記録し、内容改善に使います。広告Cookieは書き込まず、第三者への販売・共有も行いません。',
-            'ko' => '이 사이트는 익명 통계를 사용해 방문 현황을 파악합니다: 접속 시각, 페이지, 기기, 유입 경로를 기록해 콘텐츠 개선에 활용합니다. 광고 쿠키를 쓰지 않으며 제3자에게 판매하거나 공유하지 않습니다.',
+        '本站仅记录访问时间、页面、设备与来源等匿名统计信息，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。' => [
+            'en' => 'This site records only anonymous analytics such as visit time, page, device and referrer, to improve its content. No advertising cookies are set, and data is never sold or shared with third parties.',
+            'ja' => '当サイトは、内容改善のため、アクセス時刻・ページ・端末・参照元などの匿名統計情報のみを記録します。広告Cookieは書き込まず、第三者への販売・共有も行いません。',
+            'ko' => '이 사이트는 콘텐츠 개선을 위해 접속 시각, 페이지, 기기, 유입 경로 등 익명 통계 정보만 기록합니다. 광고 쿠키를 쓰지 않으며 제3자에게 판매하거나 공유하지 않습니다.',
         ],
         // 带数字模板的词条（patterns 引用）
         '{0}月' => ['en' => '{0}', 'ja' => '{0}月', 'ko' => '{0}월'],
@@ -503,7 +509,7 @@ function i18n_extra_dict(): array {
         '站内图片、音乐、歌词、视频及下载文件均在此管理。引用中的文件不可删除，未引用文件可清理。' => ['en'=>'Images, music, lyrics, videos and downloads are managed here. Files in use cannot be deleted; unused files may be cleaned up.','ja'=>'画像・音楽・歌詞・動画・ダウンロードファイルはここで管理します。使用中のファイルは削除できず、未使用ファイルは整理できます。','ko'=>'이미지, 음악, 가사, 동영상 및 다운로드 파일은 여기서 관리합니다. 사용 중인 파일은 삭제할 수 없고, 미사용 파일은 정리할 수 있습니다.'],
         '「预览效果」仅供预览，不保存；「应用」将一次更换配色、圆角、默认主题与特效。应用前自动保存上一套与最初外观，可随时撤销。背景图不受影响。' => ['en'=>'Preview does not save changes. Apply replaces colors, radius, default theme and effects at once. The previous and original looks are saved and can be restored. The background image is unchanged.','ja'=>'プレビューは保存されません。「適用」で配色・角丸・既定テーマ・効果を一括変更します。前回と最初の外観は保存され、いつでも戻せます。背景画像は変更されません。','ko'=>'미리보기는 저장되지 않습니다. 「적용」하면 색상, 모서리, 기본 테마와 효과가 한 번에 바뀝니다. 이전 및 처음 모양은 저장되어 언제든 복원할 수 있습니다. 배경 이미지는 변경되지 않습니다.'],
         '开启后，节日期间自动更换配色并显示祝福语，节后自动恢复。「预览节日」仅在预览区显示，不影响正式站点。' => ['en'=>'When enabled, colors and a greeting are applied during holidays and restored afterwards. Holiday preview affects the preview only.','ja'=>'有効にすると祝日期間中は配色と挨拶文が自動で切り替わり、終了後に戻ります。祝日プレビューはプレビュー内のみです。','ko'=>'켜면 명절 기간에 색상과 인사말이 자동 적용되고 이후 복원됩니다. 명절 미리보기는 미리보기 영역에만 적용됩니다.'],
-        '修改后点击底部「保存」生效。背景设置见「装修中心」，SEO 设置见「SEO」页。' => ['en'=>'Click Save at the bottom to apply changes. Background settings are in Studio; SEO settings are on the SEO page.','ja'=>'変更後は下部の「保存」で反映されます。背景設定は「スタジオ」、SEO設定は「SEO」ページにあります。','ko'=>'변경 후 하단 「저장」을 눌러 적용하세요. 배경 설정은 「스튜디오」, SEO 설정은 「SEO」 페이지에 있습니다.'],
+        '开关与选项切换后自动保存；文字内容修改后点击底部「保存」生效。背景设置见「装修中心」，SEO 设置见「SEO」页。' => ['en'=>'Switches and options save automatically. Click Save at the bottom after editing text. Background settings are in Studio; SEO settings are on the SEO page.','ja'=>'スイッチとオプションは自動保存されます。文字を変更したら下部の「保存」を押してください。背景設定は「スタジオ」、SEO設定は「SEO」ページにあります。','ko'=>'스위치와 옵션은 자동 저장됩니다. 텍스트를 수정한 뒤에는 하단 「저장」을 눌러 주세요. 배경 설정은 「스튜디오」, SEO 설정은 「SEO」 페이지에 있습니다.'],
         '备份包含站点内容与全部配置，文件仅供登录后台后下载。' => ['en'=>'Backups include site content and all configuration, and can only be downloaded after signing in to the admin.','ja'=>'バックアップにはサイト内容と全設定が含まれ、管理画面にログイン後のみダウンロードできます。','ko'=>'백업에는 사이트 내용과 모든 설정이 포함되며, 관리자 로그인 후에만 다운로드할 수 있습니다.'],
         '清理过期日志、缓存及旧备份。站点内容、留言与上传文件不受影响。' => ['en'=>'Cleans expired logs, caches and old backups. Site content, messages and uploads are not affected.','ja'=>'期限切れログ・キャッシュ・旧バックアップを整理します。サイト内容・メッセージ・アップロードには影響しません。','ko'=>'만료된 로그, 캐시 및 오래된 백업을 정리합니다. 사이트 내용, 방명록, 업로드 파일에는 영향이 없습니다.'],
         '勾选后该板块不在前台显示，取消勾选即恢复。' => ['en'=>'Checked sections are hidden on the site; uncheck to show them again.','ja'=>'チェックしたセクションはサイトに表示されません。外すと再表示されます。','ko'=>'선택한 섹션은 사이트에 표시되지 않으며, 해제하면 다시 표시됩니다.'],
@@ -552,5 +558,12 @@ function i18n_extra_dict(): array {
         '测试邮件' => ['en'=>'Test email','ja'=>'テストメール','ko'=>'테스트 메일'],
         '收到此邮件，说明邮件发送设置正常。' => ['en'=>'Receiving this email confirms that mail sending is set up correctly.','ja'=>'このメールが届けば、メール送信設定は正常です。','ko'=>'이 메일을 받으셨다면 메일 발송 설정이 정상입니다.'],
         '订阅通知发送报告' => ['en'=>'Subscription notification report','ja'=>'購読通知の送信レポート','ko'=>'구독 알림 발송 보고서'],
+        '最近 150 秒内活跃' => ['en'=>'Active in the last 150 seconds','ja'=>'直近150秒以内にアクティブ','ko'=>'최근 150초 이내 활동'],
+        '外链文件，不占站内空间' => ['en'=>'External file, uses no site storage','ja'=>'外部リンク（サイト容量を使いません）','ko'=>'외부 링크 파일, 사이트 공간을 차지하지 않음'],
+        '站内文件不存在，请重新上传或改外链' => ['en'=>'File missing on this site; re-upload or use an external link','ja'=>'サイト内にファイルがありません。再アップロードするか外部リンクに変更してください','ko'=>'사이트에 파일이 없습니다. 다시 업로드하거나 외부 링크로 바꾸세요'],
+        '未引用，但不在 uploads/ 内，不能在此删除' => ['en'=>'Unused, but not in uploads/; cannot be deleted here','ja'=>'未使用ですが uploads/ 外のためここでは削除できません','ko'=>'사용되지 않지만 uploads/ 밖에 있어 여기서 삭제할 수 없습니다'],
+        '文件缺失' => ['en'=>'File missing','ja'=>'ファイルがありません','ko'=>'파일 없음'],
+        '外链' => ['en'=>'External','ja'=>'外部リンク','ko'=>'외부 링크'],
+        '同一批访客逐步转化（拒绝统计者不计入）' => ['en'=>'Step-by-step conversion of the same visitors (opt-outs excluded)','ja'=>'同じ訪問者の段階別転換（統計拒否者は除く）','ko'=>'동일 방문자의 단계별 전환(통계 거부자 제외)'],
     ];
 }

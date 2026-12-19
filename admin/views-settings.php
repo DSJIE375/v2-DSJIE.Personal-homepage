@@ -13,7 +13,7 @@ function view_settings(string $sec, array $defs, array $data): void {
     }
     $appHidden = $sec === 'site' && admin_module_hidden($data, 'app');
     echo '<div class="panel"><div class="ptop"><h2>' . e($defs['label']) . '</h2></div>'
-       . '<p class="hint form-lead">修改后点击底部「保存」生效。背景设置见「装修中心」，SEO 设置见「SEO」页。</p>'
+       . '<p class="hint form-lead">开关与选项切换后自动保存；文字内容修改后点击底部「保存」生效。背景设置见「装修中心」，SEO 设置见「SEO」页。</p>'
        . '<form method="post" class="fbox" enctype="multipart/form-data" data-autosave="settings-' . e($sec) . '">'
        . '<input type="hidden" name="do" value="save_settings"><input type="hidden" name="p" value="' . e($sec) . '">'
        . '<div class="autosave-bar" hidden></div>';
@@ -37,7 +37,7 @@ function view_settings(string $sec, array $defs, array $data): void {
             continue;
         }
         if ($skipGroup) continue;
-        field_input($f, (string)($cur[$f['key']] ?? ''));
+        field_input($f, (string)($cur[$f['key']] ?? ''), ['instant' => $sec === 'site']);
     }
     if ($inAdv) echo '</details>';
     if ($sec === 'site') {
@@ -98,9 +98,9 @@ function view_messages(array $rows, array $site = []): void {
         . '<span>自定义垃圾词 <b>' . count($custom) . '</b> 个</span>'
         . '<span>同一 IP 上限 <b>5</b> 条 / 10 分钟</span></div>'
         . '<form method="post" class="row" style="margin:0 0 10px"><input type="hidden" name="do" value="gb_link_review_save"><input type="hidden" name="p" value="messages">'
-        . '<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--t1)"><input type="checkbox" name="guestbook_link_review" value="1"'
+        . '<label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--t1)"><input type="checkbox" name="guestbook_link_review" value="1" data-instant="site:guestbook_link_review"'
         . ((string)($site['guestbook_link_review'] ?? '1') !== '0' ? ' checked' : '')
-        . '> 带链接的留言先审核再公开（推荐）</label><button class="mini" type="submit">保存</button>'
+        . '> 带链接的留言先审核再公开（推荐）</label>'
         . '<span class="hint">关掉后带链接直接公开；垃圾评分高的仍会拦截或进审核队列</span></form>'
         . '<form method="post"><input type="hidden" name="do" value="save_spamwords"><input type="hidden" name="p" value="messages">'
         . '<textarea name="spamwords" placeholder="每行一个词，命中即拦截。例如：&#10;加我微信&#10;低价代充&#10;兼职日结">' . e(implode("\n", $custom)) . '</textarea>'

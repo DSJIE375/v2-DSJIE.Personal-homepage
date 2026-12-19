@@ -13,10 +13,9 @@ function render_gallery(array $d): string {
         $inner = $img !== ''
             ? "<div class='gimg'><img src='" . e(media_thumb($img, 720)) . "' alt='" . e($cap) . "'" . media_img_attrs() . "></div>"
             : "<div class='gimg'><span>" . e(mb_substr((string)($d['site']['name'] ?? 'D'), 0, 1, 'UTF-8')) . "</span></div>";
-        $pin = content_badges_html($g);
         $exif = $img !== '' ? exif_line_for_image($img) : '';
-        $cells .= '<div class="gcell" data-id="' . e((string)($g['id'] ?? '')) . '"' . ($exif !== '' ? ' data-exif="' . e($exif) . '"' : '') . '>' . $inner . '<p>' . $pin . e($cap) . '</p>'
-            . "<span class='gdate'>" . e($g['date'] ?? '') . '</span></div>';
+        $cells .= '<div class="gcell" data-id="' . e((string)($g['id'] ?? '')) . '"' . ($exif !== '' ? ' data-exif="' . e($exif) . '"' : '') . '>' . $inner . '<p>' . content_title_html($g) . '</p>'
+            . "<span class='gdate'>" . e(content_date_display($g['date'] ?? '')) . '</span></div>';
     }
     $h = "<section class='sect'>" . sect_head('图库', 'GALLERY');
     /* 空状态不进 .ggrid（双列容器）：在里面会被压成左半宽，关自动隐藏时尤其明显 */

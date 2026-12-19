@@ -148,11 +148,11 @@ function view_mail(array $data): void {
         echo '<div class="swrow"><input type="hidden" name="' . e($key) . '" value="0">'
             . '<label class="swtxt" for="sw_' . e($key) . '"><b>' . e($def[0]) . '</b><span>' . e($def[1]) . '</span></label>'
             . '<label class="sw" aria-label="' . e($def[0]) . '">'
-            . '<input type="checkbox" id="sw_' . e($key) . '" name="' . e($key) . '" value="1"' . ($on ? ' checked' : '') . '>'
+            . '<input type="checkbox" id="sw_' . e($key) . '" name="' . e($key) . '" value="1"' . ($on ? ' checked' : '') . ' data-instant="site:' . e($key) . '">'
             . '<i aria-hidden="true"></i></label></div>';
     }
     echo '</div>';
-    echo '<div class="fbtns"><button class="btn">保存通知设置</button></div></form>';
+    echo '<p class="hint">开关切换后自动保存。</p></form>';
 
     echo '<form method="post" class="fbox narrow" style="margin-top:18px"><input type="hidden" name="do" value="mail_test"><input type="hidden" name="p" value="mail">'
         . '<div class="fldgroup">发一封测试邮件</div>'

@@ -115,7 +115,7 @@ function sect_head(string $cn, string $en): string {
     $ui = (array)($GLOBALS['__dsjie_ui'] ?? []);
     $map = ['作品' => 'works', '笔记' => 'essays', '图库' => 'gallery', '动态' => 'updates',
             '友链' => 'friends', '友情链接' => 'friends', '下载' => 'downloads', '留言板' => 'guestbook',
-            'App' => 'app', '版权' => 'copyright', '关于我' => 'about', '年度回顾' => 'year', '回顾' => 'year'];
+            'App' => 'app', 'App 下载' => 'app', '版权' => 'copyright', '关于我' => 'about', '年度回顾' => 'year', '回顾' => 'year'];
     $key = $map[$cn] ?? '';
     if ($key !== '') {
         if (!empty($ui['titles'][$key])) $cn = (string)$ui['titles'][$key];
@@ -130,6 +130,28 @@ function content_badges_html(array $item): string {
     if (!empty($item['pinned'])) $out .= "<span class='pin-tag'>置顶</span>";
     if (!empty($item['featured'])) $out .= "<span class='featured-tag'>精选</span>";
     return $out;
+}
+
+/**
+ * 内容显示标题：角标已单独显示，标题里重复写的「置顶 / 精选 + 分隔符」
+ * 不再重复出现；历史数据标题以「·」等分隔符开头时也去掉，
+ * 避免看起来像标题前半截被置顶角标吃掉。分享卡与卡片共用同一口径。
+ */
+function content_display_title(array $item): string {
+    $title = trim((string)($item['title'] ?? ($item['caption'] ?? '')));
+    if (!empty($item['pinned'])) {
+        $title = (string)preg_replace('/^置顶\s*[·•|｜:：\-–—]\s*/u', '', $title);
+    }
+    if (!empty($item['featured'])) {
+        $title = (string)preg_replace('/^精选\s*[·•|｜:：\-–—]\s*/u', '', $title);
+    }
+    return trim((string)preg_replace('/^[·•|｜:：\-–—]+\s*/u', '', $title));
+}
+
+/** 角标 + 标题：标题独立成 span，换行时不与角标挤成一团 */
+function content_title_html(array $item): string {
+    return content_badges_html($item)
+        . "<span class='content-title-text'>" . e(content_display_title($item)) . '</span>';
 }
 
 /** 卡片底部一行：分类 / 标签 + 点赞 + 分享（作品与笔记共用） */
@@ -149,9 +171,9 @@ function meta_line_html(array $item, string $type, string $likeType): string {
         $desc = trim((string)($item['excerpt'] ?? ($item['desc'] ?? '')));
         $out .= "<span class='sharebtn' role='button' tabindex='0' aria-label='分享'"
             . " data-share-type='" . e($type) . "' data-share-id='" . e($id) . "'"
-            . " data-share-title='" . e((string)($item['title'] ?? '')) . "'"
-            . " data-share-desc='" . e(mb_substr($desc, 0, 120, 'UTF-8')) . "'"
-            . " data-share-date='" . e((string)($item['date'] ?? '')) . "'>"
+            . " data-share-title='" . e(content_display_title($item)) . "'"
+            . " data-share-desc='" . e(mb_substr($desc, 0, 120, 'UTF-8') . (mb_strlen($desc, 'UTF-8') > 120 ? '…' : '')) . "'"
+            . " data-share-date='" . e(content_date_display($item['date'] ?? '')) . "'>"
             . "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
             . "<circle cx='6' cy='12' r='2.6'/><circle cx='17.5' cy='5.5' r='2.6'/><circle cx='17.5' cy='18.5' r='2.6'/>"
             . "<path d='M8.3 10.8 15.2 6.7M8.3 13.2l6.9 4.1'/></svg>分享</span>";

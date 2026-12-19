@@ -47,7 +47,7 @@ function insight_collect(int $days): array {
     if (is_file($cacheFile) && (int)@filemtime($cacheFile) > $now - 120) {
         $rawCache = preg_replace('/^<\?php exit;\/\//', '', (string)@file_get_contents($cacheFile));
         $cached = json_decode((string)$rawCache, true);
-        if (is_array($cached) && isset($cached['pv'])) return $cached;
+        if (is_array($cached) && isset($cached['pv'])) { $cached['online'] = analytics_online_count(); return $cached; } // 在线数不走缓存
     }
     $start = $now - $days * 86400;
     $startDay = strtotime(date('Y-m-d', $start) . ' 00:00:00');
@@ -166,9 +166,25 @@ function insight_collect(int $days): array {
         ];
     }
 
-    $avgStay = $durations ? (int)round(array_sum($durations) / count($durations)) : 0;
+    // 异常会话剔除：同 IP 长时间挂机/自动刷新链出的 >2 小时会话不进均值
+    $stayKept = array_values(array_filter($durations, static function ($d) { return $d <= 7200; }));
+    $stayExcluded = count($durations) - count($stayKept);
+    $avgStay = $stayKept ? (int)round(array_sum($stayKept) / count($stayKept)) : 0;
+    sort($stayKept);
+    $medianStay = $stayKept ? (int)$stayKept[intdiv(count($stayKept), 2)] : 0;
+
+    // 转化漏斗：同一批访客逐步交集（访问→浏览板块→点击→下载/留言），
+    // 点击为按钮/链接并集，转化 为下载/留言并集；逐步只减不增，转化率不超 100%。
+    $fTop = (array)($evVisitors['page_view'] ?? []);
+    $fBrowse = array_intersect_key((array)($evVisitors['section_view'] ?? []), $fTop);
+    $fClickAll = (array)($evVisitors['button_click'] ?? []) + (array)($evVisitors['link_click'] ?? []);
+    $fClick = array_intersect_key($fClickAll, $fBrowse);
+    $fConvAll = (array)($evVisitors['download'] ?? []) + (array)($evVisitors['guestbook_submit'] ?? []);
+    $fConv = array_intersect_key($fConvAll, $fClick);
+    $funnel = [count($fTop), count($fBrowse), count($fClick), count($fConv)];
 
     $result = [
+        'funnel' => $funnel,
         'days' => $days,
         'pv' => $pv,
         'botPv' => $botPv,
@@ -176,6 +192,9 @@ function insight_collect(int $days): array {
         'sessions' => $sessions,
         'bounceRate' => $sessions > 0 ? round($bounced / $sessions * 100, 1) : 0,
         'avgStay' => $avgStay,
+        'medianStay' => $medianStay,
+        'stayExcluded' => $stayExcluded,
+        'staySessions' => count($stayKept),
         'newVisitors' => $newVisitors,
         'returning' => max(0, count($uvSet) - $newVisitors),
         'pageViews' => (int)($evCount['page_view'] ?? 0),
@@ -309,11 +328,15 @@ function insight_weekly_summary(array $data): array {
     }
 
     $newFriendApps = 0;
+    $newFriendPending = 0;
     if (function_exists('fa_load')) {
         foreach (fa_load() as $app) {
             if (!is_array($app)) continue;
             $t = strtotime((string)($app['time'] ?? ''));
-            if ($t !== false && $t > $since) $newFriendApps++;
+            if ($t !== false && $t > $since) {
+                $newFriendApps++;
+                if (($app['status'] ?? '') === 'pending') $newFriendPending++;
+            }
         }
     }
 
@@ -345,6 +368,7 @@ function insight_weekly_summary(array $data): array {
         'uv' => (int)($m['uv'] ?? 0),
         'messages' => $newMessages,
         'friend_apps' => $newFriendApps,
+        'friend_apps_pending' => $newFriendPending,
         'hot' => $hot,
     ];
 }
@@ -408,7 +432,7 @@ function view_insight(array $data = []): void {
   .ins-kpi b{font-size:19px;}
   .ins-chart svg{height:160px;}
   .ins-bar{grid-template-columns:64px 1fr 66px;font-size:11.5px;}
-  .ins-step{grid-template-columns:74px 1fr 64px;}
+  .ins-step{grid-template-columns:74px 1fr 130px;}
 }
 </style>';
 
@@ -433,9 +457,10 @@ function view_insight(array $data = []): void {
         . '<div class="ins-kpi"><span>独立访客 UV</span><b>' . insight_human($m['uv']) . '</b><em>按 IP 去重</em></div>'
         . '<div class="ins-kpi"><span>会话数</span><b>' . insight_human($m['sessions']) . '</b><em>30 分钟无操作算结束</em></div>'
         . '<div class="ins-kpi"><span>跳出率</span><b>' . $m['bounceRate'] . '%</b><em>只看了 1 页就离开</em></div>'
-        . '<div class="ins-kpi"><span>平均停留</span><b>' . insight_duration((int)$m['avgStay']) . '</b><em>多页会话均值</em></div>'
+        . '<div class="ins-kpi"><span>平均停留</span><b>' . insight_duration((int)$m['avgStay']) . '</b><em>多页会话均值 · 中位 ' . insight_duration((int)($m['medianStay'] ?? 0))
+        . ((int)($m['stayExcluded'] ?? 0) > 0 ? ' · 已剔除异常会话 ' . (int)$m['stayExcluded'] . ' 个（>2 小时）' : '') . '</em></div>'
         . '<div class="ins-kpi"><span>新访客</span><b>' . insight_human($m['newVisitors']) . '</b><em>回访 ' . insight_human($m['returning']) . ' 人</em></div>'
-        . '<div class="ins-kpi"><span>当前在线</span><b>' . (int)$m['online'] . '</b><em>最近 65 秒内活跃</em></div>'
+        . '<div class="ins-kpi"><span>当前在线</span><b>' . (int)$m['online'] . '</b><em>最近 150 秒内活跃</em></div>'
         . '<div class="ins-kpi"><span>互动次数</span><b>' . insight_human($m['sectionViews'] + $m['clicks'] + $m['downloads']) . '</b><em>浏览 + 点击 + 下载</em></div>'
         . '</div>';
 
@@ -543,20 +568,21 @@ function view_insight(array $data = []): void {
     echo '</div>';
 
     // 转化漏斗
+    $f = (array)($m['funnel'] ?? []);
     $steps = [
-        ['访问站点', $m['uv']],
-        ['浏览板块', (int)($m['evVisitors']['section_view'] ?? 0)],
-        ['点击内容', max((int)($m['evVisitors']['button_click'] ?? 0), (int)($m['evVisitors']['link_click'] ?? 0))],
-        ['下载 / 留言', max((int)($m['evVisitors']['download'] ?? 0), (int)($m['evVisitors']['guestbook_submit'] ?? 0))],
+        ['访问站点', (int)($f[0] ?? $m['uv'])],
+        ['浏览板块', (int)($f[1] ?? 0)],
+        ['点击内容', (int)($f[2] ?? 0)],
+        ['下载 / 留言', (int)($f[3] ?? 0)],
     ];
     $top = max(1, (int)$steps[0][1]);
-    echo '<div class="ins-block"><div class="ins-htop"><h3>转化漏斗</h3><span>从进站到互动，每一步留下多少人</span></div><div class="ins-funnel">';
+    echo '<div class="ins-block"><div class="ins-htop"><h3>转化漏斗</h3><span>同一批访客逐步转化（拒绝统计者不计入）</span></div><div class="ins-funnel">';
     foreach ($steps as $idx => $st) {
         $pct = (int)round(((int)$st[1]) / $top * 100);
         $rate = $idx === 0 ? 100 : round(((int)$st[1]) / max(1, (int)$steps[$idx - 1][1]) * 100, 1);
         echo '<div class="ins-step"><span>' . htmlspecialchars($st[0], ENT_QUOTES, 'UTF-8') . '</span>'
             . '<span class="bar"><i style="width:' . min(100, $pct) . '%"></i></span>'
-            . '<b>' . (int)$st[1] . ' <em>' . ($idx === 0 ? '' : $rate . '%') . '</em></b></div>';
+            . '<b>' . (int)$st[1] . ' 人 <em>' . ($idx === 0 ? '基准 100%' : '逐步转化 ' . $rate . '% · 累计 ' . $pct . '%') . '</em></b></div>';
     }
     echo '</div></div>';
 

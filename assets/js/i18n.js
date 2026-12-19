@@ -101,6 +101,13 @@
 
   function applyTheme(mode) {
     var dark = mode === 'dark' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    /* 明暗过渡只在切换瞬间开启（html.theming），平时全站无常驻 transition，动画不卡。
+       首屏 boot 时 body 还没画完，加了也无妨，300ms 后自动摘掉。 */
+    if (d.getAttribute('data-theme') !== (dark ? 'dark' : 'light')) {
+      d.classList.add('theming');
+      clearTimeout(d._themingT);
+      d._themingT = setTimeout(function () { d.classList.remove('theming'); }, 320);
+    }
     d.setAttribute('data-theme', dark ? 'dark' : 'light');
     d.setAttribute('data-theme-mode', mode);
     window.__themeMode = mode;

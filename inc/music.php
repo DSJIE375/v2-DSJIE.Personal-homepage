@@ -174,7 +174,7 @@ function music_public(): array {
         'remember' => (int)$settings['remember'] === 1,
         'mobile'   => (int)$settings['show_mobile'] === 1,
         'download' => (int)$settings['allow_download'] === 1,
-        'autoplay' => (int)$settings['autoplay'] === 1,
+        'autoplay' => (int)$settings['autoplay'] === 1 && empty($_GET['preview']), // 装修预览不自动播放
         'tracks'   => $tracks,
     ];
 }

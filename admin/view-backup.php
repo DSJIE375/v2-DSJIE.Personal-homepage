@@ -301,8 +301,8 @@ function view_backup(): void {
     // 隐私设置
     echo '<div class="bk-sec"><h3>访客隐私设置 <span>影响前台首次访问提示与隐私说明页</span></h3>'
         . '<form method="post"><input type="hidden" name="do" value="backup_privacy"><input type="hidden" name="p" value="backup">'
-        . '<label class="bk-check"><input type="checkbox" name="notice_enabled" value="1"' . ($cfg['notice_enabled'] === '1' ? ' checked' : '') . '> 首次访问显示隐私提示条</label>'
-        . '<label class="bk-check"><input type="checkbox" name="allow_optout" value="1"' . ($cfg['allow_optout'] === '1' ? ' checked' : '') . '> 允许访客一键退出匿名统计</label>'
+        . '<label class="bk-check"><input type="checkbox" name="notice_enabled" value="1" data-instant="privacy:notice_enabled"' . ($cfg['notice_enabled'] === '1' ? ' checked' : '') . '> 首次访问显示隐私提示条</label>'
+        . '<label class="bk-check"><input type="checkbox" name="allow_optout" value="1" data-instant="privacy:allow_optout"' . ($cfg['allow_optout'] === '1' ? ' checked' : '') . '> 允许访客一键退出匿名统计</label>'
         . '<div class="bk-fld"><label>提示文案（最多 200 字，访客看到的那一句）</label>'
         . '<textarea name="notice_text" maxlength="200">' . e((string)$cfg['notice_text']) . '</textarea></div>'
         . '<div class="bk-grid">'

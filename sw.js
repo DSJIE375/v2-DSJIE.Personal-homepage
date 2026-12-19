@@ -20,7 +20,7 @@ var PRECACHE_FALLBACK = [
   './assets/css/components.css', './custom/custom.css',
   './assets/js/theme-init.js', './assets/js/home.js', './assets/js/runtime.js',
   './assets/js/navigation.js', './assets/js/enhancements.js', './assets/js/appearance.js',
-  './assets/js/search.js', './assets/js/i18n.js'];
+  './assets/js/search.js', './assets/js/i18n.js', './assets/js/bg-rotate.js'];
 
 /* 从首页 HTML 里抠出实际引用的 CSS/JS（带 ?v= 版本号，与页面请求地址完全一致，
    缓存才能命中；写死无版本号地址会和带参请求对不上，离线照样裸页） */

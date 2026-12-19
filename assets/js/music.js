@@ -735,9 +735,30 @@
     }
   });
 
+  /* 收起动画：与展开的 mz-in 对称，先播 mz-out 再真正隐藏；
+     动画中途再展开要取消计时器，不能被迟到的隐藏盖掉。
+     系统开了「减少动态效果」则直接隐藏，不播动画。 */
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var listCloseTimer = 0;
+  var playerCloseTimer = 0;
   function openList(open, focusSearch) {
     if (open && window.dsjieLook && window.dsjieLook.close) window.dsjieLook.close();
-    panel.classList.toggle('on', !!open);
+    var wasOn = panel.classList.contains('on');
+    if (listCloseTimer) { clearTimeout(listCloseTimer); listCloseTimer = 0; }
+    if (open) {
+      panel.classList.remove('mz-closing');
+      panel.classList.add('on');
+    } else if (wasOn && !reduceMotion) {
+      panel.classList.remove('on');
+      panel.classList.add('mz-closing');
+      listCloseTimer = setTimeout(function () {
+        listCloseTimer = 0;
+        panel.classList.remove('mz-closing');
+      }, 250);
+    } else {
+      panel.classList.remove('on');
+      panel.classList.remove('mz-closing');
+    }
     var btn = el('mzListBtn');
     if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     setLyricsView(false);
@@ -776,14 +797,28 @@
     store('mz-collapsed', '0');
     syncCollapsedUI();
   }
-  function syncCollapsedUI() {
-    root.hidden = collapsed;
+  function syncCollapsedUI(instant) {
+    if (playerCloseTimer) { clearTimeout(playerCloseTimer); playerCloseTimer = 0; }
+    if (collapsed && !root.hidden && !reduceMotion && !instant) {
+      /* 先播收起动画，播完再 hidden；body 的避让留白也等动画完再收，
+         内容不会在播放器还没消失时先跳一下。播放状态不受影响。 */
+      root.classList.add('mz-closing');
+      playerCloseTimer = setTimeout(function () {
+        playerCloseTimer = 0;
+        root.classList.remove('mz-closing');
+        root.hidden = true;
+        document.body.classList.remove('mz-expanded');
+      }, 270);
+    } else {
+      root.classList.remove('mz-closing');
+      root.hidden = collapsed;
+      document.body.classList.toggle('mz-expanded', !collapsed);
+    }
     [toggleBtn].forEach(function (button) {
       button.innerHTML = icon(collapsed ? 'note' : 'collapse');
       button.setAttribute('aria-label', collapsed ? '展开音乐播放器' : '收起播放器');
       button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
     });
-    document.body.classList.toggle('mz-expanded', !collapsed);
   }
 
   /* ---------- 键盘 ---------- */
@@ -830,11 +865,11 @@
   /* ---------- 初始化 ---------- */
   function init() {
     syncMute();
-    syncCollapsedUI();
+    syncCollapsedUI(true); /* 首次同步直接定状态，不播收起动画，避免开页闪一下 */
     var vol = el('mzVol');
     if (vol) vol.style.setProperty('--vp', volume + '%');
     load(idx, false);
-    if (cfg.autoplay) {
+    if (cfg.autoplay && !/[?&]preview=/.test(location.search)) { /* 装修预览禁自动播放 */
       // 浏览器策略通常要求先有交互：先试一次，被拒就安静地停在暂停态
       var p = audio.play();
       if (p && p.catch) p.catch(function () {});
@@ -865,7 +900,7 @@
         index: idx, playing: !audio.paused, time: audio.currentTime,
         duration: audio.duration || 0, mode: mode, volume: volume,
         muted: muted, listOpen: panel.classList.contains('on'),
-        collapsed: root.hidden, track: TRACKS[idx] ? TRACKS[idx].title : ''
+        collapsed: collapsed, track: TRACKS[idx] ? TRACKS[idx].title : ''
       };
     },
     play: function () { toggle(); },

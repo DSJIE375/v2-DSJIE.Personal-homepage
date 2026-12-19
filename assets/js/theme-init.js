@@ -90,6 +90,44 @@ function applyAccent(hex){
   window.__dsjieAccent=hex;
 }
 window.__dsjieApplyAccent=applyAccent;
+/* 访客动画设置（Aa 面板）：跟随站长（默认）/ 自选入场退场 / 关闭动画。
+   首屏前覆盖 <html data-anim-*>，与站长默认值同一套 CSS 消费方式。
+   自选的入场同时作用于板块切换与弹窗，保持全站一致；系统减少动态由 CSS 兜底。 */
+window.__dsjieApplyAnim=function(){
+  var mode=ls('dsjie_anim_mode')||'follow';
+  var ui=window.__UI||{};
+  var enter=ui.anim_enter||'rise', exit=ui.anim_exit||'drop';
+  var section=ui.anim_section||'rise', modal=ui.anim_modal||'rise';
+  var loader=ui.anim_loader||'breathe', reveal=ui.anim_reveal||'on';
+  if(mode==='off'){
+    d.setAttribute('data-motion','off');
+    d.setAttribute('data-anim-enter','none');d.setAttribute('data-anim-exit','none');
+    d.setAttribute('data-anim-section','none');d.setAttribute('data-anim-modal','none');
+    d.setAttribute('data-anim-theme','none');d.setAttribute('data-anim-bg','none');
+    d.setAttribute('data-anim-loader','none');d.setAttribute('data-anim-reveal','off');
+    d.setAttribute('data-anim-press','none');d.setAttribute('data-anim-imgfade','off');
+    return;
+  }
+  d.setAttribute('data-motion',(ui.motion==='off')?'off':'on');
+  if(mode==='custom'){
+    var ce=ls('dsjie_anim_enter'), cx=ls('dsjie_anim_exit');
+    if(['rise','fade','zoom','slide','none'].indexOf(ce)>=0){enter=ce;section=ce;modal=ce;}
+    if(['drop','fade','zoom','slide','none'].indexOf(cx)>=0)exit=cx;
+    var cl=ls('dsjie_anim_loader');
+    if(['breathe','bar','skeleton','spinner','none'].indexOf(cl)>=0)loader=cl;
+    var cr=ls('dsjie_anim_reveal');
+    if(cr==='on'||cr==='off')reveal=cr;
+  }
+  d.setAttribute('data-anim-enter',enter);d.setAttribute('data-anim-exit',exit);
+  d.setAttribute('data-anim-section',section);d.setAttribute('data-anim-modal',modal);
+  d.setAttribute('data-anim-speed',ui.anim_speed||'slow');
+  d.setAttribute('data-anim-theme',ui.anim_theme||'fade');
+  d.setAttribute('data-anim-bg',ui.anim_bg||'fade');
+  d.setAttribute('data-anim-loader',loader);d.setAttribute('data-anim-reveal',reveal);
+  d.setAttribute('data-anim-press',ui.anim_press||'scale');
+  d.setAttribute('data-anim-imgfade',ui.anim_imgfade||'on');
+};
+try{window.__dsjieApplyAnim();}catch(e){}
 try{
   localStorage.removeItem('dsjie_font');
   var fwv=ls('dsjie_fw'); if(fwv&&fwv!=='700'){d.style.setProperty('--fw',fwv);var wvn=parseInt(fwv,10);d.style.setProperty('--fws',(wvn>700?((wvn-700)*0.85/300).toFixed(2):0)+'px');}

@@ -688,7 +688,7 @@ function spam_read_log(int $limit = 200): array {
 function privacy_config(): array {
     $default = [
         'notice_enabled' => '1',
-        'notice_text' => '本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。',
+        'notice_text' => '本站仅记录访问时间、页面、设备与来源等匿名统计信息，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。',
         'retention_days' => '180',
         'analytics_retention_days' => '90',
         'allow_optout' => '1',

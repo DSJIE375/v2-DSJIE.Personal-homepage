@@ -49,6 +49,15 @@
 .navcol:hover>.navitems::-webkit-scrollbar-thumb,.navcol>.navitems.nav-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
 .navcol>.navitems::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
 /* 触摸平板点按后 :hover 粘滞，滚动条会常显；无 hover 能力的设备只认「正在滚动」显形 */
+/* 侧栏/内容区与导航列同款：桌面悬停或滚动时显形，移开/停下淡出 */
+@media (hover:hover) and (pointer:fine){
+  .side,.scroll{scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
+  .side:hover,.scroll:hover,.side.dsj-scrolling,.scroll.dsj-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  .side::-webkit-scrollbar-thumb,.scroll::-webkit-scrollbar-thumb{background:transparent;transition:background-color .35s ease;}
+  .side:hover::-webkit-scrollbar-thumb,.scroll:hover::-webkit-scrollbar-thumb,
+  .side.dsj-scrolling::-webkit-scrollbar-thumb,.scroll.dsj-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+  .side::-webkit-scrollbar-thumb:hover,.scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+}
 @media(hover:none){
   .navcol:hover>.navitems{scrollbar-color:transparent transparent;}
   .navcol:hover>.navitems::-webkit-scrollbar-thumb{background:transparent;}
@@ -88,7 +97,7 @@
   .winbody::-webkit-scrollbar-track{background:transparent;}
   .winbody::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
   .navcol{display:none;}
-  .window .winbody>.side{width:auto;flex:none;border-right:none;overflow:visible;justify-content:flex-start;padding:24px 24px 20px;gap:12px;will-change:transform;}
+  .window .winbody>.side{width:auto;flex:none;border-right:none;overflow:visible;justify-content:flex-start;padding:24px 24px 20px;gap:12px;}
   html:not([data-section="about"]) .side{display:none;}
   .side .avatar{width:100px;height:100px;font-size:32px;}
   .side .dname{font-size:23px;margin-top:0;}
@@ -96,7 +105,7 @@
   .window .winbody>.side .socials{margin-top:4px;padding-top:0;}
   .window .winbody>.side .contact{height:44px;}
   .content{flex:none;min-height:0;display:block;}
-  .scroll{height:auto;overflow:visible;padding:20px 16px calc(78px + env(safe-area-inset-bottom,0px));will-change:transform;}
+  .scroll{height:auto;overflow:visible;padding:20px 16px calc(78px + env(safe-area-inset-bottom,0px));}
   /* 底部板块导航固定在屏幕底部，不随 .winbody 滚动；保持左右留边距的长条悬浮栏
      （显式宽度，避免 fixed 后被 components.css 的 width:auto 收缩成圆团） */
   .content>.prog{position:fixed;z-index:700;left:50%;right:auto;transform:translateX(-50%);width:min(94%,480px);max-width:none;bottom:calc(12px + env(safe-area-inset-bottom,0px));height:46px;}

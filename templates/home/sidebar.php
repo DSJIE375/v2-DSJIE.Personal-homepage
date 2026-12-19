@@ -18,7 +18,7 @@
     <?php if ($blog_text !== ''): ?><button type="button" class="contact blogbtn" data-curl="<?= e($blog_url) ?>"><?= e($blog_text) ?></button><?php endif; ?>
   </div>
   <?php if (in_array('socials', $ui_sidebar, true)): ?><div class="socials"><?= $socials_html ?></div><?php endif; ?>
-  <?php if (in_array('online', $ui_sidebar, true)): ?><div class="online-count">在线 <strong data-online-count>0</strong> 人 · 累计浏览 <strong data-visit-total><?= (int)visit_counter_total() ?></strong> 次</div><?php endif; ?>
+  <?php if (in_array('online', $ui_sidebar, true)): ?><div class="online-count">在线 <strong data-online-count><?= function_exists('analytics_online_count') ? (int)analytics_online_count() : 0 ?></strong> 人 · 累计浏览 <strong data-visit-total><?= (int)visit_counter_total() ?></strong> 次</div><?php endif; ?>
   <?= $icp_html ?>
   <div class="privrow"><a class="privlink" href="privacy.php">隐私说明</a><span aria-hidden="true">·</span><a class="privlink" href="feed.php">RSS</a><span aria-hidden="true">·</span><a class="privlink" href="introduce">项目介绍</a></div>
 </aside>

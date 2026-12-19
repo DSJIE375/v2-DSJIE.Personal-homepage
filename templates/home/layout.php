@@ -23,6 +23,7 @@ require_once __DIR__ . '/../../inc/security.php';
 if (empty($_GET['preview'])) visit_log(); // 访问统计（后台装修预览不计数）
 require __DIR__ . '/../../setup.php';
 require_once __DIR__ . '/../../inc/music.php';
+require_once __DIR__ . '/../../lib_analytics.php'; // 侧栏在线数服务端首渲，与后台同口径
 // 站点 Logo：微信分享卡 og:image + 浏览器标签页图标共用；未填 → 回退字母图标
 $lgraw = trim((string)($s['logo'] ?? ''));
 $lgicon = is_img_url($lgraw) ? $lgraw : '';
@@ -31,7 +32,7 @@ $font_mode = site_font_mode($s);
 $music_public = music_public();
 ?>
 <!DOCTYPE html>
-<html lang="zh-CN" data-section="about" data-font="<?= e($font_mode) ?>" data-density="<?= e($ui['density']) ?>" data-motion="<?= e($ui['motion'] === 'off' ? 'off' : 'on') ?>">
+<html lang="zh-CN" data-section="about" data-font="<?= e($font_mode) ?>" data-density="<?= e($ui['density']) ?>" data-motion="<?= e($ui['motion'] === 'off' ? 'off' : 'on') ?>" data-anim-enter="<?= e($ui['anim_enter']) ?>" data-anim-exit="<?= e($ui['anim_exit']) ?>" data-anim-speed="<?= e($ui['anim_speed']) ?>" data-anim-section="<?= e($ui['anim_section']) ?>" data-anim-modal="<?= e($ui['anim_modal']) ?>" data-anim-theme="<?= e($ui['anim_theme']) ?>" data-anim-bg="<?= e($ui['anim_bg']) ?>" data-anim-loader="<?= e($ui['anim_loader']) ?>" data-anim-reveal="<?= e($ui['anim_reveal']) ?>" data-anim-press="<?= e($ui['anim_press']) ?>" data-anim-imgfade="<?= e($ui['anim_imgfade']) ?>">
 <head>
 <meta charset="UTF-8">
 <?php if (trim((string)($s['baidu_verify'] ?? '')) !== ''): ?><meta name="baidu-site-verification" content="<?= e((string)$s['baidu_verify']) ?>">
@@ -85,7 +86,7 @@ $__ld = ['@context'=>'https://schema.org','@graph'=>[
 </head>
 <body>
 <a class="skip-link" href="#dsjieMain">跳到主要内容</a>
-<div class="loader" aria-hidden="true"><div class="loader-card"><div class="loader-avatar"><?= avatar_markup($s) ?></div><div class="loader-name"><?= e(site_nickname($s)) ?></div><div class="loader-bar"><i></i></div><div class="loader-credit"><span>项目开发者：</span><b>DSJIE.</b><br><span>项目名字：</span><b>v2-DSJIE.Personal-homepage</b><br><span>项目仓库：</span><b>https://github.com/DSJIE375/v2-DSJIE.Personal-homepage</b></div></div></div>
+<div class="loader" aria-hidden="true"><div class="loader-card"><div class="loader-avatar"><?= avatar_markup($s) ?></div><div class="loader-name"><?= e(site_nickname($s)) ?></div><div class="loader-bar"><i></i></div><div class="loader-skel" aria-hidden="true"><i></i><i></i><i></i></div><div class="loader-spin ring" aria-hidden="true"></div><div class="loader-credit"><span>项目开发者：</span><b>DSJIE.</b><br><span>项目名字：</span><b>v2-DSJIE.Personal-homepage</b><br><span>项目仓库：</span><b>https://github.com/DSJIE375/v2-DSJIE.Personal-homepage</b></div></div></div>
 <div class="stage">
   <div class="window">
     <div class="winbar">
@@ -148,6 +149,7 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script defer src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/effects.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/appearance.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/bg-rotate.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/birthday.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/share.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/festival.js') ?>"></script>

@@ -7,7 +7,10 @@ body{
   transition:background .3s, color .3s;
   -webkit-font-smoothing:antialiased;
 }
-body *{transition:background .3s, border-color .3s, color .3s, box-shadow .3s;}
+/* 不再给全站元素挂常驻 transition（旧 body * 规则）：任何 class/变量变化都会
+   让成百上千个元素同时过渡 background/box-shadow，逐帧重绘，是动画卡顿主因。
+   明暗切换的过渡只在切换瞬间由 html.theming 短暂开启（i18n.js/admin.js 切换时加）。 */
+html.theming body,html.theming body *{transition:background-color .3s,border-color .3s,color .3s!important;}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
 /* 原生控件（日期/下拉/滚动条/复选框）跟随明暗：color-scheme 在 tokens 按 data-theme 给 */
 input,select,textarea{color-scheme:inherit;accent-color:var(--accent,var(--t1));}
@@ -17,7 +20,7 @@ svg{display:block;}
    快网时 home.js DOM ready 立刻揭幕，几乎不见；慢网也不再是灰条骨架+转圈。 */
 .loader{position:fixed;inset:0;z-index:1080;display:flex;align-items:center;justify-content:center;padding:24px;
   background:color-mix(in srgb,var(--bg) 55%,transparent);
-  backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1);}
+  backdrop-filter:blur(12px) saturate(1.05);-webkit-backdrop-filter:blur(12px) saturate(1.05);}
 .loader-card{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;
   animation:loader-in .45s cubic-bezier(.28,.11,.32,1) both;}
 @keyframes loader-in{from{opacity:0;transform:translateY(10px) scale(.98);}to{opacity:1;transform:none;}}
@@ -67,8 +70,10 @@ html[data-loaded] .stage{opacity:1;animation:fadeup .6s ease;}
 @keyframes fadeup{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
 body{font-weight:var(--fw,700);-webkit-text-stroke:var(--fws,0px) currentColor;}
 
-/* 全站滚动条（前台+后台共用 base 层）：细、圆角、半透明淡色，hover 加深。
-   颜色取 --t3 混透明，深浅色自动适配；轨道全透明不占视觉。
+/* 全站滚动条（前台+后台共用 base 层）：细、圆角、半透明淡色。
+   桌面（有鼠标）：与导航列同款——平时透明隐藏，鼠标悬停该滚动区或正在
+   滚动（scrollbar.js 加 .dsj-scrolling）时淡淡出现，移开/停下后淡出；
+   占位宽度不变，内容不横跳。手机/触摸设备保持原样（常驻细条或系统条）。
    原本隐藏滚动条的区域（.prog/.emojibar/后台导航列等）有更高优先级规则，不受影响。 */
 *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--t3) 45%,transparent) transparent;}
 *::-webkit-scrollbar{width:6px;height:6px;}
@@ -76,3 +81,53 @@ body{font-weight:var(--fw,700);-webkit-text-stroke:var(--fws,0px) currentColor;}
 *::-webkit-scrollbar-corner{background:transparent;}
 *::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 45%,transparent);border-radius:999px;border:1px solid transparent;background-clip:padding-box;}
 *::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 80%,transparent);background-clip:padding-box;}
+@media (hover:hover) and (pointer:fine){
+  *{scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease;}
+  *:hover,*.dsj-scrolling{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  *::-webkit-scrollbar-thumb{background:transparent;transition:background-color .35s ease;}
+  *:hover::-webkit-scrollbar-thumb,*.dsj-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+  *::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--t3) 65%,transparent);background-clip:padding-box;}
+  /* 页面级滚动条（介绍页/隐私页等整页滚动）：鼠标在页面内不算悬停，
+     只在滚动时或鼠标贴近右缘（scrollbar.js 加 .dsj-edge）时出现 */
+  html.dsj-js:not(.dsj-scrolling):not(.dsj-edge){scrollbar-color:transparent transparent;}
+  html.dsj-js:not(.dsj-scrolling):not(.dsj-edge)::-webkit-scrollbar-thumb{background:transparent;}
+  html.dsj-edge{scrollbar-color:color-mix(in srgb,var(--t3) 38%,transparent) transparent;}
+  html.dsj-edge::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--t3) 38%,transparent);background-clip:padding-box;}
+}
+
+/* ===== 入场/退场关键帧（前台+后台共用，keyframes 定义在 base 层）=====
+   rise 淡入上浮 / fade 淡入 / zoom 缩放 / slide 滑入；
+   退场 drop 下沉 / fade / zoom / slide。none 由各消费处关 animation。 */
+@keyframes dsj-in-rise{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+@keyframes dsj-in-fade{from{opacity:0;}to{opacity:1;}}
+@keyframes dsj-in-zoom{from{opacity:0;transform:scale(.96);}to{opacity:1;transform:none;}}
+@keyframes dsj-in-slide{from{opacity:0;transform:translateX(22px);}to{opacity:1;transform:none;}}
+@keyframes dsj-out-drop{from{opacity:1;transform:none;}to{opacity:0;transform:translateY(12px) scale(.985);}}
+@keyframes dsj-out-fade{from{opacity:1;}to{opacity:0;}}
+@keyframes dsj-out-zoom{from{opacity:1;transform:none;}to{opacity:0;transform:scale(.95);}}
+@keyframes dsj-out-slide{from{opacity:1;transform:none;}to{opacity:0;transform:translateX(22px);}}
+
+/* ===== 加载屏样式（装修中心「动画」/ Aa 访客设置）=====
+   breathe 呼吸头像（默认）/ bar 仅进度条 / skeleton 骨架屏 / spinner 转圈 / none 无 */
+.loader-skel{display:none;flex-direction:column;gap:12px;width:min(320px,80vw);}
+.loader-skel i{display:block;height:16px;border-radius:8px;
+  background:linear-gradient(90deg,var(--tint) 25%,var(--glass-hover,var(--tint)) 50%,var(--tint) 75%);
+  background-size:200% 100%;animation:st-shimmer 1.25s ease-in-out infinite;}
+.loader-skel i:nth-child(1){width:42%;height:22px;}
+.loader-skel i:nth-child(2){width:100%;}
+.loader-skel i:nth-child(3){width:78%;}
+@keyframes st-shimmer{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
+.loader-spin{display:none;}
+html[data-anim-loader="bar"] .loader-avatar,html[data-anim-loader="bar"] .loader-credit{display:none;}
+html[data-anim-loader="skeleton"] .loader-avatar,html[data-anim-loader="skeleton"] .loader-name,
+html[data-anim-loader="skeleton"] .loader-bar,html[data-anim-loader="skeleton"] .loader-credit{display:none;}
+html[data-anim-loader="skeleton"] .loader-skel{display:flex;}
+html[data-anim-loader="spinner"] .loader-avatar,html[data-anim-loader="spinner"] .loader-bar,
+html[data-anim-loader="spinner"] .loader-credit{display:none;}
+html[data-anim-loader="spinner"] .loader-spin{display:block;}
+html[data-anim-loader="none"] .loader{display:none;}
+html[data-anim-loader="none"] body:not(.apage) .stage{opacity:1;animation:none;}
+html[data-anim-loader="none"][data-loaded] .stage{animation:none;}
+/* 明暗切换过渡开关：none 时切换瞬间不加过渡（theming 类仍加但规则不生效） */
+html[data-anim-theme="none"].theming body,html[data-anim-theme="none"].theming body *{transition:none!important;}
+@media (prefers-reduced-motion:reduce){.loader-skel i{animation:none;}}

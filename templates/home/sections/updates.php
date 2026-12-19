@@ -7,9 +7,8 @@
 function render_updates(array $d): string {
     $items = '';
     foreach (ordered_content_items($d, 'updates') as $u) {
-        $pin = content_badges_html($u);
-        $items .= "<div class='tlitem' data-id='" . e((string)($u['id'] ?? '')) . "'><span class='tldate'>" . e(str_replace('.', '-', (string)($u['date'] ?? ''))) . '</span>'
-            . '<div class="tlbody"><h4>' . $pin . e($u['title'] ?? '') . '</h4>'
+        $items .= "<div class='tlitem' data-id='" . e((string)($u['id'] ?? '')) . "'><span class='tldate'>" . e(content_date_display($u['date'] ?? '')) . '</span>'
+            . '<div class="tlbody"><h4>' . content_title_html($u) . '</h4>'
             . '<p>' . e($u['text'] ?? '') . '</p></div></div>';
     }
     $h = "<section class='sect'>" . sect_head('动态', 'UPDATES');

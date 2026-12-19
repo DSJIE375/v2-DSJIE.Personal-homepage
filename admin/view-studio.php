@@ -24,7 +24,14 @@ function studio_defaults(): array {
         'bg_image' => $d['bg_image'],
         'bg_blur' => $d['bg_blur'],
         'bg_opacity' => $d['bg_opacity'],
+        'bg_auto' => $d['bg_auto'], 'bg_auto_interval' => $d['bg_auto_interval'],
         'festival_theme' => $d['festival_theme'],
+        'anim_enter' => $d['anim_enter'], 'anim_exit' => $d['anim_exit'],
+        'anim_speed' => $d['anim_speed'], 'anim_section' => $d['anim_section'],
+        'anim_modal' => $d['anim_modal'], 'anim_theme' => $d['anim_theme'],
+        'anim_bg' => $d['anim_bg'], 'anim_loader' => $d['anim_loader'],
+        'anim_reveal' => $d['anim_reveal'], 'anim_press' => $d['anim_press'],
+        'anim_imgfade' => $d['anim_imgfade'],
     ];
 }
 
@@ -147,6 +154,23 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     $density = (string)($_POST['ui_density'] ?? 'cozy');
     $s['ui_density'] = in_array($density, ['cozy', 'compact'], true) ? $density : 'cozy';
     $s['ui_motion'] = ((string)($_POST['ui_motion'] ?? 'on') === 'off') ? 'off' : 'on';
+    // 动画（装修中心「动画」区统一管理）：逐项白名单，非法值回默认
+    foreach ([
+        'anim_enter' => [['rise', 'fade', 'zoom', 'slide', 'none'], 'rise'],
+        'anim_exit' => [['drop', 'fade', 'zoom', 'slide', 'none'], 'drop'],
+        'anim_speed' => [['slow', 'normal', 'fast'], 'slow'],
+        'anim_section' => [['rise', 'fade', 'zoom', 'slide', 'none'], 'rise'],
+        'anim_modal' => [['rise', 'fade', 'zoom', 'slide', 'none'], 'rise'],
+        'anim_theme' => [['fade', 'none'], 'fade'],
+        'anim_bg' => [['fade', 'none'], 'fade'],
+        'anim_loader' => [['breathe', 'bar', 'skeleton', 'spinner', 'none'], 'breathe'],
+        'anim_reveal' => [['on', 'off'], 'on'],
+        'anim_press' => [['scale', 'opacity', 'none'], 'scale'],
+        'anim_imgfade' => [['on', 'off'], 'on'],
+    ] as $ak => [$allow, $def]) {
+        $av = (string)($_POST[$ak] ?? $def);
+        $s[$ak] = in_array($av, $allow, true) ? $av : $def;
+    }
     $theme = (string)($_POST['ui_default_theme'] ?? 'system');
     $s['ui_default_theme'] = in_array($theme, ['system', 'light', 'dark'], true) ? $theme : 'system';
     $fs = (string)($_POST['ui_font_scale'] ?? '100');
@@ -203,6 +227,13 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     if (isset($_POST['bg_opacity'])) {
         $s['bg_opacity'] = (string)max(35, min(90, (int)$_POST['bg_opacity'])); // 下限35%保文字可读
     }
+    // 背景自动更换：开关 + 间隔秒数（10-600）；关 = 刷新时更换（现状）
+    if ($bg !== '') {
+        $s['bg_auto'] = !empty($_POST['bg_auto']) ? '1' : '0';
+        if (isset($_POST['bg_auto_interval'])) {
+            $s['bg_auto_interval'] = (string)max(10, min(600, (int)$_POST['bg_auto_interval']));
+        }
+    }
     // 节日主题：春节/中秋/国庆/圣诞/元旦按日期自动装饰，访客可自行关掉
     $s['festival_theme'] = !empty($_POST['festival_theme']) ? '1' : '0';
     $msg = '装修设置已保存';
@@ -224,6 +255,8 @@ function view_studio(): void {
     $bgBlur = max(0, min(20, (int)($s['bg_blur'] ?? 0)));
     $bgOpacity = max(35, min(90, (int)($s['bg_opacity'] ?? 40)));
     $hasBg = trim((string)($s['bg_image'] ?? '')) !== '';
+    $bgAuto = (string)($s['bg_auto'] ?? '0') === '1';
+    $bgAutoInterval = max(10, min(600, (int)($s['bg_auto_interval'] ?? 30)));
 
     echo '<style>
 .stg-warn{background:var(--tint);border:1px solid var(--border);border-radius:12px;padding:10px 14px;font-size:12.5px;color:var(--t2);margin-bottom:14px;line-height:1.7;}
@@ -258,7 +291,7 @@ function view_studio(): void {
 .stg-color-control input[type=color]:disabled{opacity:.55;cursor:not-allowed;}
 .stg-default-color{display:inline-flex;align-items:center;gap:4px;color:var(--t3);font-size:11px;white-space:nowrap;cursor:pointer;}
 .stg-default-color input{margin:0;accent-color:var(--t1);}
-.stg-row input[type=text],.stg-row select{width:130px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
+.stg-row input[type=text],.stg-row input[type=number],.stg-row select{width:130px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
 .stg-range{display:flex;align-items:center;gap:8px;flex:1;min-width:0;}
 .stg-range input[type=range]{flex:1;min-width:0;accent-color:var(--t1);height:28px;cursor:pointer;}
 .stg-range input[type=range]:disabled{opacity:.4;cursor:not-allowed;}
@@ -287,8 +320,9 @@ function view_studio(): void {
    三四百像素、缩得看不清，改为上下布局——预览占满整行（缩放接近翻倍），
    设置面板在下方多列排布；>1240 预览列能到 540px 以上才恢复左右分栏 */
 
-.stg-packs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px;}
-.stg-pack{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:var(--card);display:flex;flex-direction:column;gap:7px;}
+/* 弹性换行：末行不满时卡片自动拉宽填满，不留空格（如 5 包三列时第二行空一格） */
+.stg-packs{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px;}
+.stg-pack{flex:1 1 210px;border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:var(--card);display:flex;flex-direction:column;gap:7px;}
 .stg-pack.on{border-color:var(--t1);}
 .stg-pack h4{margin:0;font-size:14px;color:var(--t1);display:flex;align-items:center;gap:8px;}
 .stg-pack h4 i{width:16px;height:16px;border-radius:50%;flex:none;border:1px solid var(--border);}
@@ -301,18 +335,19 @@ function view_studio(): void {
 @media (max-width:1240px){
   .stg-wrap{grid-template-columns:minmax(0,1fr);}
   .stg-preview{position:static;}
-  .stg-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start;}
-  /* 长列表区（板块标题/显隐）跨两列，内部再两列排布，不再一长条滚半天 */
+  /* 设置卡改两列瀑布：按高度配平填充（配色/节日/排版叠左列对动画右列），
+     不再网格按行对齐——短卡同行被长卡撑高、下面留大片空白 */
+  .stg-side{display:block;columns:2;column-gap:14px;}
+  .stg-side>.stg-sec{break-inside:avoid;margin-bottom:14px;}
+  /* 长列表区（板块标题/显隐/侧栏/保存）整行跨列，内部再两列排布，不再一长条滚半天 */
+  .stg-sec-wide{column-span:all;}
   .stg-titles{grid-template-columns:repeat(2,minmax(0,1fr));}
   .stg-frame-box{height:clamp(340px,50vh,520px);}
   .stg-frame-box.actual{height:clamp(400px,62vh,640px);}
 }
-@media (min-width:900px) and (max-width:1240px){
-  .stg-sec-wide{grid-column:span 2;}
-}
 @media (max-width:767px){
-  .stg-side{grid-template-columns:minmax(0,1fr);}
-  .stg-sec-wide{grid-column:span 1;}
+  .stg-side{display:flex;columns:auto;}
+  .stg-side>.stg-sec{margin-bottom:0;}
   .stg-titles{grid-template-columns:minmax(0,1fr);}
   .stg-bar{gap:6px;padding:8px;}
   .stg-zoom{margin-left:0;}
@@ -320,7 +355,7 @@ function view_studio(): void {
 </style>';
 
     echo '<div class="panel"><div class="ptop"><h2>可视化装修中心 <span class="num">改一个值，左边立刻变</span></h2></div>';
-    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；保存后访客刷新即可看到。</div>';
+    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；开关与选项切换后自动保存，背景图链接、更换间隔与板块标题填写后点击「保存装修」。</div>';
 
 
     // 主题包一键换装：独立表单（不能嵌进下面的装修表单），应用前可预览、可撤销
@@ -388,16 +423,19 @@ function view_studio(): void {
     echo '<div class="stg-side">';
 
     echo '<div class="stg-sec"><h3>配色与背景</h3>'
-        . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
+        . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" data-instant="studio:theme_color" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault" data-instant="studio:theme_color"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
         . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
-        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
-        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" min="35" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" data-instant="studio:bg_blur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" data-instant="studio:bg_opacity" min="35" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgAuto"><span>自动更换背景</span><label class="stg-chip"><input type="checkbox" name="bg_auto" value="1" id="fBgAuto" data-instant="studio:bg_auto"' . ($bgAuto ? ' checked' : '') . ($hasBg ? '' : ' disabled') . '>开启</label></div>'
+        . '<div class="stg-row' . ($hasBg && $bgAuto ? '' : ' off') . '" id="rowBgAutoInterval"><span>更换间隔（秒）</span><input type="number" name="bg_auto_interval" id="fBgAutoInterval" min="10" max="600" step="1" value="' . $bgAutoInterval . '"' . ($hasBg && $bgAuto ? '' : ' disabled') . ' aria-label="更换间隔（秒）"></div>'
+        . '<p class="stg-tip">开启后，前台按间隔自动更换背景图，无需刷新，适用于随机图链接。关闭后，刷新页面时更换。</p>'
         . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '面板实底越小，背景透出越多；越大，文字越清晰（最低 35%）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '背景图建议使用 1920×1080 以上浅色图片。</p>'
         . '</div>';
 
     $festivalOn = (string)($s['festival_theme'] ?? '1') !== '0';
     echo '<div class="stg-sec"><h3>节日主题</h3>'
-        . '<div class="stg-row"><span>节日自动装饰</span><label class="stg-chip"><input type="checkbox" name="festival_theme" value="1" id="fFestival"' . ($festivalOn ? ' checked' : '') . '>开启</label></div>'
+        . '<div class="stg-row"><span>节日自动装饰</span><label class="stg-chip"><input type="checkbox" name="festival_theme" value="1" id="fFestival" data-instant="studio:festival_theme"' . ($festivalOn ? ' checked' : '') . '>开启</label></div>'
         . '<div class="stg-row"><span>预览节日</span><select id="fFestivalPreview">'
         . '<option value="">按今天日期</option><option value="spring">春节</option><option value="midautumn">中秋</option>'
         . '<option value="national">国庆</option><option value="christmas">圣诞</option><option value="newyear">元旦</option>'
@@ -408,42 +446,67 @@ function view_studio(): void {
     echo '<div class="stg-sec"><h3>排版</h3>'
         . '<div class="stg-row"><span>卡片圆角</span><span class="stg-seg">';
     foreach (['0' => '直角', '8' => '小', '14' => '中', '20' => '标准', '26' => '大'] as $v => $lab) {
-        echo '<label><input type="radio" name="ui_radius" value="' . $v . '"' . ((string)$s['ui_radius'] === $v ? ' checked' : '') . '><span>' . $lab . '</span></label>';
+        echo '<label><input type="radio" name="ui_radius" data-instant="studio:ui_radius" value="' . $v . '"' . ((string)$s['ui_radius'] === $v ? ' checked' : '') . '><span>' . $lab . '</span></label>';
     }
     echo '</span></div>'
         . '<div class="stg-row"><span>内容密度</span><span class="stg-seg">'
-        . '<label><input type="radio" name="ui_density" value="cozy"' . ($s['ui_density'] === 'cozy' ? ' checked' : '') . '><span>宽松</span></label>'
-        . '<label><input type="radio" name="ui_density" value="compact"' . ($s['ui_density'] === 'compact' ? ' checked' : '') . '><span>紧凑</span></label>'
+        . '<label><input type="radio" name="ui_density" data-instant="studio:ui_density" value="cozy"' . ($s['ui_density'] === 'cozy' ? ' checked' : '') . '><span>宽松</span></label>'
+        . '<label><input type="radio" name="ui_density" data-instant="studio:ui_density" value="compact"' . ($s['ui_density'] === 'compact' ? ' checked' : '') . '><span>紧凑</span></label>'
         . '</span></div>'
-        . '<div class="stg-row"><span>正文字号</span><select name="ui_font_scale" id="fFs">';
+        . '<div class="stg-row"><span>正文字号</span><select name="ui_font_scale" id="fFs" data-instant="studio:ui_font_scale">';
     foreach (['90' => '小 90%', '100' => '标准 100%', '110' => '大 110%', '120' => '特大 120%'] as $v => $lab) {
         echo '<option value="' . $v . '"' . ((string)$s['ui_font_scale'] === $v ? ' selected' : '') . '>' . $lab . '</option>';
     }
     echo '</select></div>'
-        . '<div class="stg-row"><span>默认主题</span><select name="ui_default_theme" id="fTheme">';
+        . '<div class="stg-row"><span>默认主题</span><select name="ui_default_theme" id="fTheme" data-instant="studio:ui_default_theme">';
     foreach (['system' => '跟随系统', 'light' => '始终浅色', 'dark' => '始终深色'] as $v => $lab) {
         echo '<option value="' . $v . '"' . ((string)$s['ui_default_theme'] === $v ? ' selected' : '') . '>' . $lab . '</option>';
     }
     echo '</select></div>'
+        . '</div>';
+
+    // 动画区：入场/退场/速度/板块切换/弹窗/过渡/加载/滚动显现/按钮反馈/图片淡入统一管理。
+    // 访客可在前台外观面板自选覆盖（跟随站长为默认）。改动即时同步到左侧预览。
+    $animSel = function (string $name, array $opts) use ($s): string {
+        $h = '<select name="' . $name . '" data-anim="' . $name . '" data-instant="studio:' . $name . '">';
+        foreach ($opts as $v => $lab) {
+            $h .= '<option value="' . $v . '"' . ((string)($s[$name] ?? '') === $v ? ' selected' : '') . '>' . $lab . '</option>';
+        }
+        return $h . '</select>';
+    };
+    $enterOpts = ['rise' => '淡入上浮', 'fade' => '淡入', 'zoom' => '缩放', 'slide' => '滑入', 'none' => '无动画'];
+    echo '<div class="stg-sec"><h3>动画</h3>'
         . '<div class="stg-row"><span>页面动效</span><span class="stg-seg">'
-        . '<label><input type="radio" name="ui_motion" value="on"' . ($s['ui_motion'] === 'on' ? ' checked' : '') . '><span>开启</span></label>'
-        . '<label><input type="radio" name="ui_motion" value="off"' . ($s['ui_motion'] === 'off' ? ' checked' : '') . '><span>减少</span></label>'
+        . '<label><input type="radio" name="ui_motion" data-instant="studio:ui_motion" value="on"' . ($s['ui_motion'] === 'on' ? ' checked' : '') . '><span>开启</span></label>'
+        . '<label><input type="radio" name="ui_motion" data-instant="studio:ui_motion" value="off"' . ($s['ui_motion'] === 'off' ? ' checked' : '') . '><span>减少</span></label>'
         . '</span></div>'
+        . '<div class="stg-row"><span>入场效果</span>' . $animSel('anim_enter', $enterOpts) . '</div>'
+        . '<div class="stg-row"><span>退场效果</span>' . $animSel('anim_exit', ['drop' => '下沉', 'fade' => '淡出', 'zoom' => '缩放', 'slide' => '滑入', 'none' => '无动画']) . '</div>'
+        . '<div class="stg-row"><span>动画速度</span>' . $animSel('anim_speed', ['slow' => '慢', 'normal' => '标准', 'fast' => '快']) . '</div>'
+        . '<div class="stg-row"><span>板块切换</span>' . $animSel('anim_section', $enterOpts) . '</div>'
+        . '<div class="stg-row"><span>弹窗动画</span>' . $animSel('anim_modal', $enterOpts) . '</div>'
+        . '<div class="stg-row"><span>明暗切换</span>' . $animSel('anim_theme', ['fade' => '淡入', 'none' => '无动画']) . '</div>'
+        . '<div class="stg-row"><span>背景切换</span>' . $animSel('anim_bg', ['fade' => '淡入', 'none' => '无动画']) . '</div>'
+        . '<div class="stg-row"><span>加载动画</span>' . $animSel('anim_loader', ['breathe' => '呼吸头像', 'bar' => '进度条', 'skeleton' => '骨架屏', 'spinner' => '转圈', 'none' => '无动画']) . '</div>'
+        . '<div class="stg-row"><span>滚动显现</span>' . $animSel('anim_reveal', ['on' => '开启', 'off' => '关闭']) . '</div>'
+        . '<div class="stg-row"><span>按钮反馈</span>' . $animSel('anim_press', ['scale' => '缩放', 'opacity' => '透明度', 'none' => '无动画']) . '</div>'
+        . '<div class="stg-row"><span>图片淡入</span>' . $animSel('anim_imgfade', ['on' => '开启', 'off' => '关闭']) . '</div>'
+        . '<p class="stg-tip">切换后自动保存，全站生效。访客可在前台外观面板自选，或关闭动画。系统开启「减少动态效果」时自动停用。</p>'
         . '</div>';
 
     echo '<div class="stg-sec stg-sec-wide"><h3>板块显隐 <span style="font-weight:400">（勾选 = 前台隐藏，不勾选 = 显示）</span></h3><div class="stg-chips">';
     foreach (studio_sections() as $key => $label) {
         $isHidden = in_array($key, $hide, true);
-        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ' data-hide="' . $key . '">' . e($label) . '</label>';
+        echo '<label class="stg-chip"><input type="checkbox" name="hide_' . $key . '" value="1"' . ($isHidden ? ' checked' : '') . ' data-hide="' . $key . '" data-instant="studio:hide_' . $key . '">' . e($label) . '</label>';
     }
     $autoHideEmpty = (string)($s['auto_hide_empty'] ?? '1') !== '0';
     echo '</div><p class="stg-tip">勾选后该板块不在前台显示，取消勾选即恢复。</p>'
-        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（有内容后自动显示；友链与版权除外）</label></div>';
+        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1" data-instant="studio:auto_hide_empty"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（有内容后自动显示；友链与版权除外）</label></div>';
 
-    echo '<div class="stg-sec"><h3>侧栏显示项</h3><div class="stg-chips">';
+    echo '<div class="stg-sec stg-sec-wide"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
         $on = in_array($key, $side, true);
-        echo '<label class="stg-chip"><input type="checkbox" name="side_' . $key . '" value="1"' . ($on ? ' checked' : '') . '>' . e($label) . '</label>';
+        echo '<label class="stg-chip"><input type="checkbox" name="side_' . $key . '" value="1"' . ($on ? ' checked' : '') . ' data-instant="studio:side_' . $key . '">' . e($label) . '</label>';
     }
     echo '</div></div>';
 
@@ -456,7 +519,7 @@ function view_studio(): void {
     }
     echo '</div></div>';
 
-    echo '<div class="stg-sec"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
+    echo '<div class="stg-sec stg-sec-wide"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
         . '<p class="stg-tip">恢复默认：勾选“默认配色”，圆角选「标准」、密度选「宽松」、动效选「开启」。</p></div>';
 
     echo '</div></div></form>';
@@ -493,6 +556,10 @@ function view_studio(): void {
     r.style.setProperty('--ui-radius', radius+'px');
     r.setAttribute('data-density',(form.querySelector('input[name=ui_density]:checked')||{}).value||'cozy');
     r.setAttribute('data-motion',(form.querySelector('input[name=ui_motion]:checked')||{}).value==='off'?'off':'on');
+    /* 动画区即时预览：下拉值写到预览页 <html data-anim-*>，与保存后一致 */
+    form.querySelectorAll('[data-anim]').forEach(function(sel){
+      r.setAttribute('data-'+sel.getAttribute('data-anim').replace(/_/g,'-'), sel.value);
+    });
     var fs=(document.getElementById('fFs')||{}).value||'100';
     r.style.setProperty('--fz', String(parseInt(fs,10)/100));
     var colorInput=document.getElementById('fColor');
@@ -520,6 +587,12 @@ function view_studio(): void {
     ['rowBgBlur','rowBgOpacity'].forEach(function(id){
       var row=document.getElementById(id); if(row) row.classList.toggle('off',!hasBg);
     });
+    var autoIn=document.getElementById('fBgAuto'), intIn=document.getElementById('fBgAutoInterval');
+    if(autoIn) autoIn.disabled=!hasBg;
+    var intOn=hasBg&&!!(autoIn&&autoIn.checked);
+    if(intIn) intIn.disabled=!intOn;
+    var rowAuto=document.getElementById('rowBgAuto'); if(rowAuto) rowAuto.classList.toggle('off',!hasBg);
+    var rowInt=document.getElementById('rowBgAutoInterval'); if(rowInt) rowInt.classList.toggle('off',!intOn);
     var blurV=blurIn?parseInt(blurIn.value,10)||0:4;
     var opV=opIn?Math.max(35,parseInt(opIn.value,10)||40):45;
     var vb=document.getElementById('vBgBlur'); if(vb) vb.textContent=blurV+'px';

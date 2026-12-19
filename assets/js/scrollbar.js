@@ -14,7 +14,7 @@ function gScrollEls(){
   if (wb && window.matchMedia && window.matchMedia("(max-width:767px)").matches) return [wb];
   return document.querySelectorAll(".scroll");
 }
-function gup(){
+function gupNow(){
   var gs = gScrollEls();
   /* 跨断点残留的旧进度条清掉，避免两条叠着 */
   var stale = (gs[0] && gs[0].classList.contains("winbody"))
@@ -45,9 +45,20 @@ function gup(){
     var m = el.scrollHeight - el.clientHeight;
     var w = (m > 0) ? Math.min(100, Math.max(0, el.scrollTop / m * 100)) : 0;
     var bi = gb.querySelector("i");
-    if (bi) { bi.style.width = w + "%"; }
+    /* 进度填充走 transform:scaleX，不改 width，避免滚动时逐帧布局 */
+    if (bi) { bi.style.transform = "scaleX(" + (w / 100) + ")"; }
     gb.classList.toggle("on", w > 0);
   }
+}
+/* 滚动事件高频触发：合并到每帧最多算一次，避免逐事件读布局+写样式造成卡顿 */
+var __gupQueued = false;
+function gup(){
+  if (__gupQueued) return;
+  __gupQueued = true;
+  (window.requestAnimationFrame || function(fn){ return setTimeout(fn, 16); })(function(){
+    __gupQueued = false;
+    gupNow();
+  });
 }
 (function(){
   /* .winbody 与 .scroll 都绑上（各自只绑一次）：跨断点（旋转/缩放窗口）后
@@ -93,6 +104,62 @@ function gup(){
         }, 700);
       }, {passive:true});
     })(navEls[n]);
+  }
+  /* 全站滚动条显形（与导航列同款，推广到所有滚动区）：
+     CSS 负责悬停显形；这里负责「正在滚动」——用户主动滚动时给实际滚动的
+     容器加 .dsj-scrolling，停下 700ms 后移除、靠 CSS transition 淡出。
+     只认用户意图（滚轮/触摸/拖滚动条/滚动键），程序自动滚动（切板块回顶、
+     选中项滚入可见区）不闪条；惯性滚动靠「已显形则续期」保持显示。
+     scroll 事件不冒泡，用捕获阶段在 document 上统一收，弹窗内滚、后台表格、
+     文本框、整页滚动（target 为 document，落到 <html>）都覆盖。
+     手机端 CSS 不启用隐藏逻辑，本类名加了也无视觉变化，保持原样。 */
+  document.documentElement.classList.add("dsj-js");
+  var __dsjIntentUntil = 0;
+  var __dsjTimers = (typeof WeakMap !== "undefined") ? new WeakMap() : null;
+  function dsjIntent(){ __dsjIntentUntil = Date.now() + 1500; }
+  document.addEventListener("wheel", dsjIntent, {capture:true, passive:true});
+  document.addEventListener("touchstart", dsjIntent, {capture:true, passive:true});
+  document.addEventListener("touchmove", dsjIntent, {capture:true, passive:true});
+  /* 拖滚动条：按下点落在元素滚动条区域（超出 clientWidth/clientHeight）才算意图，
+     普通点击按钮不算，避免点击后程序滚动误闪 */
+  document.addEventListener("pointerdown", function(e){
+    var t = e.target;
+    if (t && t.nodeType === 1 && typeof e.offsetX === "number" &&
+        (e.offsetX > t.clientWidth || e.offsetY > t.clientHeight)) dsjIntent();
+    if (e.clientX >= window.innerWidth - 8) dsjIntent();   // 整页滚动条在视口右缘
+  }, {capture:true, passive:true});
+  document.addEventListener("keydown", function(e){
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" || e.key === "PageUp" || e.key === "PageDown" ||
+        e.key === "Home" || e.key === "End" || e.key === " ") dsjIntent();
+  }, {capture:true, passive:true});
+  document.addEventListener("scroll", function(e){
+    var el = (e.target === document) ? document.documentElement : e.target;
+    if (!el || el.nodeType !== 1 || !el.classList) return;
+    if (Date.now() > __dsjIntentUntil && !el.classList.contains("dsj-scrolling")) return;
+    dsjIntent();
+    el.classList.add("dsj-scrolling");
+    if (__dsjTimers) {
+      window.clearTimeout(__dsjTimers.get(el));
+      __dsjTimers.set(el, window.setTimeout(function(){
+        el.classList.remove("dsj-scrolling");
+      }, 700));
+    }
+  }, {capture:true, passive:true});
+  /* 整页滚动条：鼠标贴近视口右缘时显形，移开淡出（桌面才有意义） */
+  if (window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches) {
+    var __dsjEdgeQueued = false;
+    document.addEventListener("mousemove", function(e){
+      if (__dsjEdgeQueued) return;
+      __dsjEdgeQueued = true;
+      (window.requestAnimationFrame || function(fn){ return setTimeout(fn, 16); })(function(){
+        __dsjEdgeQueued = false;
+        document.documentElement.classList.toggle("dsj-edge", e.clientX >= window.innerWidth - 28);
+      });
+    }, {passive:true});
+    document.addEventListener("mouseleave", function(){
+      document.documentElement.classList.remove("dsj-edge");
+    });
   }
   window.addEventListener("resize", gup);
   window.addEventListener("orientationchange", gup);

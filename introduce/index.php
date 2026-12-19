@@ -28,13 +28,19 @@ if (preg_match('/^[0-9a-fA-F]{6}$/', $themeRaw)) {
 }
 
 $backgroundImage = trim((string)($introSite['bg_image'] ?? ''));
-$introBackgroundCss = '';
+/* 与主站一致：面板实底程度/模糊取装修中心设置（bg_opacity 默认 40、bg_blur 默认 0），
+   介绍页卡片透明度与背景遮罩随之联动；未设背景图时用默认渐变背景。 */
+$introBgBlur = isset($introSite['bg_blur']) && is_numeric($introSite['bg_blur']) ? max(0, min(20, (int)$introSite['bg_blur'])) : 0;
+$introBgPanel = isset($introSite['bg_opacity']) && is_numeric($introSite['bg_opacity']) ? max(35, min(90, (int)$introSite['bg_opacity'])) : 40;
+$introBackgroundCss = '<style>html.intro-root{--intro-panel:' . $introBgPanel . '%;--intro-bg-blur:' . $introBgBlur . 'px;}</style>';
 if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_match('/[\x00-\x20\'"<>\\\\]/', $backgroundImage)) {
     if ($backgroundImage[0] === '/' && strpos($backgroundImage, '//') !== 0) {
         $backgroundImage = '../' . substr($backgroundImage, 1);
+    } elseif (!preg_match('#^(?:[a-z][a-z0-9+.-]*:|//|\.\./)#i', $backgroundImage)) {
+        $backgroundImage = '../' . $backgroundImage;
     }
-    $introBackgroundCss = '<style>body.intro-page{background-image:linear-gradient(var(--intro-overlay),var(--intro-overlay)),url("'
-        . $backgroundImage . '");background-size:cover;background-position:center;background-attachment:fixed;}</style>';
+    $introBackgroundCss .= '<style>body.intro-page::before{background-image:url("'
+        . $backgroundImage . '");background-size:cover;background-position:center;}</style>';
 }
 ?>
 <!doctype html>
@@ -51,6 +57,7 @@ if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_mat
   try { saved = localStorage.getItem('dsjie_theme'); } catch (e) {}
   var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-intro-theme', dark ? 'dark' : 'light');
+  if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro-anim');
   var tc = document.getElementById('introThemeColor');
   if (tc) tc.setAttribute('content', dark ? '#0a0a0a' : '#ffffff');
 })();
@@ -63,31 +70,40 @@ html.intro-root{
   scroll-behavior:smooth;
   scroll-padding-top:82px;
   --intro-bg:#fff;
-  --intro-tint:#f3f4f6;
-  --intro-card:#fff;
+  --intro-solid:#fff;
+  --intro-panel:40%;
+  --intro-bg-blur:0px;
+  /* 毛玻璃（与主站 --glass 同口径）：卡片半透明透出背景，强档给顶栏/浮层保可读 */
+  --intro-card:color-mix(in srgb,var(--intro-solid) calc(var(--intro-panel) + 22%),transparent);
+  --intro-strong:color-mix(in srgb,var(--intro-solid) calc(var(--intro-panel) + 42%),transparent);
+  --intro-tint:color-mix(in srgb,#f3f4f6 calc(var(--intro-panel) + 14%),transparent);
+  --intro-glass-blur:blur(calc(8px + var(--intro-bg-blur))) saturate(1.05);
+  --intro-radius:24px;
+  --intro-anim-dur:.45s;
+  --intro-anim-ease:cubic-bezier(.28,.11,.32,1);
   --intro-ink:#111827;
   --intro-muted:#4b5563;
   --intro-faint:#5f6b7a;
-  --intro-line:#e5e7eb;
+  --intro-line:rgba(17,24,39,.09);
   --intro-accent:#111827;
   --intro-accent-ink:#fff;
   --intro-shadow:0 20px 50px rgba(0,0,0,.10);
-  --intro-overlay:rgba(255,255,255,.62);
+  --intro-overlay:color-mix(in srgb,var(--intro-bg) calc(var(--intro-panel) * .67),transparent);
   background:var(--intro-bg);
 }
 html.intro-root[data-intro-theme="dark"]{
   color-scheme:dark;
   --intro-bg:#0a0a0a;
-  --intro-tint:#171717;
-  --intro-card:#171717;
+  --intro-solid:#171717;
+  --intro-tint:color-mix(in srgb,#171717 calc(var(--intro-panel) + 14%),transparent);
   --intro-ink:#f5f5f5;
   --intro-muted:#a3a3a3;
   --intro-faint:#a3a3a3;
-  --intro-line:#2a2a2a;
+  --intro-line:rgba(255,255,255,.10);
   --intro-accent:#f5f5f5;
   --intro-accent-ink:#111827;
   --intro-shadow:0 20px 50px rgba(0,0,0,.48);
-  --intro-overlay:rgba(0,0,0,.60);
+  --intro-overlay:color-mix(in srgb,var(--intro-bg) calc(var(--intro-panel) * .67),transparent);
 }
 .intro-page,.intro-page *,.intro-page *::before,.intro-page *::after{box-sizing:border-box}
 .intro-page{
@@ -102,6 +118,22 @@ html.intro-root[data-intro-theme="dark"]{
 }
 .intro-page a{color:inherit;text-decoration:none}
 .intro-page button{font:inherit}
+/* 滚动条与主站导航列同款：桌面平时透明隐藏，悬停滚动区或正在滚动时
+   淡淡出现，移开/停下淡出；手机保持原样。整页滚动条只在滚动或鼠标
+   贴近右缘时出现（scrollbar.js 加 .dsj-scrolling/.dsj-edge）。 */
+@media (hover:hover) and (pointer:fine){
+  html.intro-root,.intro-page *{scrollbar-width:thin;scrollbar-color:transparent transparent;transition:scrollbar-color .35s ease}
+  .intro-page *:hover,.intro-page *.dsj-scrolling{scrollbar-color:color-mix(in srgb,var(--intro-faint) 38%,transparent) transparent}
+  html.intro-root::-webkit-scrollbar,.intro-page *::-webkit-scrollbar{width:6px;height:6px}
+  html.intro-root::-webkit-scrollbar-track,.intro-page *::-webkit-scrollbar-track{background:transparent}
+  html.intro-root::-webkit-scrollbar-corner,.intro-page *::-webkit-scrollbar-corner{background:transparent}
+  html.intro-root::-webkit-scrollbar-thumb,.intro-page *::-webkit-scrollbar-thumb{background:transparent;border-radius:999px;border:1px solid transparent;background-clip:padding-box;transition:background-color .35s ease}
+  .intro-page *:hover::-webkit-scrollbar-thumb,.intro-page *.dsj-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--intro-faint) 38%,transparent);background-clip:padding-box}
+  .intro-page *::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--intro-faint) 65%,transparent);background-clip:padding-box}
+  html.intro-root.dsj-scrolling,html.intro-root.dsj-edge{scrollbar-color:color-mix(in srgb,var(--intro-faint) 38%,transparent) transparent}
+  html.intro-root.dsj-scrolling::-webkit-scrollbar-thumb,html.intro-root.dsj-edge::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--intro-faint) 38%,transparent);background-clip:padding-box}
+  html.intro-root::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--intro-faint) 65%,transparent);background-clip:padding-box}
+}
 .intro-page .intro-shell{width:min(1080px,calc(100% - 48px));margin:0 auto}
 .intro-page .intro-header{height:74px;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--intro-line)}
 .intro-page .intro-brand{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:750;letter-spacing:.02em;white-space:nowrap}
@@ -422,6 +454,58 @@ html.intro-root[data-intro-theme="dark"]{
 }
 @media(prefers-reduced-motion:reduce){
   .intro-page *, .intro-page *::before, .intro-page *::after{scroll-behavior:auto!important;transition:none!important}
+}
+
+/* ===== 与主站一致的毛玻璃效果：背景透出 + 半透明卡片 + 细边框 =====
+   背景层固定铺满（站点背景图或默认渐变），遮罩随面板实底程度联动；
+   只给顶层卡片加模糊，内层小件不叠模糊，避免卡顿（与主站收敛口径一致）。 */
+.intro-page{background:transparent;overflow-x:clip}
+.intro-page::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(720px 460px at 12% -6%,color-mix(in srgb,var(--intro-accent) 13%,transparent),transparent 68%),
+    radial-gradient(820px 520px at 96% 8%,color-mix(in srgb,var(--intro-accent) 9%,transparent),transparent 70%),
+    linear-gradient(160deg,var(--intro-bg),var(--intro-tint) 58%,var(--intro-bg));}
+.intro-page::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--intro-overlay)}
+.intro-page .intro-header{position:sticky;top:10px;z-index:60;height:64px;padding:0 18px;
+  border:1px solid var(--intro-line);border-radius:20px;background:var(--intro-strong);
+  backdrop-filter:blur(12px) saturate(1.05);-webkit-backdrop-filter:blur(12px) saturate(1.05);
+  box-shadow:0 6px 18px rgba(0,0,0,.08)}
+.intro-page .intro-browser,.intro-page .intro-shot-frame,.intro-page .intro-feature,
+.intro-page .intro-usecase,.intro-page .intro-module,.intro-page .intro-operation,
+.intro-page .intro-manage,.intro-page .intro-admin,.intro-page .intro-cta,
+.intro-page .intro-install-hero,.intro-page .intro-install-path,.intro-page .intro-toc,
+.intro-page .intro-guide-part,.intro-page .intro-detail,.intro-page .intro-table-wrap,
+.intro-page .intro-log-item,.intro-page .intro-stat,.intro-page .intro-faq details{
+  backdrop-filter:var(--intro-glass-blur);-webkit-backdrop-filter:var(--intro-glass-blur)}
+.intro-page .intro-browser,.intro-page .intro-manage,.intro-page .intro-install-hero{border-radius:var(--intro-radius)}
+.intro-page .intro-shot-frame,.intro-page .intro-usecase,.intro-page .intro-cta{border-radius:20px}
+.intro-page .intro-feature,.intro-page .intro-detail,.intro-page .intro-table-wrap{border-radius:18px}
+.intro-page .intro-float{background:var(--intro-strong);backdrop-filter:blur(12px) saturate(1.05);-webkit-backdrop-filter:blur(12px) saturate(1.05)}
+.intro-page .intro-button:not(.intro-button-primary),.intro-page .intro-theme,
+.intro-page .intro-usecase-tabs button:not([aria-pressed="true"]),
+.intro-page .intro-install-facts span{background:var(--intro-strong)}
+.intro-page .intro-step-number{background:var(--intro-strong)}
+.intro-page .intro-section{border-top-color:transparent}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .intro-page .intro-header,.intro-page .intro-float{background:var(--intro-solid)}
+  html.intro-root{--intro-card:var(--intro-solid);--intro-tint:#f3f4f6}
+  html.intro-root[data-intro-theme="dark"]{--intro-tint:#171717}
+}
+/* 入场动画与主站默认一致：淡入上浮、慢速；滚动到才显现，无 JS 不隐藏 */
+@keyframes intro-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+html.intro-anim .intro-header,html.intro-anim .intro-hero-copy,html.intro-anim .intro-art{
+  animation:intro-rise var(--intro-anim-dur) var(--intro-anim-ease) both}
+html.intro-anim .intro-art{animation-delay:.08s}
+html.intro-anim .intro-reveal{opacity:0}
+html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur) var(--intro-anim-ease) both}
+@media(max-width:640px){
+  .intro-page .intro-header{top:8px;height:auto;min-height:58px;padding:8px 14px 0;border-radius:18px}
+  .intro-page .intro-nav{border-top-color:var(--intro-line)}
+  .intro-page .intro-nav>a{background:var(--intro-tint)}
+}
+@media(prefers-reduced-motion:reduce){
+  html.intro-anim .intro-reveal{opacity:1}
+  .intro-page *, .intro-page *::before, .intro-page *::after{animation:none!important}
 }
 </style>
 <?= $introThemeCss ?>
@@ -769,7 +853,8 @@ html.intro-root[data-intro-theme="dark"]{
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.15</b><small>最新版</small></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.16</b><small>最新版</small></div><p>动画流畅度优化，装修中心新增动画配置、访客外观可自选或关闭动画；背景图可定时自动更换；后台开关切换即生效；播放器居中对齐并补收起动画；全站滚动条悬停显示；介绍页毛玻璃；新装默认带开发者留言。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.15</b></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
         <article class="intro-log-item"><div><b>V2.8.14</b></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
         <article class="intro-log-item"><div><b>V2.8.13</b></div><p>开站清单、四个一键主题包、订阅邮件摘要封面、年度回顾分享长图、清除本地记录，介绍页与安装完成页焕新，并集中修复缓存、图片占位、留言计数、删除确认、SEO、空板块、备份预览与隐私说明等细节。</p></article>
         <article class="intro-log-item"><div><b>V2.8.12</b></div><p>PWA 优化（装到桌面、离线提示）、相册拍摄信息、年度回顾板块、媒体库老素材自动补录、背景模糊/透明度调节，后台设置去重。</p></article>
@@ -948,6 +1033,7 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
     button.addEventListener('click', function(){
       var dark = document.documentElement.getAttribute('data-intro-theme') !== 'dark';
       document.documentElement.setAttribute('data-intro-theme', dark ? 'dark' : 'light');
+  if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('intro-anim');
       var tc = document.getElementById('introThemeColor');
       if (tc) tc.setAttribute('content', dark ? '#0a0a0a' : '#ffffff');
       try { localStorage.setItem('dsjie_theme', dark ? 'dark' : 'light'); } catch (e) {}
@@ -1081,5 +1167,24 @@ location ~* ^/(uploads|files)/.*\.php(?:$|/) { deny all; }</code></pre>
   }
 })();
 </script>
+<script>
+(function(){
+  if (!document.documentElement.classList.contains('intro-anim')) return;
+  var targets = document.querySelectorAll('.intro-section-head,.intro-feature,.intro-usecase,.intro-module,.intro-operation,.intro-manage,.intro-step,.intro-cta,.intro-install-hero,.intro-install-path,.intro-guide-part,.intro-detail,.intro-table-wrap,.intro-log-item,.intro-shot,.intro-stat');
+  if (!('IntersectionObserver' in window)) return;
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (!entry.isIntersecting) return;
+      var el = entry.target;
+      var siblings = el.parentElement ? Array.prototype.indexOf.call(el.parentElement.children, el) : 0;
+      el.style.animationDelay = Math.min(siblings, 7) * 45 + 'ms';
+      el.classList.add('intro-in');
+      io.unobserve(el);
+    });
+  }, {threshold: .08, rootMargin: '0px 0px -4% 0px'});
+  targets.forEach(function(el){ el.classList.add('intro-reveal'); io.observe(el); });
+})();
+</script>
+<script defer src="<?= asset_url('assets/js/scrollbar.js', '../') ?>"></script>
 </body>
 </html>

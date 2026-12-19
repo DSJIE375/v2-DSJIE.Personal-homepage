@@ -169,12 +169,12 @@ function feat_autobackup_admin_html(): void {
     $status = smtp_notification_status();
     echo '<div class="bk-sec"><h3>自动备份到邮箱 <span>到期后自动打包并发送邮件</span></h3>'
         . '<form method="post"><input type="hidden" name="do" value="autobackup_save"><input type="hidden" name="p" value="backup">'
-        . '<label class="bk-check"><input type="checkbox" name="autobackup_enabled" value="1"'
+        . '<label class="bk-check"><input type="checkbox" name="autobackup_enabled" value="1" data-instant="features:autobackup_enabled"'
         . ((string)$c['enabled'] === '1' ? ' checked' : '') . '> 开启自动备份（到期后访问时发送）</label>'
         . '<div class="bk-grid">'
         . '<div class="bk-fld"><label>接收备份的邮箱</label>'
         . '<input type="text" name="autobackup_email" value="' . e((string)$c['email']) . '" placeholder="you@example.com"></div>'
-        . '<div class="bk-fld"><label>多久发一次</label><select name="autobackup_freq" style="height:36px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);font-size:13px;padding:0 10px;max-width:240px">'
+        . '<div class="bk-fld"><label>多久发一次</label><select name="autobackup_freq" data-instant="features:autobackup_freq" style="height:36px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);font-size:13px;padding:0 10px;max-width:240px">'
         . '<option value="daily"' . ((string)$c['freq'] !== 'weekly' ? ' selected' : '') . '>每天</option>'
         . '<option value="weekly"' . ((string)$c['freq'] === 'weekly' ? ' selected' : '') . '>每周</option>'
         . '</select></div></div>'
@@ -271,9 +271,9 @@ function feat_versions_admin_html(string $type, string $id): void {
 function feat_friendfeed_admin_html(): void {
     $on = (string)(feat_load()['friendfeed_enabled'] ?? '1') === '1';
     echo '<div class="panel" style="margin-top:16px"><div class="ptop"><h2>友链最新动态</h2></div>'
-        . '<p class="hint">开启后在首页友链区下方显示友链站点最新文章（RSS，缓存 6 小时）。</p>'
+        . '<p class="hint">开启后在首页友链区下方显示友链站点最新文章（RSS，缓存 6 小时）。开关切换后自动保存。</p>'
         . '<form method="post"><input type="hidden" name="do" value="friendfeed_toggle"><input type="hidden" name="p" value="friendapps">'
         . '<label class="bk-check" style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2);margin-bottom:12px">'
-        . '<input type="checkbox" name="friendfeed_enabled" value="1"' . ($on ? ' checked' : '') . '> 显示友链最新动态</label>'
-        . '<button class="mini primary" type="submit">保存</button></form></div>';
+        . '<input type="checkbox" name="friendfeed_enabled" value="1" data-instant="features:friendfeed_enabled"' . ($on ? ' checked' : '') . '> 显示友链最新动态</label>'
+        . '</form></div>';
 }

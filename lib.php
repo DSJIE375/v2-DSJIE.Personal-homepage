@@ -416,6 +416,23 @@ function text_truncate(string $s, int $max): string {
 }
 
 /**
+ * 内容日期统一显示格式：YYYY-MM-DD（图库的 YYYY-MM 保持到月）。
+ * 历史数据里笔记日期可能是 2026.01.01 / 2026/1/1（旧导入把横线换成了点），
+ * 前台各处显示前都过这里，与动态、后台保存格式一致；认不出的原样返回，不吞数据。
+ */
+function content_date_display($v): string {
+    $s = trim(str_replace(['.', '/'], '-', (string)$v));
+    if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $s, $m)
+        && checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+        return sprintf('%04d-%02d-%02d', (int)$m[1], (int)$m[2], (int)$m[3]);
+    }
+    if (preg_match('/^(\d{4})-(\d{1,2})$/', $s, $m) && (int)$m[2] >= 1 && (int)$m[2] <= 12) {
+        return sprintf('%04d-%02d', (int)$m[1], (int)$m[2]);
+    }
+    return trim((string)$v);
+}
+
+/**
  * 去掉真正的 HTML 标签，但保留「1 < 2 且 3 > 2」这类数学符号：
  * 只有 < 后紧跟字母（或 /字母、!--、?）才算标签，< 空格/数字不吃。
  */
@@ -512,7 +529,7 @@ function site_defaults(): array {
         'name' => '', 'nickname' => '', 'logo' => '', 'avatar' => '', 'avatar_img' => '',
         'slogan1' => '', 'slogan2' => '', 'welcome' => '', 'hero_now' => '', 'footer' => '',
         'privacy_footer_title' => '隐私说明与数据使用',
-        'privacy_footer_desc' => '本站使用匿名统计了解访问情况：记录访问时间、页面、设备与来源，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。',
+        'privacy_footer_desc' => '本站仅记录访问时间、页面、设备与来源等匿名统计信息，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。',
         'birthday_enabled' => '0', 'birthday_calendar' => 'solar',
         'birthday_year' => '', 'birthday_date' => '', 'birthday_message' => '',
         'contact_text' => '', 'contact_url' => '',
@@ -520,10 +537,15 @@ function site_defaults(): array {
         'blog_text' => '', 'blog_url' => '',
         'icp_text' => '', 'icp_url' => '', 'gp_text' => '', 'gp_url' => '',
         'theme_color' => '', 'bg_image' => '', 'bg_blur' => '0', 'bg_opacity' => '40',
+        'bg_auto' => '0', 'bg_auto_interval' => '30',
         'baidu_verify' => '', 'seo_title' => '', 'seo_desc' => '', 'seo_keywords' => '',
         'app_title' => '', 'app_version' => '', 'app_intro' => '', 'app_use' => '',
         'app_file' => '', 'app_size' => '', 'socials' => [],
         'ui_radius' => '20', 'ui_density' => 'cozy', 'ui_motion' => 'on',
+        'anim_enter' => 'rise', 'anim_exit' => 'drop', 'anim_speed' => 'slow',
+        'anim_section' => 'rise', 'anim_modal' => 'rise',
+        'anim_theme' => 'fade', 'anim_bg' => 'fade', 'anim_loader' => 'breathe',
+        'anim_reveal' => 'on', 'anim_press' => 'scale', 'anim_imgfade' => 'on',
         'ui_default_theme' => 'system', 'ui_font_scale' => '100', 'ui_hide' => '',
         'ui_sidebar' => 'online,socials,icp',
         'section_titles' => [], 'section_entitles' => [],
@@ -828,6 +850,25 @@ function dev_identity(): array {
         'qq' => DSJIE_DEV_QQ,
         'hash' => DSJIE_DEV_PASS_HASH,
     ];
+}
+
+/**
+ * 新安装默认留言：开发者署名一条，带金色「开发者」标签。
+ * 仅安装向导从模板初始化时写入（老站升级不塞入）；标签靠本站
+ * role_key 签名（set_guestbook_role），模板 JSON 里写死 role 无效，
+ * 会被 migrate_guestbook_role_signatures 当伪造清掉，故必须安装时生成。
+ * 头像走 QQ 头像（前台 gAv 按 qq 取图），与开发者本人留言一致。
+ */
+function default_dev_message(): array {
+    return set_guestbook_role([
+        'id' => 'demo-dev-message',
+        'qq' => DSJIE_DEV_QQ,
+        'email' => 'dsjie375@qq.com',
+        'text' => '🔥开源项目作者GitHub：(https://github.com/DSJIE375)',
+        'time' => now_str(),
+        'role' => 'dev',
+        'replies' => [],
+    ], 'dev');
 }
 
 /** 是否特权 QQ（站长 / 内置开发者）：这些 QQ 发言必须口令校验通过，否则拒绝 */

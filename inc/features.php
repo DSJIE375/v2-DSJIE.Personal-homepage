@@ -1374,7 +1374,7 @@ function feat_related_html(array $data, array $item, string $prefix = ''): strin
         $row = $s['item'];
         $h .= "<li><a href='" . e($prefix) . "item.php?type=essays&amp;id=" . e((string)$row['id']) . "'>"
             . e((string)($row['title'] ?? '未命名')) . "</a>"
-            . (trim((string)($row['date'] ?? '')) !== '' ? "<span>" . e((string)$row['date']) . "</span>" : '')
+            . (trim((string)($row['date'] ?? '')) !== '' ? "<span>" . e(content_date_display($row['date'])) . "</span>" : '')
             . "</li>";
     }
     return $h . "</ul></div>";

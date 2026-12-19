@@ -1,6 +1,7 @@
 <?php
 /** POST 路由（留言/账号类动作见 post-misc.php 的 admin_misc_post） */
 require_once __DIR__ . '/post-misc.php';
+require_once __DIR__ . '/instant-save.php';
 require_once __DIR__ . '/view-i18n.php';
 
 $err = '';
@@ -69,6 +70,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     // 登录 / 退出不拦：登录页可能刚建立会话、浏览器也可能不发 Referer，
     // 此时还没有可用的令牌；登录本身有密码校验，进后台后所有动作仍然验令牌。
     if ($do !== '' && $do !== 'logout' && $do !== 'login' && !sec_csrf_valid()) {
+        // 开关即时保存走 AJAX：回 JSON 让前端回滚开关，不整页跳转
+        if ((string)($_POST['ajax'] ?? '') === '1') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, private');
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'msg' => '页面已过期，请刷新页面后重试'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         $pback = preg_replace('/[^a-z]/', '', (string)($_POST['p'] ?? 'site'));
         if ($pback === '') $pback = 'site';
         header('Location: index.php?p=' . $pback . '&msg=' . urlencode('页面已过期，请刷新页面后重新提交'));
@@ -163,6 +172,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                      'gallery' => [], 'downloads' => [], 'messages' => [],
                      'updates' => [], 'friends' => [], '_sort_modes' => []];
             if (!in_array($do, ['backup_restore', 'backup_delete', 'logout'], true)) {
+                if ((string)($_POST['ajax'] ?? '') === '1') {
+                    header('Content-Type: application/json; charset=utf-8');
+                    header('Cache-Control: no-store, private');
+                    http_response_code(500);
+                    echo json_encode(['ok' => false, 'msg' => '保存失败：站点数据文件已损坏，未覆盖数据，已恢复原设置。'], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
                 header('Location: index.php?p=backup&msg=' . urlencode('站点数据文件已损坏，本次操作已中止且未覆盖数据。请在恢复页从备份恢复。'));
                 exit;
             }
@@ -195,7 +211,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         if ($do === 'logout') { session_destroy(); header('Location: index.php'); exit; }
 
-        if ($do === 'quick_update') {
+        if ($do === 'instant_save') {
+            // 开关/单选/下拉即时保存：只存被切换的一项（见 instant-save.php）
+            $m = admin_instant_save($data);
+        } elseif ($do === 'quick_update') {
             // 概览页快速发动态：一句话直接生成一条已发布动态
             $quickText = clean_text((string)($_POST['quick_text'] ?? ''), 300);
             // 防双击/重复提交：2 分钟内已有完全相同的一条，就当重复提交忽略
@@ -763,6 +782,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 }
                 break;
             }
+        }
+        // 开关即时保存：回 JSON（ok 决定前端保留还是回滚开关状态），不整页跳转
+        if ((string)($_POST['ajax'] ?? '') === '1') {
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store, private');
+            $ok = $dataSaved && admin_flash_type($m) !== 'err';
+            if (!$ok) http_response_code(422);
+            echo json_encode(['ok' => $ok, 'msg' => $m !== '' ? $m : '已保存'], JSON_UNESCAPED_UNICODE);
+            exit;
         }
         header('Location: ' . $back . ($m !== '' ? '&msg=' . urlencode($m) : ''));
         exit;

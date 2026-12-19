@@ -256,6 +256,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
     if ($err === '') {
         // 3) 内容数据：无则从模板初始化；有则只改站点名等表单项，不动既有内容
         $j = null;
+        $fromTemplate = false;
         if (is_file(DATA_FILE)) {
             try {
                 $j = DsjieStorage::readJson(DATA_FILE, []);
@@ -270,6 +271,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
                 $raw = (string)@file_get_contents($tpl);
                 $j = json_decode(DsjieStorage::stripPrefix($raw), true);
                 if (!is_array($j)) $j = [];
+                $fromTemplate = true;
             }
         }
         if ($err === '' && is_array($j)) {
@@ -286,6 +288,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $err === '') {
             if ($form['nick'] !== '') { $j['site']['nickname'] = $form['nick']; $j['site']['contact_text'] = '联系 ' . $form['nick'] . '.'; }
             if ($form['contact'] !== '') $j['site']['contact_url'] = $form['contact'];
             unset($j['site']['master_qq'], $j['site']['master_pwd']);
+            // 新装默认留言：开发者署名一条（带金色开发者标签，安装时按本站
+            // role_key 签名，时间为安装时间）。仅模板初始化时写入，老站
+            // 升级/重配不塞入；站长可在后台留言页删除。
+            if ($fromTemplate && empty($j['messages'])) {
+                $j['messages'] = [default_dev_message()];
+            }
             if (!DsjieStorage::writeJson(DATA_FILE, $j)) {
                 $err = '站点数据写入失败，请检查 data/ 目录权限。';
             }

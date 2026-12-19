@@ -12,19 +12,32 @@ function render_works(array $d): string {
         $link = safe_link_url((string)($w['link'] ?? ''), true);
         $tag = $link !== '' ? 'a' : 'div';
         $attr = $link !== '' ? " href='" . e($link) . "' target='_blank' rel='noopener'" : '';
-        $title = (string)($w['title'] ?? '');
+        $title = content_display_title($w);
         $pic = trim((string)($w['pic'] ?? ''));
         if (is_img_url($pic)) {
             $thumb = "<img src='" . e(media_thumb($pic, 640)) . "' alt='" . e($title) . "'" . media_img_attrs() . ">";
         } else {
             $thumb = '<span>' . e(mb_substr($title, 0, 1, 'UTF-8')) . '</span>';
         }
-        $pin = content_badges_html($w);
         $meta = meta_line_html($w, 'works', 'works');
+        // 技术栈与分类/标签去重（如 tech=PHP 且标签也有 PHP 时只显示一次）；为空不输出空框
+        $seen = [];
+        foreach (array_merge([(string)($w['cat'] ?? '')], preg_split('/[,，]/u', (string)($w['tags'] ?? '')) ?: []) as $s) {
+            $s = mb_strtolower(trim($s), 'UTF-8');
+            if ($s !== '') $seen[$s] = true;
+        }
+        $techParts = [];
+        foreach (preg_split('/[·・,，\/、|]+/u', (string)($w['tech'] ?? '')) ?: [] as $p) {
+            $p = trim($p);
+            if ($p === '' || isset($seen[mb_strtolower($p, 'UTF-8')])) continue;
+            $seen[mb_strtolower($p, 'UTF-8')] = true;
+            $techParts[] = $p;
+        }
+        $techHtml = $techParts ? "<span class='wtag'>" . e(implode(' · ', $techParts)) . "</span>" : '';
         $h .= "<{$tag} class='wcard' data-id='" . e((string)($w['id'] ?? '')) . "'{$attr}><div class='wthumb'>" . $thumb . "</div>"
-            . "<div class='winfo'><h3>" . $pin . e($title) . "</h3>"
+            . "<div class='winfo'><h3>" . content_title_html($w) . "</h3>"
             . "<p>" . e($w['desc'] ?? '') . "</p>"
-            . "<span class='wtag'>" . e($w['tech'] ?? '') . "</span>" . $meta . "</div></{$tag}>";
+            . $techHtml . $meta . "</div></{$tag}>";
     }
     if (!$hasItems) $h .= ui_section_empty('works');
     $h = fold_apply($h, 'wcard', 3);

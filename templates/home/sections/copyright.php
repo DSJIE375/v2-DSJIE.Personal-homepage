@@ -17,7 +17,7 @@ function render_copyright(array $d): string {
         $items = array_values(array_filter(array_map('trim', $items), static function ($item) {
             return $item !== '';
         }));
-        $items = array_reverse($items);
+        // 按站长填写的顺序展示，不倒序，避免跨行句子被拼成病句
         foreach ($items as $item) {
             $item = sanitize_simple_html($item);
             $boxes .= "<div class='copybox brand-watermark'><p>" . $item . '</p></div>';

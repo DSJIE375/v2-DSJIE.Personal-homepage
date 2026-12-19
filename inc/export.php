@@ -97,7 +97,7 @@ function export_markdown(string $type, array $rows): string {
     foreach ($rows as $row) {
         $title = (string)($row['title'] ?? $row['caption'] ?? $row['name'] ?? $row['text'] ?? '未命名');
         $out .= '## ' . $title . "\n\n";
-        if (!empty($row['date'])) $out .= '- 日期：' . $row['date'] . "\n";
+        if (!empty($row['date'])) $out .= '- 日期：' . content_date_display($row['date']) . "\n";
         if (!empty($row['tech'])) $out .= '- 技术栈：' . $row['tech'] . "\n";
         if (!empty($row['url'])) $out .= '- 链接：' . $row['url'] . "\n";
         if (!empty($row['tags'])) $out .= '- 标签：' . (is_array($row['tags']) ? implode(' / ', $row['tags']) : $row['tags']) . "\n";

@@ -44,7 +44,9 @@ function analyticsTrack(type,label,module){
   fetch('analytics.php',{method:'POST',headers:{'Content-Type':'application/json;charset=utf-8'},body:payload,keepalive:true}).catch(function(){});
 }
 function analyticsHeartbeat(){
-  if (document.visibilityState === 'hidden') return;
+  /* 切后台也发心跳（浏览器会放慢定时器，服务端窗口 150 秒兜底），
+     否则站长开着后台看时前台标签在后台，在线数恒为 0。预览模式不计。 */
+  if (window.__PREVIEW_MODE__ || /[?&]preview=/.test(location.search)) return;
   fetch('analytics.php',{method:'POST',headers:{'Content-Type':'application/json;charset=utf-8'},body:JSON.stringify({action:'heartbeat',visitor:analyticsVisitor}),cache:'no-store'})
     .then(function(r){return r.json();})
     .then(function(data){
@@ -58,6 +60,7 @@ try { pageSeen = sessionStorage.getItem('dsjie_analytics_page') === '1'; if (!pa
 if (!pageSeen) analyticsTrack('page_view','网站访问','site');
 analyticsHeartbeat();
 setInterval(analyticsHeartbeat,20000);
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') analyticsHeartbeat(); });
 document.addEventListener('click',function(e){
   var control = e.target && e.target.closest ? e.target.closest('button,a,[role="button"]') : null;
   if (!control || control.closest('.dbtn')) return;
@@ -292,7 +295,7 @@ function gMsgHTML(m){
   var reps = replies.length ? '<div class="greplies">'+visibleReplies.map(gReplyHTML).join('')+
     (replies.length > 3 ? '<button class="showmore foldbtn" type="button" data-replies-toggle data-message-id="'+gesc(m.id)+'" data-open="'+(openReplies ? '1' : '0')+'">'+
     (openReplies ? '收起回复' : '查看更多回复（还有 '+(replies.length - 3)+' 条）')+'</button>' : '')+'</div>' : '';
-  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号"><input class="gif remail" type="text" placeholder="你的邮箱"></div><textarea class="gif rtext" rows="2" maxlength="200" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（可选）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
+  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号"><input class="gif remail" type="text" placeholder="你的邮箱"></div><textarea class="gif rtext" rows="2" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（可选）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
 }
 /* 切板块/热更新保留草稿与阅读位置：表单值（不含密码）、展开的回复框、折叠展开状态、滚动位置，
    按板块 id 存内存里，回来时恢复。留言列表重绘（查看更多等）也走同一套，不冲回复草稿。 */
@@ -332,7 +335,7 @@ function restoreDrafts(root, state){
     if(box) box.classList.add('open');
   });
   var ta = root.querySelector('.gtext'), cnt = root.querySelector('.gcount');
-  if(ta && cnt) cnt.textContent = ta.value.length + ' / 200';
+  if(ta && cnt) cnt.textContent = (window.__dsjieGraphemes ? window.__dsjieGraphemes(ta.value).length : Array.from(ta.value).length) + ' / 200';
 }
 function captureSectionState(){
   var sec = SECTIONS[cur];
@@ -534,7 +537,37 @@ function drawRadar(){
   }, 1600);
 })();
 
+/* 动态正文超过 4 行时 CSS 截断带省略号（.tlbody p 的 line-clamp），
+   这里只给真正被截断的条目补「展开/收起」，没截断的不加按钮；
+   板块重渲染、折叠展开、窗口变窄后都要重新检查。 */
+function applyTlClamp(){
+  document.querySelectorAll('.tlbody p').forEach(function(p){
+    if (p.classList.contains('tl-open')) return;
+    var next = p.nextElementSibling;
+    if (next && next.classList.contains('tlmore')) return;
+    if (!p.getClientRects().length) return; /* 折叠隐藏中，展开时再查 */
+    if (p.scrollHeight <= p.clientHeight + 1) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tlmore';
+    b.textContent = '展开';
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', function(){
+      var open = p.classList.toggle('tl-open');
+      b.textContent = open ? '收起' : '展开';
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    p.after(b);
+  });
+}
+var tlResizeTimer = null;
+window.addEventListener('resize', function(){
+  clearTimeout(tlResizeTimer);
+  tlResizeTimer = setTimeout(applyTlClamp, 200);
+});
+
 function applyShowMore(){
+  applyTlClamp();
   [mainScroll].forEach(function(root){
     var sect = root.querySelector('.sect');
     if(!sect) return;
@@ -568,6 +601,7 @@ function toggleFoldSection(button){
     });
     button.setAttribute('data-open', '1');
     button.textContent = '收起';
+    applyTlClamp();
   } else {
     (button._hiddenItems || hiddenItems).forEach(function(el){
       el.classList.add('folded');
@@ -604,13 +638,13 @@ document.addEventListener('click', function(e){
   /* [data-gfold] 留言「查看更多」已由上面的监听处理（分页加载），这里不重复切换 */
 });
 
-function render(i){
+function render(i, forceTop){
   var target = ((i % N) + N) % N;
   var switching = target !== cur;
   if(switching) captureSectionState();
   cur = target;
   var s = SECTIONS[cur].html;
-  var sectionLabels = {about:'关于',works:'作品',essays:'笔记',gallery:'图库',updates:'动态',friends:'友链',downloads:'下载',guestbook:'留言',app:'App',year:'回顾',copyright:'版权'};
+  var sectionLabels = {about:'关于',works:'作品',essays:'笔记',gallery:'图库',updates:'动态',friends:'友链',downloads:'下载',guestbook:'留言',app:'App 下载',year:'回顾',copyright:'版权'};
   analyticsTrack('section_view',sectionLabels[SECTIONS[cur].id] || SECTIONS[cur].id,SECTIONS[cur].id);
   document.documentElement.setAttribute('data-section', SECTIONS[cur].id);
   mainScroll.innerHTML = s;mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");
@@ -665,8 +699,14 @@ function render(i){
   document.querySelectorAll('.prog .pd.on').forEach(function(a){ if(a.scrollIntoView) a.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'}); }); applyShowMore();
   var _w=document.querySelector('.window'); if(_w){ _w.scrollTop=0; _w.scrollLeft=0; } window.scrollTo(0,0); gPaint();if(typeof navPos==='function')navPos();if(typeof gup==='function')gup();
   drawRadar();
-  /* 回到之前看过的板块：恢复草稿与阅读位置（第一次来没有记录，保持顶部；同板块重渲染不恢复旧位置） */
-  if(switching) restoreSectionState(SECTIONS[cur].id);
+  /* 回到之前看过的板块：恢复草稿与阅读位置（第一次来没有记录，保持顶部；同板块重渲染不恢复旧位置）。
+     锚点直达（forceTop）例外：点 #about 就该落在标题处，不恢复上次滚到的技能区，
+     但草稿仍要恢复，所以只跳过滚动位置那一步。 */
+  if(switching && forceTop){
+    var _st = sectionState && sectionState[SECTIONS[cur].id];
+    if(_st) restoreDrafts(mainScroll, _st);
+    mainScroll.scrollTop = 0; if(winBody) winBody.scrollTop = 0;
+  } else if(switching) restoreSectionState(SECTIONS[cur].id);
 }
 
 function go(dir){
@@ -818,7 +858,7 @@ document.querySelectorAll('.navbtn').forEach(function(b){
 
 /* 随笔全文阅读器：点击卡片弹出整文 */
 var eReader = null;
-function eRp(){if(eReader){var sc=(eReader.scrollHeight>eReader.clientHeight+4)?eReader:eReader.querySelector(".epanel");if(sc){var m=sc.scrollHeight-sc.clientHeight;var w=(m>0)?Math.min(100,Math.max(0,sc.scrollTop/m*100)):100;var b=eReader.querySelector(".rbar i");if(b)b.style.width=w+"%";}}}function eClose(){if(eReader&&eReader.classList.contains("on")){eReader.classList.add("out");clearTimeout(eReader._ct);eReader._ct=setTimeout(function(){eReader.classList.remove("on","out");},200);}}function openEssay(title, date, html){
+function eRp(){if(eReader){var sc=(eReader.scrollHeight>eReader.clientHeight+4)?eReader:eReader.querySelector(".epanel");if(sc){var m=sc.scrollHeight-sc.clientHeight;var w=(m>0)?Math.min(100,Math.max(0,sc.scrollTop/m*100)):100;var b=eReader.querySelector(".rbar i");if(b)b.style.transform="scaleX("+(w/100)+")";}}}function eClose(){if(eReader&&eReader.classList.contains("on")){eReader.classList.add("out");clearTimeout(eReader._ct);eReader._ct=setTimeout(function(){eReader.classList.remove("on","out");},200);}}function openEssay(title, date, html){
   if(!eReader){
     eReader = document.createElement('div');
     eReader.className = 'ereader';
@@ -1111,8 +1151,36 @@ window.showToast = showToast;
 document.addEventListener('click', function(e){
   var b = e.target && e.target.closest && (e.target.closest('.contact'));
   if(!b) return;
-  var u = b.getAttribute('data-curl') || '';
-  if(u){ location.href = u; } else { showToast('链接暂未设置'); }
+  var u = (b.getAttribute('data-curl') || '').trim();
+  if(!u){ showToast('链接暂未设置'); return; }
+  /* mailto: 在没有邮件应用的设备上点了毫无反应：改复制邮箱并明确提示，
+     访客粘贴到任意邮箱即可联系；复制失败才回退到打开邮件应用。 */
+  var mail = u.match(/^mailto:([^?]+)/i);
+  if(mail){
+    var addr = mail[1];
+    try { addr = decodeURIComponent(addr); } catch(err) { /* 原样用 */ }
+    var copied = function(){ showToast('邮箱已复制：' + addr); };
+    var fallback = function(){
+      var ta = document.createElement('textarea');
+      ta.value = addr;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(err) { ok = false; }
+      ta.remove();
+      if(ok) copied();
+      else { showToast('联系邮箱：' + addr); location.href = u; }
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(addr).then(copied, fallback);
+    } else fallback();
+    return;
+  }
+  if(/^tel:/i.test(u)){ showToast('正在打开拨号…'); location.href = u; return; }
+  showToast('正在打开链接…');
+  setTimeout(function(){ location.href = u; }, 180);
 });
 
 var contentVersion = window.__CONTENT_VERSION || '';
@@ -1219,7 +1287,8 @@ function navPos(){
     if(active) put(box, active);
   });
 }
-window.addEventListener('scroll',function(){navPos();},true);
+/* 滑块在导航容器内随内容一起滚，滚动不改变相对位置，不再监听 scroll 逐帧读布局 */
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){navPos();});
 window.addEventListener('resize',function(){navPos();gup();});
 navPos();gup();
 /* v149: 双击首页标题(.dname) 新窗口进入后台入口 */
@@ -1239,6 +1308,7 @@ window.fsmx = function(b){
     b.setAttribute('data-open', '1');
     b.setAttribute('aria-expanded', 'true');
     b.textContent = '收起';
+    if (typeof applyTlClamp === 'function') applyTlClamp();
   } else {
     items.forEach(function(x){ x.classList.add('folded'); x.style.display = 'none'; });
     b.setAttribute('data-open', '0');

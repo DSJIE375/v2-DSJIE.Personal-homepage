@@ -86,7 +86,7 @@ if ($bodyHtml === '') $bodyHtml = '<p class="md-p">这条内容还没有正文�
 
 $tags = array_filter(array_map('trim', preg_split('/[,，]/u', (string)($item['tags'] ?? '')) ?: []));
 $cat = trim((string)($item['cat'] ?? ''));
-$date = trim((string)($item['date'] ?? ''));
+$date = content_date_display($item['date'] ?? '');
 $counts = like_counts($type);
 $likeCount = (int)($counts[$id] ?? 0);
 

@@ -339,26 +339,103 @@
       + '.ereader .ebody img,.md-body img,img.solo-cover').forEach(arm);
   }
   scan();
-  if (window.MutationObserver) new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true });
+  /* 全文档变更合并到每帧最多扫一次，避免切板块/动画期间反复全量 querySelectorAll 卡主线程 */
+  if (window.MutationObserver) {
+    var scanQueued = false;
+    new MutationObserver(function () {
+      if (scanQueued) return;
+      scanQueued = true;
+      requestAnimationFrame(function () { scanQueued = false; scan(); });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
 })();
 
-/* B4 留言字数计数：接近 200 上限变色提醒 */
+/* B4 留言字数计数：按字素簇计（emoji / 组合字符算 1 字，与服务端 clean_text 一致），
+   不用 textarea maxlength——它按 UTF-16 长度算，一个 emoji 会占 2 字。
+   接近 200 上限变色提醒，超限按字素簇截断（输入法组字中不截）。 */
 (function () {
+  function graphemes(s) {
+    s = String(s || '');
+    if (window.Intl && Intl.Segmenter) {
+      try {
+        return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), function (x) { return x.segment; });
+      } catch (e) { /* 回退到码点切分 */ }
+    }
+    return Array.from(s);
+  }
+  window.__dsjieGraphemes = graphemes;
   function bind() {
-    document.querySelectorAll('.gtext').forEach(function (ta) {
+    document.querySelectorAll('.gtext,.rtext').forEach(function (ta) {
       if (ta.dataset.countArmed) return;
       ta.dataset.countArmed = '1';
-      var box = ta.parentElement && ta.parentElement.querySelector('.gcount');
-      if (!box) return;
-      function upd() {
-        var n = ta.value.length;
+      ta.removeAttribute('maxlength');
+      var box = ta.classList.contains('gtext') && ta.parentElement
+        ? ta.parentElement.querySelector('.gcount') : null;
+      function upd(e) {
+        var parts = graphemes(ta.value);
+        if (parts.length > 200 && !(e && e.isComposing)) {
+          ta.value = parts.slice(0, 200).join('');
+          parts = graphemes(ta.value);
+        }
+        if (!box) return;
+        var n = parts.length;
         box.textContent = n + ' / 200';
         box.classList.toggle('warn', n >= 180);
         box.classList.toggle('full', n >= 200);
       }
-      ta.addEventListener('input', upd); upd();
+      ta.addEventListener('input', upd);
+      ta.addEventListener('compositionend', upd);
+      upd();
     });
   }
   bind();
   if (window.MutationObserver) new MutationObserver(bind).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+/* 滚动显现：视口下方卡片滚动进入时淡入上浮（装修中心「动画」/ Aa 可关）。
+   只给当前在视口下方的元素加隐藏类，无 JS/关闭时内容照常显示。 */
+(function () {
+  'use strict';
+  var d = document.documentElement;
+  function enabled() {
+    return d.getAttribute('data-anim-reveal') !== 'off' &&
+      d.getAttribute('data-motion') !== 'off' &&
+      !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  if (!window.IntersectionObserver) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting) {
+        en.target.classList.remove('reveal-wait');
+        en.target.classList.add('reveal-in');
+        io.unobserve(en.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -4% 0px' });
+  var SEL = '.scroll .wcard,.scroll .ecard,.scroll .gcell,.scroll .fcard,.scroll .gmsg,.scroll .yr-card,.scroll .app-card,.scroll .ctcard';
+  function arm(root) {
+    if (!enabled()) return;
+    (root || document).querySelectorAll(SEL).forEach(function (el) {
+      if (el.__revealArmed) return;
+      el.__revealArmed = true;
+      if (el.getBoundingClientRect().top > window.innerHeight * 0.92) {
+        el.classList.add('reveal-wait');
+        io.observe(el);
+      }
+    });
+  }
+  function boot() {
+    arm(document);
+    var sc = document.querySelector('.scroll');
+    if (sc && window.MutationObserver) {
+      var queued = false;
+      new MutationObserver(function () {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(function () { queued = false; arm(sc); });
+      }).observe(sc, { childList: true });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();

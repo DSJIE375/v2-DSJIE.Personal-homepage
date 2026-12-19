@@ -69,6 +69,21 @@ $ui = [
     'radius' => (string)($s['ui_radius'] ?? '20'),
     'density' => (string)($s['ui_density'] ?? 'cozy'),
     'motion' => (string)($s['ui_motion'] ?? 'on'),
+    // 动画（装修中心「动画」区）：白名单校验，非法值回默认；访客 Aa 自选在 theme-init.js 覆盖
+    'anim_enter' => in_array((string)($s['anim_enter'] ?? ''), ['rise', 'fade', 'zoom', 'slide', 'none'], true) ? (string)$s['anim_enter'] : 'rise',
+    'anim_exit' => in_array((string)($s['anim_exit'] ?? ''), ['drop', 'fade', 'zoom', 'slide', 'none'], true) ? (string)$s['anim_exit'] : 'drop',
+    'anim_speed' => in_array((string)($s['anim_speed'] ?? ''), ['slow', 'normal', 'fast'], true) ? (string)$s['anim_speed'] : 'slow',
+    'anim_section' => in_array((string)($s['anim_section'] ?? ''), ['rise', 'fade', 'zoom', 'slide', 'none'], true) ? (string)$s['anim_section'] : 'rise',
+    'anim_modal' => in_array((string)($s['anim_modal'] ?? ''), ['rise', 'fade', 'zoom', 'slide', 'none'], true) ? (string)$s['anim_modal'] : 'rise',
+    'anim_theme' => in_array((string)($s['anim_theme'] ?? ''), ['fade', 'none'], true) ? (string)$s['anim_theme'] : 'fade',
+    'anim_bg' => in_array((string)($s['anim_bg'] ?? ''), ['fade', 'none'], true) ? (string)$s['anim_bg'] : 'fade',
+    'anim_loader' => in_array((string)($s['anim_loader'] ?? ''), ['breathe', 'bar', 'skeleton', 'spinner', 'none'], true) ? (string)$s['anim_loader'] : 'breathe',
+    'anim_reveal' => in_array((string)($s['anim_reveal'] ?? ''), ['on', 'off'], true) ? (string)$s['anim_reveal'] : 'on',
+    'anim_press' => in_array((string)($s['anim_press'] ?? ''), ['scale', 'opacity', 'none'], true) ? (string)$s['anim_press'] : 'scale',
+    'anim_imgfade' => in_array((string)($s['anim_imgfade'] ?? ''), ['on', 'off'], true) ? (string)$s['anim_imgfade'] : 'on',
+    'bg_auto' => ((string)($s['bg_auto'] ?? '0') === '1') ? '1' : '0',
+    'bg_auto_interval' => (string)max(10, min(600, (int)($s['bg_auto_interval'] ?? 30))),
+    'bg_image' => trim((string)($s['bg_image'] ?? '')),
     'font_scale' => (string)($s['ui_font_scale'] ?? '100'),
     'default_theme' => (string)($s['ui_default_theme'] ?? 'system'),
 ];
@@ -222,7 +237,7 @@ foreach ((array)($s['socials'] ?? []) as $it) {
 $themetog = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4-1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/></svg>";
 $first = mb_substr((string)$s['name'], 0, 1, 'UTF-8');/* v154.2: 首屏「最近在做」状态行 + 品牌强调色（设置了 theme_color 时 accent 跟随主色派生） */
 $hero_now = trim((string)($s['hero_now'] ?? ''));
-$hero_now_html = $hero_now !== '' ? '<p class="hnow"><b>最近在做：</b>' . e($hero_now) . '</p>' : '';$accHex = '';
+$hero_now_html = $hero_now !== '' ? '<p class="hnow"><b>最近在做：</b><span class="hnow-text">' . e($hero_now) . '</span></p>' : '';$accHex = '';
 if (preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $tc)) {
     $accHex = strlen($tc) === 4 ? '#' . $tc[1] . $tc[1] . $tc[2] . $tc[2] . $tc[3] . $tc[3] : $tc;
 } elseif (preg_match('/^[0-9a-fA-F]{6}$/', $raw)) {

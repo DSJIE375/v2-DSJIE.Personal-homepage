@@ -121,7 +121,7 @@ function field_input(array $f, string $v, array $ctx = []): void {
     elseif ($t === 'secret') echo '<input name="' . e($key) . '" type="password" value="" autocomplete="new-password" placeholder="留空保持当前值" data-no-autosave="1">';
     elseif ($t === 'static') echo '<input value="' . e($v) . '" readonly aria-readonly="true" data-no-autosave="1">';
     elseif ($t === 'select') {
-        echo '<select name="' . e($key) . '">';
+        echo '<select name="' . e($key) . '"' . (!empty($ctx['instant']) ? ' data-instant="site:' . e($key) . '"' : '') . '>';
         foreach (($f['options'] ?? []) as $option) {
             $selected = (string)($option['value'] ?? '') === $v ? ' selected' : '';
             echo '<option value="' . e($option['value'] ?? '') . '"' . $selected . '>' . e($option['label'] ?? '') . '</option>';
@@ -174,7 +174,7 @@ function field_input(array $f, string $v, array $ctx = []): void {
 function media_picker_html(array $data): void {
     // 选图面板只列图片（媒体库现在含音乐/歌词/文件等，不能混进来）
     $rows = array_values(array_filter(admin_media_list($data), static function ($r) {
-        return ($r['kind'] ?? 'image') === 'image';
+        return ($r['kind'] ?? 'image') === 'image' && empty($r['external']) && empty($r['missing']);
     }));
     echo '<div class="media-picker" hidden><div class="media-picker-head"><b>从媒体库选图</b>'
         . '<button type="button" class="mini media-picker-close">关闭</button></div>';
@@ -227,9 +227,9 @@ function view_list(string $t, array $defs, array $rows): void {
     if ($sortable) {
         echo '<form method="post" class="sortmode"><input type="hidden" name="do" value="save_sort_mode">'
            . '<input type="hidden" name="p" value="' . e($t) . '"><input type="hidden" name="type" value="' . e($t) . '">'
-           . '<label>前台排序 <select name="sort_mode"><option value="date"' . ($mode === 'date' ? ' selected' : '') . '>最新日期优先</option>'
+           . '<label>前台排序 <select name="sort_mode" data-instant="sort:' . e($t) . '" data-instant-reload="1"><option value="date"' . ($mode === 'date' ? ' selected' : '') . '>最新日期优先</option>'
            . '<option value="manual"' . ($mode === 'manual' ? ' selected' : '') . '>手动排序</option></select></label>'
-           . '<button class="mini" type="submit">保存排序</button><small>置顶最前，其次精选；手动模式可用上下按钮调整。</small></form>';
+           . '<small>切换后自动保存。置顶最前，其次精选；手动模式可用上下按钮调整。</small></form>';
     }
     if (!$rows) {
         $emptyHints = [
@@ -282,7 +282,9 @@ function view_list(string $t, array $defs, array $rows): void {
             } elseif ($f['key'] === 'avatar' && preg_match('#^(https?:)?//#i', $v)) {
                 echo '<img class="thumb avth" src="' . e($v) . '" alt="" loading="lazy">';
             } else {
-                $text = mb_substr($v, 0, 80, 'UTF-8');
+                // 日期列与前台统一 YYYY-MM-DD；长文本截断带省略号（CSS 两行截断之外，80 字硬切也不能静默）
+                if ($f['key'] === 'date') $v = content_date_display($v);
+                $text = mb_substr($v, 0, 80, 'UTF-8') . (mb_strlen($v, 'UTF-8') > 80 ? '…' : '');
                 echo $text === '' ? '<span class="cell-empty">—</span>' : '<span class="cellclamp">' . e($text) . '</span>';
                 if ($f['key'] === 'tags' && $v !== '') {
                     $tags = array_filter(array_map('trim', preg_split('/[,，]/u', $v) ?: []));

@@ -157,15 +157,15 @@ function s_index(array $d, bool $preview = false): array {
     }
     foreach ((array)($d['essays'] ?? []) as $e) {
         if (in_array('essays', $hidden, true) || !is_array($e) || s_unpublished($e)) continue;
-        $push('essays', '笔记', (string)($e['id'] ?? ''), (string)($e['title'] ?? ''), (string)($e['date'] ?? ''), (string)($e['excerpt'] ?? '') . ' ' . (string)($e['content'] ?? ''));
+        $push('essays', '笔记', (string)($e['id'] ?? ''), (string)($e['title'] ?? ''), content_date_display($e['date'] ?? ''), (string)($e['excerpt'] ?? '') . ' ' . (string)($e['content'] ?? ''));
     }
     foreach ((array)($d['gallery'] ?? []) as $g) {
         if (in_array('gallery', $hidden, true) || !is_array($g) || s_unpublished($g)) continue;
-        $push('gallery', '图库', (string)($g['id'] ?? ''), (string)($g['caption'] ?? '图片'), (string)($g['date'] ?? ''), '');
+        $push('gallery', '图库', (string)($g['id'] ?? ''), (string)($g['caption'] ?? '图片'), content_date_display($g['date'] ?? ''), '');
     }
     foreach ((array)($d['updates'] ?? []) as $u) {
         if (in_array('updates', $hidden, true) || !is_array($u) || s_unpublished($u)) continue;
-        $push('updates', '动态', (string)($u['id'] ?? ''), (string)($u['title'] ?? ''), (string)($u['date'] ?? ''), (string)($u['text'] ?? ''));
+        $push('updates', '动态', (string)($u['id'] ?? ''), (string)($u['title'] ?? ''), content_date_display($u['date'] ?? ''), (string)($u['text'] ?? ''));
     }
     foreach ((array)($d['friends'] ?? []) as $f) {
         if (in_array('friends', $hidden, true) || !is_array($f) || s_unpublished($f)) continue;

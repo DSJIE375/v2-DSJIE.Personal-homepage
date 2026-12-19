@@ -16,6 +16,26 @@
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 
+  /* 原地退出统计，不跳页打断浏览：
+     本机先写 dsjie_optout（localStorage + 一年 Cookie，与 privacy.php 口径一致，
+     home.js / analytics.php 都会尊重）并删匿名 ID，后续点击立刻停记；
+     服务端已记的对应事件再后台请求 privacy.php?optout=1 删除（复用原退出逻辑，
+     只发请求、不导航）。请求失败也不影响本机退出，下次在隐私页点退出可补删。 */
+  function optOutInPlace() {
+    var v = lsGet('dsjie_analytics_visitor');
+    lsSet('dsjie_optout', '1');
+    try { localStorage.removeItem('dsjie_analytics_visitor'); } catch (e) {}
+    try {
+      document.cookie = 'dsjie_optout=1; Max-Age=' + (86400 * 365) + '; Path=/; SameSite=Lax' +
+        (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (e) {}
+    var url = 'privacy.php?optout=1' + (v ? '&v=' + encodeURIComponent(v) : '');
+    try {
+      if (window.fetch) fetch(url, { credentials: 'same-origin', keepalive: true }).catch(function () {});
+    } catch (e) {}
+    if (typeof window.showToast === 'function') window.showToast('已退出匿名统计');
+  }
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;';
@@ -48,11 +68,7 @@
       bar.classList.remove('on');
       setTimeout(function () { if (bar.parentNode) bar.parentNode.removeChild(bar); }, 240);
       privacyBarOpen = false;
-      if (act === 'optout') {
-        var v = '';
-        try { v = localStorage.getItem('dsjie_analytics_visitor') || ''; } catch (e2) {}
-        location.href = 'privacy.php?optout=1' + (v ? '&v=' + encodeURIComponent(v) : '');
-      }
+      if (act === 'optout') optOutInPlace();
     });
   }
 

@@ -3,15 +3,38 @@
  *  结构覆盖：复制到 custom/overrides/sections/year.php 后修改（升级不覆盖）。
  *  生肖小动物由 assets/js/birthday.js 填进 [data-zodiac-slot]（与生日蛋糕同一套图）。 */
 
-/** 条目日期是否属于某年（date 字段可能是 2026-10-16 / 2026.10.16 / 2026-10） */
-function year_item_in_year(array $item, int $year): bool {
-    $d = trim((string)($item['date'] ?? ''));
-    return $d !== '' && (int)substr($d, 0, 4) === $year;
+/**
+ * 解析条目日期，返回 [年, 月, 日]（月/日可为 0 = 未标注），无法解析返回 null。
+ * 日期来源与前台排序同一口径（lib.php content_item_timestamp）：先 date，
+ * date 为空或无法解析时用 created_at，避免前台可见、回顾却漏计。
+ * 接受 2026 / 2026-10 / 2026.10.16 / 2026/10/16 / 2026年10月16日，
+ * 后面可带时间。月份或日期不存在（如 2026-13-01）视为未标注日期。
+ */
+function year_item_date_parts(array $item): ?array {
+    foreach (['date', 'created_at'] as $key) {
+        $d = trim((string)($item[$key] ?? ''));
+        if ($d === '') continue;
+        $d = str_replace(['年', '月'], '-', $d);
+        $d = str_replace('日', ' ', $d);
+        $d = str_replace(['.', '/'], '-', $d);
+        if (!preg_match('/^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:[\sT]|$)/', $d, $m)) continue;
+        $y = (int)$m[1];
+        $month = isset($m[2]) && $m[2] !== '' ? (int)$m[2] : 0;
+        $day = isset($m[3]) && $m[3] !== '' ? (int)$m[3] : 0;
+        if ($month !== 0 && ($month < 1 || $month > 12)) continue;
+        if ($day !== 0 && !checkdate($month, $day, $y)) continue;
+        return [$y, $month, $day];
+    }
+    return null;
 }
 
-/** 是不是未被改动的示例内容（与后台一键清示例同一口径：_sample 标记或已知 demo 条目） */
+/**
+ * 是不是示例内容：只认明确的 _sample 标记，不再凭 demo id + 示例标题推断，
+ * 免得站长把示例条目改成自己的内容（id/标题未变、标记已摘）后仍被误排除。
+ * 带标记但标题已改的，说明内容已被改过，同样按站长自己的内容计。
+ */
 function year_is_sample(string $type, array $item): bool {
-    if (!empty($item['_sample'])) return true;
+    if (empty($item['_sample'])) return false;
     $known = [
         'works'   => ['demo-work-1' => 'DSJIE 个人主页开源项目'],
         'essays'  => ['demo-essay-1' => '示例笔记'],
@@ -19,28 +42,24 @@ function year_is_sample(string $type, array $item): bool {
         'updates' => ['demo-update-1' => 'DSJIE 个人主页开源项目'],
     ];
     $id = (string)($item['id'] ?? '');
-    if ($id === '' || !isset($known[$type][$id])) return false;
-    $title = trim((string)($item['title'] ?? ($item['caption'] ?? '')));
-    return $title === $known[$type][$id];
+    if ($id !== '' && isset($known[$type][$id])) {
+        $title = trim((string)($item['title'] ?? ($item['caption'] ?? '')));
+        if ($title !== $known[$type][$id]) return false;
+    }
+    return true;
 }
 
 /**
- * 年度统计口径：只算本年、已到日期、不是示例的内容。
- * 日期写到未来（还没到的月份/日子）不算，免得回顾里出现「未来内容」；
- * 只写到年-月的，本月及以前算、未来月份不算。
+ * 年度统计口径：日期属于本年、不是示例的内容。
+ * 进入本函数的 $d 已由 setup.php 过滤掉草稿与定时未发布条目，
+ * 即与前台可见集合一致；日期写到本年未来月份的已发布内容前台可见，
+ * 回顾同样计入，不再单独排除。其他年份或未标注日期的不计入，
+ * 由 render_year 统计条数并在页面上标注，便于与前台总数核对。
  */
-function year_item_countable(string $type, array $item, int $year, bool $includeSample = false): bool {
-    if (!year_item_in_year($item, $year)) return false;
-    if (!$includeSample && year_is_sample($type, $item)) return false;
-    $d = str_replace(['.', '/'], '-', trim((string)($item['date'] ?? '')));
-    if (!preg_match('/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/', $d, $m)) {
-        return (int)substr($d, 0, 4) === $year; // 只有年份：本年就算
-    }
-    $month = (int)$m[2];
-    if ($month < 1 || $month > 12) return false;
-    $day = isset($m[3]) && $m[3] !== '' ? (int)$m[3] : 1;
-    if (!checkdate($month, $day, $year)) return false;
-    return sprintf('%04d-%02d-%02d', $year, $month, $day) <= date('Y-m-d');
+function year_item_countable(string $type, array $item, int $year): bool {
+    if (year_is_sample($type, $item)) return false;
+    $parts = year_item_date_parts($item);
+    return $parts !== null && $parts[0] === $year;
 }
 
 function render_year(array $d): string {
@@ -57,20 +76,24 @@ function render_year(array $d): string {
     $counts = [];
     $monthly = array_fill(1, 12, 0);
     $contentTotal = 0;
-    // 示例内容前台照常展示，但回顾统计不算它（免得分享长图里全是示例）；
-    // 被排除的条数记下来在页面上标注，免得和前台数对不上时一头雾水。
+    /* 前台可见的每条内容只归入一类，便于核对：
+       计入总数 / 示例内容未计入 / 其他年份或未标注日期未计入。
+       三者相加 = 前台可见的笔记+作品+图库+动态+留言总数。
+       只标注年份、未标注月份的计入总数，但无法归入每月柱状，
+       单独记 $noMonth 并在页面上标注，使柱状合计可核对。 */
     $sampleExcluded = 0;
+    $outsideScope = 0;
+    $noMonth = 0;
     foreach ($types as $type => $label) {
         $n = 0;
         foreach ((array)($d[$type] ?? []) as $item) {
             if (!is_array($item)) continue;
-            if (!year_item_countable($type, $item, $year)) {
-                if (year_is_sample($type, $item) && year_item_countable($type, $item, $year, true)) $sampleExcluded++;
-                continue;
-            }
+            if (year_is_sample($type, $item)) { $sampleExcluded++; continue; }
+            $parts = year_item_date_parts($item);
+            if ($parts === null || $parts[0] !== $year) { $outsideScope++; continue; }
             $n++;
-            $m = (int)substr(trim((string)$item['date']), 5, 2);
-            if ($m >= 1 && $m <= 12) $monthly[$m]++;
+            if ($parts[1] >= 1 && $parts[1] <= 12) $monthly[$parts[1]]++;
+            else $noMonth++;
         }
         $counts[$type] = $n;
         $contentTotal += $n;
@@ -78,16 +101,19 @@ function render_year(array $d): string {
 
     $msgCount = 0;
     foreach ((array)($d['messages'] ?? []) as $msg) {
+        // 待审核留言前台不可见，与 public_messages() 同一口径，不进入任何一类
         if (!is_array($msg) || (string)($msg['status'] ?? '') === 'pending') continue;
-        $t = trim((string)($msg['time'] ?? ''));
-        if ((int)substr($t, 0, 4) !== $year) continue;
-        $ts = strtotime($t);
-        if ($ts !== false && $ts > time()) continue; // 未来时间的留言不算
         if (!empty($msg['_sample'])) { $sampleExcluded++; continue; }
+        $parts = year_item_date_parts(['date' => (string)($msg['time'] ?? '')]);
+        if ($parts === null || $parts[0] !== $year) { $outsideScope++; continue; }
         $msgCount++;
+        if ($parts[1] >= 1 && $parts[1] <= 12) $monthly[$parts[1]]++;
+        else $noMonth++;
     }
-    // 总数 = 笔记+作品+图库+动态+留言，与下面卡片分项相加对齐（访问不算内容）
+    // 总数 = 笔记+作品+图库+动态+留言，与下面卡片分项相加对齐（访问不算内容，单独标注）
+    // 每月柱状含留言，与总数同一口径；仅未标注月份的 $noMonth 条不在柱状内。
     $total = $contentTotal + $msgCount;
+    $monthlyTotal = array_sum($monthly);
 
     // 访问：复用热力图的每日计数（现有 visits 日志聚合，不新增采集）
     $visits = 0;
@@ -128,6 +154,9 @@ function render_year(array $d): string {
        按空板块自动隐藏口径处理（关自动隐藏/预览时看到空状态盒）。 */
     if ($total === 0 && $visits === 0) {
         $desc = '今年暂无新内容。';
+        if ($outsideScope > 0) {
+            $desc .= '统计范围为 ' . $year . ' 年内容；其他年份或未标注日期的共 ' . $outsideScope . ' 条，未计入。';
+        }
         if ($sampleExcluded > 0) {
             $desc .= '统计不含示例内容（共 ' . $sampleExcluded . ' 条）。';
         }
@@ -151,17 +180,20 @@ function render_year(array $d): string {
         ['动态', $counts['updates'], '条'],
         ['留言', $msgCount, '条'],
     ];
-    if ($visits > 0) $cards[] = ['访问', $visits, '次'];
+    // 访问不是内容，不进卡片分项，单独标注，避免卡片合计与总数对不上
     $h .= "<div class='yr-cards'>";
     foreach ($cards as $c) {
         $h .= "<div class='yr-card'><b>" . (int)$c[1] . "</b><span>" . e($c[0]) . ' · ' . e($c[2]) . "</span></div>";
     }
     $h .= "</div>";
+    if ($outsideScope > 0) {
+        $h .= "<p class='yr-note'>统计范围为 " . $year . " 年内容；其他年份或未标注日期的共 " . $outsideScope . " 条，未计入。</p>";
+    }
     if ($sampleExcluded > 0) {
         $h .= "<p class='yr-note'>统计不含示例内容（共 " . $sampleExcluded . " 条）。</p>";
     }
 
-    if ($contentTotal > 0) {
+    if ($monthlyTotal > 0) {
         $max = max(1, max($monthly));
         $h .= "<div class='yr-block'><div class='yr-block-t'>每月更新</div><div class='yr-bars'>";
         for ($m = 1; $m <= 12; $m++) {
@@ -170,6 +202,9 @@ function render_year(array $d): string {
                 . "<i style='height:" . max(4, $pct) . "%'></i><span>" . $m . "</span></div>";
         }
         $h .= "</div></div>";
+        if ($noMonth > 0) {
+            $h .= "<p class='yr-note'>另有 " . $noMonth . " 条未标注月份，未计入每月统计。</p>";
+        }
     }
 
     if ($hot) {
@@ -181,8 +216,10 @@ function render_year(array $d): string {
         $h .= "</ol></div>";
     }
 
-    if ($busyDay !== '' && $busyN > 0) {
-        $h .= "<p class='yr-note'>访问最多：" . e($busyDay) . "，共 " . $busyN . " 次访问。</p>";
+    if ($visits > 0 && $busyDay !== '' && $busyN > 0) {
+        $h .= "<p class='yr-note'>今年访问共 " . $visits . " 次；访问最多：" . e($busyDay) . "，共 " . $busyN . " 次。</p>";
+    } elseif ($visits > 0) {
+        $h .= "<p class='yr-note'>今年访问共 " . $visits . " 次。</p>";
     }
     if ($total === 0) {
         $h .= "<p class='yr-note'>今年暂无新内容。</p>";

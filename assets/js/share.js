@@ -33,7 +33,7 @@
   function wrapLines(ctx, text, maxWidth, maxLines) {
     var raw = String(text || '').replace(/\s+/g, ' ').trim();
     if (!raw) return [];
-    var tokens = raw.match(/[A-Za-z0-9][A-Za-z0-9._~%+-]*|\s+|./g) || [];
+    var tokens = raw.match(/[A-Za-z0-9]+|[._~%+\-/?&=#:@]+|\s+|./g) || [];
     var lines = [], line = '';
     function pushLine() { if (line.trim()) lines.push(line.trim()); line = ''; }
     for (var i = 0; i < tokens.length; i++) {
@@ -153,36 +153,41 @@
     ctx.fillText(label, W - PAD - labelW / 2, logoY + 52);
     ctx.textAlign = 'left';
 
-    // 先量好各段行数，再把标题/摘要/日期整块在中间区域垂直居中，
-    // 内容短时也不会全挤在上半截、下面留一大片空白。
+    // 先量好各段行数。内容面板占满标题区以下到卡片底部，
+    // 短内容时下半截也不留一大片空白；链接收进面板底部的链接框。
     ctx.font = '700 82px ' + font;
     var titleLines = wrapLines(ctx, current.title || T('未命名'), W - PAD * 2, 3);
     ctx.font = '40px ' + font;
     var descLines = current.desc ? wrapLines(ctx, current.desc, W - PAD * 2, 4) : [];
-    // 链接完整换行显示（最多 3 行），不再一行截断加省略号
-    ctx.font = '600 32px ' + font;
+    // 长链接按 / ? & 等分隔符分段换行（wrapLines 的分词），字号随长度收一档
     var linkText = current.url.replace(/^https?:\/\//, '');
-    var linkLines = wrapLines(ctx, linkText, W - PAD * 2, 3);
+    var linkFont = linkText.length > 92 ? 27 : (linkText.length > 64 ? 29 : 32);
+    var linkLineH = linkFont + 14;
+    ctx.font = '600 ' + linkFont + 'px ' + font;
+    var linkLines = wrapLines(ctx, linkText, W - PAD * 2 - 56, 4);
     if (!linkLines.length) linkLines = [linkText];
 
-    // 底部：分隔线 + 提示 + 链接，高度随链接行数走
-    var linkLastY = H - 76;
-    var linkFirstY = linkLastY - (linkLines.length - 1) * 46;
-    var dividerY = linkFirstY - 112;
-
+    var panelTop = 268, panelBottom = H - 76;
+    var linkBoxH = 58 + linkLines.length * linkLineH + 34;
+    var linkBoxY = panelBottom - 44 - linkBoxH;
     var blockH = 54 + titleLines.length * 108
       + (descLines.length ? 30 + descLines.length * 66 : 0)
       + (current.date ? 66 : 0);
-    var areaTop = 268, areaBottom = dividerY - 64;
-    var y = areaTop + Math.max(0, (areaBottom - areaTop - blockH) / 2);
+    var contentTop = panelTop + 58;
+    var contentBottom = linkBoxY - 44;
+    var y = contentTop + Math.max(0, Math.min(96, (contentBottom - contentTop - blockH) / 2));
 
-    // 内容块垫一块浅色圆角面板，短内容时中间也不显得空荡荡
+    // 内容面板填满中间区域，短内容时也不显得空荡荡
     ctx.save();
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = tint;
-    roundRect(ctx, PAD - 36, y - 56, W - (PAD - 36) * 2, blockH + 112, 36);
+    roundRect(ctx, PAD - 36, panelTop, W - (PAD - 36) * 2, panelBottom - panelTop, 36);
     ctx.fill();
     ctx.restore();
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 2;
+    roundRect(ctx, PAD - 36, panelTop, W - (PAD - 36) * 2, panelBottom - panelTop, 36);
+    ctx.stroke();
 
     // 标题上方一小段主色短线（不是整宽色带）
     ctx.fillStyle = accent;
@@ -215,19 +220,24 @@
       ctx.fillText(current.date, PAD, y + 32);
     }
 
+    // 底部链接框：没有二维码时把链接本身做成明确入口，不只写一句「打开链接」
+    ctx.save();
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = bg;
+    roundRect(ctx, PAD, linkBoxY, W - PAD * 2, linkBoxH, 24);
+    ctx.fill();
+    ctx.restore();
     ctx.strokeStyle = border;
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(PAD, dividerY);
-    ctx.lineTo(W - PAD, dividerY);
+    roundRect(ctx, PAD, linkBoxY, W - PAD * 2, linkBoxH, 24);
     ctx.stroke();
     ctx.fillStyle = t3;
     ctx.font = '30px ' + font;
-    ctx.fillText(T('打开链接阅读全文'), PAD, linkFirstY - 56);
+    ctx.fillText(T('打开链接阅读全文'), PAD + 28, linkBoxY + 50);
     ctx.fillStyle = accent;
-    ctx.font = '600 32px ' + font;
+    ctx.font = '600 ' + linkFont + 'px ' + font;
     linkLines.forEach(function (line, i) {
-      ctx.fillText(line, PAD, linkFirstY + i * 46);
+      ctx.fillText(line, PAD + 28, linkBoxY + 58 + (i + 1) * linkLineH - 8);
     });
   }
 

@@ -19,20 +19,23 @@ function render_downloads(array $d): string {
                 $size = format_file_size($bytes);
             }
         }
+        $note = trim((string)preg_replace('/^[·•|｜:：\-–—]+\s*/u', '', $note));
         if ($size !== '') {
             $desc = $note;
-            if ($note !== '' && mb_strpos($note, '·') !== false) {
-                $desc = trim(mb_substr($note, mb_strpos($note, '·') + 1));
+            /* 说明里手写了大小（如「10.4 MB · 开源项目」）才剥掉大小段，
+               避免与自动读取的真实大小重复；普通说明含「·」时整句保留，
+               不能把「开源项目 · GitHub」的前半截吃掉。 */
+            if (preg_match('/^[\d.]+\s*(?:B|KB|MB|GB|TB)\s*[·•]\s*(.+)$/iu', $note, $m)) {
+                $desc = trim($m[1]);
             }
             $dsize = $size . ($desc !== '' ? ' · ' . $desc : '');
         } else {
             $dsize = $note;
         }
-        $pin = content_badges_html($f);
         $h .= "<div class='drow brand-watermark' data-id='" . e((string)($f['id'] ?? '')) . "'><div class='dinfo'>"
-            . "<span class='dname'>" . $pin . e($f['title'] ?? '') . '</span>'
+            . "<span class='dname'>" . content_title_html($f) . '</span>'
             . "<span class='dsize'>" . e($dsize) . '</span></div>'
-            . ($file !== '' ? "<button class='dbtn' type='button' data-url='" . e($file) . "' data-name='" . e($f['title'] ?? '') . "'>下载</button>" : '<span class="dwait">敬请期待</span>') . '</div>';
+            . ($file !== '' ? "<button class='dbtn' type='button' data-url='" . e($file) . "' data-name='" . e(content_display_title($f)) . "'>下载</button>" : '<span class="dwait">敬请期待</span>') . '</div>';
     }
     if (!$hasItems) $h .= ui_section_empty('downloads');
     $h = fold_apply($h, 'drow', 5);

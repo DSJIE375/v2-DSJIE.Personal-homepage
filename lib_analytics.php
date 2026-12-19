@@ -8,6 +8,10 @@ if (PHP_SAPI !== 'cli' && isset($_SERVER['SCRIPT_FILENAME'])
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/lib_visits.php';
 
+/** 在线判定窗口（秒）：心跳 20 秒一次，手机切后台定时器会被系统放慢，
+ *  窗口太短会恒为 0；前台/后台共用此口径。 */
+define('ANALYTICS_ONLINE_WINDOW', 150);
+
 function analytics_valid_visitor(string $visitor): bool {
     return (bool)preg_match('/^[a-f0-9]{32}$/', $visitor);
 }
@@ -54,7 +58,7 @@ function analytics_online_update(string $visitor): int {
     if (!is_array($online)) $online = [];
     $now = time();
     foreach ($online as $id => $lastSeen) {
-        if (!is_numeric($lastSeen) || (int)$lastSeen < $now - 65) unset($online[$id]);
+        if (!is_numeric($lastSeen) || (int)$lastSeen < $now - ANALYTICS_ONLINE_WINDOW) unset($online[$id]);
     }
     $online[$visitor] = $now;
     $json = json_encode($online, JSON_UNESCAPED_SLASHES);
@@ -74,7 +78,7 @@ function analytics_online_count(): int {
     $raw = preg_replace('/^<\?php exit;\/\//', '', (string)$raw);
     $online = json_decode($raw, true);
     if (!is_array($online)) return 0;
-    $cutoff = time() - 65;
+    $cutoff = time() - ANALYTICS_ONLINE_WINDOW;
     $count = 0;
     foreach ($online as $lastSeen) {
         if (is_numeric($lastSeen) && (int)$lastSeen >= $cutoff) $count++;

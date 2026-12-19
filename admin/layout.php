@@ -157,8 +157,28 @@ foreach ($navGroups as $entries) {
     }
 }
 
+/* 动画属性（装修中心统一管理，后台与前台同一套）：白名单校验后输出到 <html> */
+$__animAttrs = '';
+foreach ([
+    'anim_enter' => ['rise', 'fade', 'zoom', 'slide', 'none'],
+    'anim_exit' => ['drop', 'fade', 'zoom', 'slide', 'none'],
+    'anim_speed' => ['slow', 'normal', 'fast'],
+    'anim_section' => ['rise', 'fade', 'zoom', 'slide', 'none'],
+    'anim_modal' => ['rise', 'fade', 'zoom', 'slide', 'none'],
+    'anim_theme' => ['fade', 'none'], 'anim_bg' => ['fade', 'none'],
+    'anim_loader' => ['breathe', 'bar', 'skeleton', 'spinner', 'none'],
+    'anim_reveal' => ['on', 'off'], 'anim_press' => ['scale', 'opacity', 'none'],
+    'anim_imgfade' => ['on', 'off'],
+] as $__k => $__allow) {
+    $__v = (string)($s[$__k] ?? '');
+    $__def = ['anim_enter' => 'rise', 'anim_exit' => 'drop', 'anim_speed' => 'slow',
+              'anim_section' => 'rise', 'anim_modal' => 'rise'];
+    if (!in_array($__v, $__allow, true)) $__v = $__def[$__k] ?? $__allow[0];
+    $__animAttrs .= ' data-' . str_replace('_', '-', $__k) . '="' . e($__v) . '"';
+}
+if ((string)($s['ui_motion'] ?? 'on') === 'off') $__animAttrs .= ' data-motion="off"';
 header('Content-Type: text/html; charset=utf-8');
-echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--解除QQ空间限制图片外链-->'
+echo '<!DOCTYPE html><html lang="zh-CN"' . $__animAttrs . '><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><!--解除QQ空间限制图片外链-->'
    . '<meta name="referrer" content="never">'
    . '<title>' . e($moduleLabel) . ' · 后台 · ' . e($s['name']) . '</title>'
    . '<script>(function(){var m=null;try{m=localStorage.getItem("dsjie_theme")}catch(e){}var d=m==="dark"||(m!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.setAttribute("data-theme",d?"dark":"light");})();</script>'
@@ -212,15 +232,14 @@ echo '<div class="fav-panel" id="favPanel" hidden>'
 /* 手机端菜单：与桌面同一套 7 组导航 */
 echo '<div class="mmenu-panel">';
 foreach ($navGroups as $group => $entries) {
-    $visible = array_filter($entries, static function ($en) use ($hiddenModules) {
-        return !in_array($en[0], $hiddenModules, true);
-    });
-    if (!$visible) continue;
-    echo '<div class="admin-nav-group">' . e($group) . '</div>';
-    foreach ($visible as $en) {
+    $anyVisible = false;
+    foreach ($entries as $en) if (!in_array($en[0], $hiddenModules, true)) $anyVisible = true;
+    echo '<div class="admin-nav-group"' . ($anyVisible ? '' : ' style="display:none"') . '>' . e($group) . '</div>';
+    foreach ($entries as $en) {
         [$key, $label] = [$en[0], $en[1]];
         $anchor = $en[2] ?? '';
-        echo '<a class="mitem' . ($key === $pnow && $anchor === '' ? ' on' : '') . '" href="index.php?p=' . $key . ($anchor !== '' ? '#' . $anchor : '') . '" data-p="' . $key . '" data-anchor="' . e($anchor) . '">'
+        $modHidden = in_array($key, $hiddenModules, true);
+        echo '<a class="mitem' . ($key === $pnow && $anchor === '' ? ' on' : '') . '" href="index.php?p=' . $key . ($anchor !== '' ? '#' . $anchor : '') . '" data-p="' . $key . '" data-anchor="' . e($anchor) . '"' . ($modHidden ? ' style="display:none"' : '') . '>'
             . '<span>' . e($label) . '</span>' . admin_nav_badge($key, $pendingMsgCount, $pendingFriendCount) . '</a>';
     }
 }
@@ -231,16 +250,15 @@ echo '</div>';
 echo '<div class="winbody">'
    . '<nav class="navcol" aria-label="后台导航"><div class="navlogo">' . logo_markup($s, '../') . '</div><div class="navitems">';
 foreach ($navGroups as $group => $entries) {
-    $visible = array_filter($entries, static function ($en) use ($hiddenModules) {
-        return !in_array($en[0], $hiddenModules, true);
-    });
-    if (!$visible) continue;
-    echo '<div class="navgroup-title">' . e($group) . '</div>';
-    foreach ($visible as $en) {
+    $anyVisible = false;
+    foreach ($entries as $en) if (!in_array($en[0], $hiddenModules, true)) $anyVisible = true;
+    echo '<div class="navgroup-title"' . ($anyVisible ? '' : ' style="display:none"') . '>' . e($group) . '</div>';
+    foreach ($entries as $en) {
         [$key, $label] = [$en[0], $en[1]];
         $anchor = $en[2] ?? '';
         $icon = $ICONS[$key] ?? $ICONS['site'];
-        echo '<a class="navbtn' . ($key === $pnow && $anchor === '' ? ' on' : '') . '" href="index.php?p=' . $key . ($anchor !== '' ? '#' . $anchor : '') . '" data-p="' . $key . '" data-anchor="' . e($anchor) . '" title="' . e($group . ' · ' . $label) . '">'
+        $modHidden = in_array($key, $hiddenModules, true);
+        echo '<a class="navbtn' . ($key === $pnow && $anchor === '' ? ' on' : '') . '" href="index.php?p=' . $key . ($anchor !== '' ? '#' . $anchor : '') . '" data-p="' . $key . '" data-anchor="' . e($anchor) . '" title="' . e($group . ' · ' . $label) . '"' . ($modHidden ? ' style="display:none"' : '') . '>'
            . '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' . $icon . '</svg>'
            . '<span>' . e($label) . '</span>' . admin_nav_badge($key, $pendingMsgCount, $pendingFriendCount) . '</a>';
     }
@@ -255,17 +273,19 @@ echo '</div>'
 $progItems = [];
 foreach ($navGroups as $entries) {
     foreach ($entries as $en) {
-        if (!empty($en[2]) || in_array($en[0], $hiddenModules, true) || isset($progItems[$en[0]])) continue;
+        if (!empty($en[2]) || isset($progItems[$en[0]])) continue;
         $progItems[$en[0]] = $en[1];
     }
 }
-$progKeys = array_keys($progItems);
-$progIdx = array_search($pnow, $progKeys, true);
+$progVisibleKeys = array_values(array_diff(array_keys($progItems), $hiddenModules));
+$progIdx = array_search($pnow, $progVisibleKeys, true);
 echo '<main class="content"><nav class="prog" aria-label="后台模块切换">'
-   . '<span class="pnum">' . ($progIdx === false ? '–' : ($progIdx + 1)) . '/' . count($progKeys) . '</span>';
+   . '<span class="pnum">' . ($progIdx === false ? '–' : ($progIdx + 1)) . '/' . count($progVisibleKeys) . '</span>';
 foreach ($progItems as $key => $label) {
     echo '<a class="pd' . ($key === $pnow ? ' on' : '') . '" href="index.php?p=' . $key . '" data-p="' . $key . '" data-anchor=""'
-       . ($key === $pnow ? ' aria-current="page"' : '') . '><span>' . e($label) . '</span></a>';
+       . ($key === $pnow ? ' aria-current="page"' : '')
+       . (in_array($key, $hiddenModules, true) ? ' style="display:none"' : '')
+       . '><span>' . e($label) . '</span></a>';
 }
 echo '</nav><div class="scroll" id="aMain" tabindex="-1" role="region" aria-label="管理内容">';
 

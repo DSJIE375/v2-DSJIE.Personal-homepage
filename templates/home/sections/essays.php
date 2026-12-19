@@ -11,13 +11,12 @@ function render_essays(array $d): string {
         $hasItems = true;
         $full = trim((string)($es['content'] ?? ''));
         $eid = (string)($es['id'] ?? '');
-        $pin = content_badges_html($es);
         $solo = $eid !== ''
             ? "<a class='esolo' href='item.php?type=essays&amp;id=" . e($eid) . "' onclick='event.stopPropagation()' title='独立页面'>↗ 独立页</a>"
             : '';
-        $h .= "<div class='ecard brand-watermark' data-id='" . e($eid) . "'>" . $solo . "<h3>" . $pin . e($es['title'] ?? '') . "</h3>"
+        $h .= "<div class='ecard brand-watermark' data-id='" . e($eid) . "'>" . $solo . "<h3>" . content_title_html($es) . "</h3>"
             . "<p>" . e($es['excerpt'] ?? '') . "</p>"
-            . "<span class='edate'>" . e($es['date'] ?? '') . "</span>"
+            . "<span class='edate'>" . e(content_date_display($es['date'] ?? '')) . "</span>"
             . "<span class='emore'>阅读全文 ›</span>"
             . ($full !== '' ? "<div class='efull md-body' hidden>" . feat_essay_body_html($d, $es) . '</div>' : '')
             . meta_line_html($es, 'essays', 'essays')
