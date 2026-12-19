@@ -121,7 +121,7 @@ function view_perf(): void {
             }
             if (!is_file($fp)) continue;
             $sz = (int)@filesize($fp);
-            if ($fn === 'visits.php' || $fn === 'visits_1.php') $visitBytes += $sz;
+            if ($fn === 'visits.php' || $fn === 'visits_1.php' || $fn === 'visit_geo.php' || $fn === 'visit_geo_1.php') $visitBytes += $sz;
             if (preg_match('/^events_.*\.php$/', $fn)) $eventBytes += $sz;
             $dataRows[] = [$fn, $sz, date('m-d H:i', (int)@filemtime($fp))];
         }

@@ -728,7 +728,7 @@ function privacy_prune(int $visitDays = 0, int $eventDays = 0): array {
 
     $removedVisits = 0;
     $dir = dirname(DATA_FILE);
-    foreach ([$dir . '/visits.php', $dir . '/visits_1.php'] as $file) {
+    foreach ([$dir . '/visits.php', $dir . '/visits_1.php', $dir . '/visit_geo.php', $dir . '/visit_geo_1.php'] as $file) {
         if (!is_file($file)) continue;
         $lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         if (!is_array($lines)) continue;
@@ -772,7 +772,12 @@ function privacy_forget_visitor(string $visitor): int {
     $visitor = preg_replace('/[^a-f0-9]/', '', strtolower($visitor));
     if ($visitor === '') return 0;
     $removed = 0;
-    foreach ((array)glob(dirname(DATA_FILE) . '/events_*.php') as $file) {
+    $forgetFiles = (array)glob(dirname(DATA_FILE) . '/events_*.php');
+    // 退出统计一并删除该匿名 ID 的定位记录
+    foreach ([dirname(DATA_FILE) . '/visit_geo.php', dirname(DATA_FILE) . '/visit_geo_1.php'] as $geoFile) {
+        if (is_file($geoFile)) $forgetFiles[] = $geoFile;
+    }
+    foreach ($forgetFiles as $file) {
         $lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         if (!is_array($lines)) continue;
         $keep = [];

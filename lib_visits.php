@@ -69,6 +69,52 @@ function visit_log(): void {
     } catch (\Throwable $e) {}
 }
 
+/**
+ * 访客主动定位记录：仅访客在地图弹窗同意浏览器定位后由 analytics.php 写入。
+ * 单独存 data/visit_geo.php（归档 visit_geo_1.php），不混入 visits.php，
+ * 避免定位上报被算作一次新的页面访问、把 PV/热力图口径算重；
+ * 后台访问日志与数据洞察读取后与设备/IP 信息一并展示。
+ * 经纬度为高德坐标（GCJ-02），与站长位置同口径，可直接拼高德地图链接。
+ */
+function visit_geo_log(array $row): bool {
+    try {
+        $dir = dirname(DATA_FILE);
+        if (!is_dir($dir)) @mkdir($dir, 0755, true);
+        $file = $dir . '/visit_geo.php';
+        if (is_file($file) && @filesize($file) > 800000) @rename($file, $dir . '/visit_geo_1.php');
+        $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json === false) return false;
+        return @file_put_contents($file, "<?php exit;//" . $json . "\n", FILE_APPEND | LOCK_EX) !== false;
+    } catch (\Throwable $e) {
+        return false;
+    }
+}
+
+/** 读取定位记录（新 → 旧；归档一并读入，经纬度不合法的行丢弃） */
+function visit_geo_read(): array {
+    $out = [];
+    $dir = dirname(DATA_FILE);
+    foreach ([$dir . '/visit_geo_1.php', $dir . '/visit_geo.php'] as $file) {
+        if (!is_file($file)) continue;
+        $raw = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($raw)) continue;
+        foreach (array_reverse($raw) as $ln) {
+            $ln = preg_replace('/^<\?php exit;\/\//', '', (string)$ln);
+            $j = json_decode($ln, true);
+            if (!is_array($j) || !isset($j['t'], $j['lat'], $j['lng'])) continue;
+            if (!is_numeric($j['lat']) || !is_numeric($j['lng'])) continue;
+            $lat = (float)$j['lat'];
+            $lng = (float)$j['lng'];
+            if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) continue;
+            if ($lat === 0.0 && $lng === 0.0) continue;
+            $j['lat'] = $lat;
+            $j['lng'] = $lng;
+            $out[] = $j;
+        }
+    }
+    return $out;
+}
+
 /** 读取全部日志（新 → 旧；归档 visits_1.php 一并读入） */
 function visit_read(): array {
     $out = [];

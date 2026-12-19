@@ -110,6 +110,18 @@ function avatar_markup(array $s, string $prefix = ''): string {
     return e(mb_substr((string)($s['name'] ?? ''), 0, 1, 'UTF-8'));
 }
 
+/** 地图距离入口（侧栏按钮组内，与联系/博客按钮同宽同风格；
+ *  装修中心「地图」区开启且经纬度合法才显示；点击由 assets/js/map.js 处理） */
+function render_map_button(array $site): string {
+    $map = function_exists('site_map_config') ? site_map_config($site) : null;
+    if ($map === null) return '';
+    $label = '看看我们相距多远';
+    return "<button type='button' class='contact map-open-btn' data-map-open title='" . e($label) . "'>"
+        . "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"
+        . "<path d='M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11z'/><circle cx='12' cy='10' r='2.6'/></svg>"
+        . "<span class='map-open-label'>" . e($label) . "</span></button>";
+}
+
 /** 板块标题头（支持后台「装修中心」里的自定义中英文标题） */
 function sect_head(string $cn, string $en): string {
     $ui = (array)($GLOBALS['__dsjie_ui'] ?? []);

@@ -433,7 +433,7 @@ function view_data_center(array $data): void {
         echo '<a role="tab" aria-selected="' . ($k === $tab ? 'true' : 'false') . '" class="datatab' . ($k === $tab ? ' on' : '') . '" id="tab-' . $k . '" href="index.php?p=data&amp;tab=' . $k . '">' . e($label) . '</a>';
     }
     echo '</div>';
-    if ($tab === 'visits') view_visits();
+    if ($tab === 'visits') view_visits($data);
     elseif ($tab === 'analytics') view_analytics();
     else view_insight($data);
 }

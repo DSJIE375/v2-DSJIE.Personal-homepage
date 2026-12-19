@@ -126,6 +126,7 @@ window.FESTIVAL_CONFIG=<?= json_encode([
 ], $enc) ?>;
 window.__PRIVACY=<?= json_encode(privacy_config(), $enc) ?>;
 window.MUSIC=<?= json_encode($music_public, $enc) ?>;
+window.MAP_CONFIG=<?= json_encode(site_map_config($s), $enc) ?>;
 window.BIRTHDAY_CONFIG=<?= json_encode([
   'enabled' => (string)($s['birthday_enabled'] ?? '0') === '1',
   'calendar' => (string)($s['birthday_calendar'] ?? 'solar'),
@@ -150,6 +151,8 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <script defer src="<?= asset_url('assets/js/effects.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/appearance.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/bg-rotate.js') ?>"></script>
+<?php if (site_map_config($s) !== null): ?><script defer src="<?= asset_url('assets/js/map.js') ?>"></script>
+<?php endif; ?>
 <script defer src="<?= asset_url('assets/js/birthday.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/share.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/festival.js') ?>"></script>

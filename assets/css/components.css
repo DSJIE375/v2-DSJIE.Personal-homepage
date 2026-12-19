@@ -151,7 +151,8 @@
 /* PHP 版补充样式 */
 a.wcard{color:inherit;text-decoration:none;}
 .gimg img{width:100%;height:100%;max-width:100%;max-height:100%;min-width:0;object-fit:contain;object-position:center;display:block;}
-.gcell{cursor:zoom-in;}
+.gcell{cursor:zoom-in;touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+.gcell img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;}
 .finfo{flex:1;min-width:0;}
 .finfo p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;overflow-wrap:anywhere;}
 .greplies .showmore{align-self:flex-start;height:32px;margin:4px 0 0;padding:0 16px;font-size:12px;}
@@ -2364,3 +2365,203 @@ html[data-anim-bg="fade"] body::before{animation:dsj-in-fade .6s ease both;}
 .lk-anim-row:last-child{margin-bottom:0;}
 .lk-select{width:118px;height:30px;border:1px solid var(--border);border-radius:8px;
   background:var(--glass-strong,var(--card));color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
+
+/* 地图距离：左侧资料栏入口按钮（与联系按钮同款描边胶囊、同宽）+ 弹窗（assets/js/map.js） */
+.btnrow .map-open-btn{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 16px;cursor:pointer;}
+.map-open-btn svg{width:16px;height:16px;flex:none;}
+.map-open-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.map-open-btn:hover{border-color:var(--accent);}
+
+/* 弹窗采用站点毛玻璃语言：顶部三段信息栏、底部状态胶囊，地图铺满弹窗。 */
+.map-root{position:fixed;inset:0;z-index:var(--z-modal);display:flex;align-items:center;justify-content:center;padding:18px;}
+.map-root[hidden]{display:none;}
+.map-mask{position:absolute;inset:0;background:rgba(3,12,18,.58);backdrop-filter:blur(5px);}
+.map-box{position:relative;width:min(920px,96vw);height:min(760px,92dvh);overflow:hidden;
+  background:#dce8e6;border:1px solid color-mix(in srgb,var(--border) 72%,transparent);
+  border-radius:26px;box-shadow:0 24px 70px rgba(0,0,0,.30);animation:shareIn .22s ease;}
+.map-root.closing .map-box{animation:dsj-out-drop var(--anim-dur-out,.24s) var(--anim-ease,ease) both;}
+html[data-motion="off"] .map-box{animation:none;}
+.map-canvas{position:absolute;inset:0;overflow:hidden;background:#dce8e6;z-index:0;}
+html[data-theme="dark"] .map-box,html[data-theme="dark"] .map-canvas{background:#07151d;}
+
+.map-topbar{position:absolute;z-index:500;top:10px;left:0;right:0;margin-inline:auto;
+  width:min(480px,calc(100% - 108px));min-height:42px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px;
+  padding:4px 8px;border-radius:14px;color:var(--t1);
+  background:linear-gradient(135deg,
+    color-mix(in srgb,var(--card) 88%,#99f6e4 12%),
+    color-mix(in srgb,var(--card) 82%,transparent));
+  border:1px solid color-mix(in srgb,var(--border) 78%,#5eead4 22%);
+  box-shadow:0 14px 38px rgba(3,25,32,.20),inset 0 1px 0 rgba(255,255,255,.28);
+  backdrop-filter:blur(16px) saturate(1.12);}
+.map-person{min-width:0;display:flex;align-items:center;gap:9px;padding:3px 4px;margin:-3px -4px;
+  border:0;border-radius:14px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:background .18s ease,transform .18s ease;}
+.map-person:hover,.map-distance-main:hover{background:color-mix(in srgb,var(--t1) 6%,transparent);}
+.map-person:active,.map-distance-main:active{transform:scale(.98);}
+.map-person:focus-visible,.map-distance-main:focus-visible{outline:2px solid #14b8a6;outline-offset:2px;}
+@media (prefers-reduced-motion:reduce){.map-person,.map-distance-main{transition:none;}}
+.map-person.visitor{justify-content:flex-end;text-align:right;}
+.map-person-copy{min-width:0;}
+.map-person-copy strong,.map-person-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.map-person-copy strong{font-size:13px;line-height:1.25;letter-spacing:.01em;}
+.map-person-copy small{margin-top:1px;font-size:10px;line-height:1.35;color:var(--t2);}
+.map-person-avatar{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;border-radius:50%;font-size:13px;font-weight:750;color:#0f766e;
+  background:linear-gradient(145deg,#ccfbf1,#f0fdfa);border:2px solid rgba(255,255,255,.92);
+  box-shadow:0 0 0 3px rgba(20,184,166,.28),0 8px 20px rgba(3,25,32,.22);}
+.map-person-avatar.visitor{color:#0369a1;background:linear-gradient(145deg,#e0f2fe,#f0f9ff);
+  box-shadow:0 0 0 3px rgba(56,189,248,.30),0 8px 20px rgba(3,25,32,.22);}
+.map-person-avatar img{width:100%;height:100%;display:block;object-fit:cover;}
+.map-person-avatar svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;}
+.map-distance-main{min-width:76px;text-align:center;padding:2px 10px;margin:-3px 0;border-top:0;border-bottom:0;
+  background:none;color:inherit;font:inherit;cursor:pointer;border-radius:14px;
+  -webkit-tap-highlight-color:transparent;transition:background .18s ease,transform .18s ease;
+  border-left:1px solid color-mix(in srgb,var(--border) 75%,transparent);
+  border-right:1px solid color-mix(in srgb,var(--border) 75%,transparent);}
+.map-distance-main svg{width:12px;height:12px;display:block;margin:0 auto 1px;fill:none;
+  stroke:#0d9488;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.map-distance-main strong{display:block;font-size:15px;line-height:1.12;font-weight:800;letter-spacing:.01em;white-space:nowrap;}
+.map-distance-main strong.near{color:#0d9488;}
+.map-distance-main small{display:block;margin-top:1px;font-size:9px;color:var(--t2);white-space:nowrap;}
+.map-x{position:absolute;z-index:510;top:10px;right:10px;width:34px;height:34px;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;cursor:pointer;
+  border:1px solid color-mix(in srgb,var(--border) 78%,transparent);
+  background:color-mix(in srgb,var(--card) 86%,transparent);color:var(--t1);
+  box-shadow:0 10px 26px rgba(3,25,32,.18);backdrop-filter:blur(14px);
+  font-size:20px;line-height:1;}
+.map-x:hover{border-color:#14b8a6;}
+.map-foot{position:absolute;z-index:500;left:14px;right:14px;bottom:14px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none;}
+.map-status{max-width:min(620px,calc(100% - 112px));padding:9px 14px;border-radius:999px;
+  background:color-mix(in srgb,var(--card) 86%,transparent);border:1px solid color-mix(in srgb,var(--border) 78%,transparent);
+  box-shadow:0 10px 28px rgba(3,25,32,.18);backdrop-filter:blur(14px);
+  font-size:13px;color:var(--t2);line-height:1.45;}
+.map-locate{pointer-events:auto;flex:none;height:38px;padding:0 16px;border:1px solid rgba(20,184,166,.45);
+  border-radius:980px;background:color-mix(in srgb,var(--card) 88%,#ccfbf1 12%);color:var(--t1);
+  box-shadow:0 10px 28px rgba(3,25,32,.18);backdrop-filter:blur(14px);
+  font-size:13px;font-weight:650;cursor:pointer;}
+.map-locate:hover{border-color:#0d9488;}
+
+/* 圆形头像标记：站长暖青光环，访客天蓝光环；名称标签悬在头像下方。 */
+.map-avatar-marker{position:relative;width:58px;height:58px;transform:translate(-50%,-50%);}
+.map-avatar-marker .map-person-avatar{width:58px;height:58px;border-width:3px;}
+.map-avatar-marker .map-person-avatar svg{width:31px;height:31px;}
+.map-avatar-marker::before,.map-avatar-marker::after{content:"";position:absolute;inset:-7px;
+  border-radius:50%;border:1px solid rgba(20,184,166,.42);pointer-events:none;}
+.map-avatar-marker::after{inset:-13px;border-color:rgba(20,184,166,.18);}
+.map-avatar-marker.visitor::before{border-color:rgba(56,189,248,.46);}
+.map-avatar-marker.visitor::after{border-color:rgba(56,189,248,.20);}
+.map-marker-label{position:absolute;left:50%;top:calc(100% + 12px);transform:translateX(-50%);
+  min-width:76px;max-width:168px;padding:5px 10px;border-radius:12px;text-align:center;
+  color:var(--t1);background:color-mix(in srgb,var(--card) 90%,transparent);
+  border:1px solid color-mix(in srgb,var(--border) 78%,transparent);
+  box-shadow:0 8px 22px rgba(3,25,32,.20);backdrop-filter:blur(10px);white-space:nowrap;}
+.map-marker-label b,.map-marker-label small{display:block;overflow:hidden;text-overflow:ellipsis;}
+.map-marker-label b{font-size:12.5px;line-height:1.3;}
+.map-marker-label small{margin-top:1px;font-size:11px;line-height:1.3;color:var(--t2);}
+.map-route-node{display:block;width:11px;height:11px;transform:translate(-50%,-50%);border-radius:50%;
+  background:#ecfeff;border:2px solid #14b8a6;box-shadow:0 0 0 5px rgba(45,212,191,.18),0 0 16px rgba(45,212,191,.72);}
+.map-pin.distance{transform:translate(-50%,-50%);white-space:nowrap;border-radius:999px;
+  background:color-mix(in srgb,var(--card) 92%,#ccfbf1 8%);color:var(--t1);
+  border:1px solid rgba(20,184,166,.48);padding:5px 12px;font-size:12.5px;font-weight:750;
+  pointer-events:none;box-shadow:0 8px 22px rgba(3,25,32,.22),0 0 18px rgba(45,212,191,.20);
+  backdrop-filter:blur(10px);}
+.map-pin.distance.near{background:#0d9488;border-color:#0d9488;color:#fff;}
+.map-pin-wrap{background:none;border:0;}
+.map-pin-wrap .map-avatar-marker{transform:translate(-50%,-50%);}
+.map-pin-wrap .map-pin.distance{transform:translate(-50%,-50%);}
+.map-pin-wrap .map-route-node{transform:translate(-50%,-50%);}
+.map-box .leaflet-bottom.leaflet-right{bottom:58px;}
+.map-box .leaflet-control-attribution{background:color-mix(in srgb,var(--card) 76%,transparent);color:var(--t2);}
+.map-box .leaflet-control-attribution a{color:var(--t2);}
+.map-box .leaflet-bar{border:1px solid var(--border);box-shadow:0 8px 22px rgba(3,25,32,.18);}
+.map-box .leaflet-bar a{background:color-mix(in srgb,var(--card) 90%,transparent);color:var(--t1);border-bottom-color:var(--border);}
+
+@media (max-width:767px){
+  .map-root{padding:0;}
+  .map-box{width:100vw;height:100dvh;border:0;border-radius:0;}
+  .map-topbar{top:calc(8px + env(safe-area-inset-top));left:0;right:0;width:min(92%,calc(100% - 64px));margin-inline:auto;min-height:40px;
+    gap:5px;padding:3px 6px;border-radius:13px;}
+  .map-person{gap:6px;}
+  .map-person-avatar{width:26px;height:26px;font-size:11px;}
+  .map-person-avatar svg{width:17px;height:17px;}
+  .map-person-copy strong{font-size:12px;}
+  .map-person-copy small{font-size:9px;}
+  .map-distance-main{min-width:58px;padding:1px 5px;}
+  .map-distance-main strong{font-size:14px;}
+  .map-distance-main small{font-size:9px;}
+  .map-x{top:calc(8px + env(safe-area-inset-top));right:8px;width:34px;height:34px;}
+  .map-foot{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));}
+  .map-status{font-size:12px;padding:8px 11px;}
+  .map-avatar-marker{width:52px;height:52px;}
+  .map-avatar-marker .map-person-avatar{width:52px;height:52px;}
+  .map-marker-label{max-width:138px;}
+}
+@media (max-width:420px){
+  .map-person-copy small{max-width:76px;}
+  .map-distance-main{min-width:54px;padding-inline:4px;}
+  .map-distance-main strong{font-size:13px;}
+}
+/* 地图弹窗跟随装修中心弹窗/退场动画设置 */
+.map-box{animation:dsj-in-zoom var(--anim-dur) var(--anim-ease) both;}
+html[data-anim-modal="rise"] .map-box{animation-name:dsj-in-rise;}
+html[data-anim-modal="fade"] .map-box{animation-name:dsj-in-fade;}
+html[data-anim-modal="slide"] .map-box{animation-name:dsj-in-slide;}
+html[data-anim-modal="none"] .map-box{animation:none;}
+html[data-anim-exit="fade"] .map-root.closing .map-box{animation-name:dsj-out-fade;}
+html[data-anim-exit="zoom"] .map-root.closing .map-box{animation-name:dsj-out-zoom;}
+html[data-anim-exit="slide"] .map-root.closing .map-box{animation-name:dsj-out-slide;}
+html[data-anim-exit="none"] .map-root.closing .map-box{animation:none;}
+html[data-anim-press="opacity"] .map-person:active,html[data-anim-press="opacity"] .map-distance-main:active{transform:none;opacity:.65;}
+html[data-anim-press="none"] .map-person:active,html[data-anim-press="none"] .map-distance-main:active{transform:none;opacity:1;}
+
+/* —— 侧栏三按钮收一号：同宽居中，不拉满 —— */
+.window .btnrow{max-width:260px;gap:8px;margin-inline:auto;}
+.window .btnrow .contact{height:34px;font-size:12.5px;padding-inline:12px;}
+@media(min-width:768px){
+  .window.intro .btnrow .contact{width:240px;min-width:240px;}
+}
+@media (min-width:768px) and (max-width:900px){
+  .window.intro .btnrow{width:260px;}
+  .window.intro .btnrow .contact{width:100%;min-width:0;}
+}
+@media (max-width:767px){
+  .window .btnrow{max-width:240px;gap:8px;}
+  .window .btnrow .contact{max-width:240px;height:36px;font-size:12.5px;}
+}
+
+/* —— 图片显示不全修复：Logo 完整显示 / 坏图角标居中不溢出 ——
+   作品封面与图库照片保持 cover 填满（比例不变形）；Logo/图标/SVG 与坏图兜底图
+   改 contain 居中完整显示，不被 cover 裁切，也不被 32% 裁切焦点推到顶部留空。 */
+.gimg,.wthumb{position:relative;}
+.wthumb img.img-contain,.ggrid .gimg img.img-contain,.gimg img.img-contain,
+.ecard img.img-contain,img.img-contain{
+  object-fit:contain !important;object-position:center !important;
+  padding:10px;box-sizing:border-box;background:var(--tint);}
+.img-fallback{object-position:center !important;padding:10%;}
+/* 角标居中、限宽换行、字号写死：容器再窄/字号缩放再大也不溢出卡片 */
+.img-broken-badge{left:50%;right:auto;transform:translateX(-50%);bottom:8px;
+  max-width:calc(100% - 16px);box-sizing:border-box;white-space:normal;
+  text-align:center;font-size:11px !important;line-height:1.4;overflow-wrap:anywhere;}
+.favatar .img-broken-badge,.gavatar .img-broken-badge,.mz-cover .img-broken-badge{
+  left:50%;bottom:2px;font-size:9px !important;max-width:calc(100% - 4px);}
+@media (max-width:767px){
+  .wthumb img.img-contain,.ggrid .gimg img.img-contain{padding:8px;}
+}
+
+/* —— 卡片图片撑满框框（站长要求）：作品/图库/笔记卡片图片一律 cover 填满容器，
+   Logo 图与坏图兜底图也不例外，居中裁切、不留空白、不加内边距。
+   头像/导航 Logo/大图查看等非卡片图保持原样；加载失败角标仍居中（见上）。 */
+.wthumb img,.ggrid .gimg img,.gimg img,.ecard img,.gcell img,
+.wthumb img.img-contain,.ggrid .gimg img.img-contain,.gimg img.img-contain,.ecard img.img-contain,
+.wthumb img.img-fallback,.ggrid .gimg img.img-fallback,.gimg img.img-fallback,.ecard img.img-fallback{
+  width:100% !important;height:100% !important;
+  object-fit:cover !important;object-position:center !important;
+  padding:0 !important;box-sizing:border-box;background:none;}
+@media (max-width:767px){
+  .wthumb img.img-contain,.ggrid .gimg img.img-contain,.gimg img.img-contain{padding:0 !important;}
+}
+/* 大图查看仍完整显示不裁切 */
+.lb .gimg img,.lb .gimg img.img-contain,.lb .gimg img.img-fallback{
+  object-fit:contain !important;object-position:center !important;padding:0 !important;}

@@ -46,6 +46,53 @@ if (($input['action'] ?? '') === 'heartbeat') {
     analytics_reply(['ok' => 1, 'online' => analytics_online_update($visitor), 'visits' => visit_counter_total()]);
 }
 
+// 访客主动定位：仅地图弹窗中访客同意浏览器定位后上报（GCJ-02）。
+// 地图功能未开启不收；坐标范围校验 + 单独限频，防刷定位记录。
+if (($input['action'] ?? '') === 'geo') {
+    $mapCfg = null;
+    try {
+        $siteData = load_data();
+        $mapCfg = site_map_config((array)($siteData['site'] ?? []));
+    } catch (Throwable $e) {}
+    if ($mapCfg === null) analytics_reply(['ok' => 0], 403);
+    $lat = $input['lat'] ?? null;
+    $lng = $input['lng'] ?? null;
+    if (!is_numeric($lat) || !is_numeric($lng)) analytics_reply(['ok' => 0], 400);
+    $lat = (float)$lat;
+    $lng = (float)$lng;
+    if (!is_finite($lat) || !is_finite($lng)
+        || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180
+        || ($lat === 0.0 && $lng === 0.0)) {
+        analytics_reply(['ok' => 0], 400);
+    }
+    $geoLimit = sec_rate_hit('analytics_geo', sec_client_ip(), 20, 3600);
+    if (!$geoLimit['ok']) analytics_reply(['ok' => 0], 429);
+    $acc = $input['accuracy'] ?? null;
+    $acc = is_numeric($acc) && is_finite((float)$acc)
+        ? max(0, min(100000, (int)round((float)$acc)))
+        : null;
+    list($dev, $br, $os) = ua_info((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    // 与站长位置的直线距离（公里，服务端算，不采信前端数值）
+    $dLat = deg2rad($lat - (float)$mapCfg['lat']);
+    $dLng = deg2rad($lng - (float)$mapCfg['lng']);
+    $hav = sin($dLat / 2) ** 2
+        + cos(deg2rad((float)$mapCfg['lat'])) * cos(deg2rad($lat)) * sin($dLng / 2) ** 2;
+    $distKm = round(2 * 6371 * asin(min(1.0, sqrt($hav))), 1);
+    $refPath = (string)(parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?? '');
+    $saved = visit_geo_log([
+        't' => date('Y-m-d H:i:s'),
+        'ip' => mb_substr(sec_client_ip(), 0, 45, 'UTF-8'),
+        'visitor' => $visitor,
+        'dev' => $dev, 'br' => $br, 'os' => $os,
+        'lat' => round($lat, 6),
+        'lng' => round($lng, 6),
+        'acc' => $acc,
+        'dist' => $distKm,
+        'p' => mb_substr($refPath !== '' ? $refPath : '/', 0, 200),
+    ]);
+    analytics_reply(['ok' => $saved ? 1 : 0], $saved ? 200 : 500);
+}
+
 if (($input['action'] ?? '') !== 'event') analytics_reply(['ok' => 0], 400);
 $type = (string)($input['type'] ?? '');
 $allowed = ['page_view', 'section_view', 'button_click', 'link_click', 'download', 'guestbook_submit', 'guestbook_reply'];

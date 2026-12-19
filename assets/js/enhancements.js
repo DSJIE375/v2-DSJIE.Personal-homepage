@@ -296,6 +296,13 @@
     if (!img || img.dataset.phArmed) return;
     img.dataset.phArmed = '1';
     var box = img.parentElement;
+    /* Logo / 图标 / SVG 类图片完整显示不裁切（照片仍 cover 保持比例填满卡片）：
+       站点 Logo 本身、文件名带 logo/icon、或 SVG，一律 contain 居中。 */
+    var srcAttr = img.getAttribute('src') || '';
+    try { srcAttr = decodeURIComponent(srcAttr); } catch (e) { /* 编码异常用原样 */ }
+    if ((logo && srcAttr.indexOf(logo) !== -1)
+        || /(^|[\/_-])(logo|icon)([\/_.-]|$)/i.test(srcAttr)
+        || /\.svg(\?|#|$)/i.test(srcAttr)) img.classList.add('img-contain');
     /* 正文图父级是段落：占位打在图片本身，不给段落铺底图 */
     var selfPh = img.closest && img.closest('.ebody,.md-body,.solo-page');
     if (logo) {
@@ -322,6 +329,12 @@
         var badge = document.createElement('span');
         badge.className = 'img-broken-badge';
         badge.textContent = '图片加载失败';
+        /* 关键样式写内联：外部 CSS 是旧缓存时角标会继承容器大字号
+           （.wthumb 34px / .gimg 18px）溢出成大黑框，内联兜底不依赖缓存 */
+        badge.style.cssText = 'position:absolute;left:50%;bottom:8px;transform:translateX(-50%);'
+          + 'z-index:2;max-width:calc(100% - 16px);box-sizing:border-box;padding:3px 9px;'
+          + 'border-radius:999px;background:rgba(17,24,39,.82);color:#fff;font-size:11px;'
+          + 'line-height:1.4;text-align:center;white-space:normal;overflow-wrap:anywhere;pointer-events:none;';
         box.appendChild(badge);
       }
       if (logo && img.src.indexOf(logo) === -1) { img.src = logo; img.classList.add('img-fallback'); }

@@ -25,6 +25,9 @@ function studio_defaults(): array {
         'bg_blur' => $d['bg_blur'],
         'bg_opacity' => $d['bg_opacity'],
         'bg_auto' => $d['bg_auto'], 'bg_auto_interval' => $d['bg_auto_interval'],
+        'map_enabled' => $d['map_enabled'], 'map_name' => $d['map_name'],
+        'map_lat' => $d['map_lat'], 'map_lng' => $d['map_lng'],
+        'map_amap_key' => $d['map_amap_key'], 'map_amap_security' => $d['map_amap_security'],
         'festival_theme' => $d['festival_theme'],
         'anim_enter' => $d['anim_enter'], 'anim_exit' => $d['anim_exit'],
         'anim_speed' => $d['anim_speed'], 'anim_section' => $d['anim_section'],
@@ -236,6 +239,26 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
     }
     // 节日主题：春节/中秋/国庆/圣诞/元旦按日期自动装饰，访客可自行关掉
     $s['festival_theme'] = !empty($_POST['festival_theme']) ? '1' : '0';
+    // 地图距离：开关走即时保存，这里只在整表保存时同步；经纬度按高德坐标（GCJ-02），
+    // 合法范围外的值不写入（保留原值），避免手误把入口弄没还找不到原因
+    if (isset($_POST['map_enabled'])) {
+        $s['map_enabled'] = !empty($_POST['map_enabled']) ? '1' : '0';
+    }
+    if (isset($_POST['map_name'])) {
+        $s['map_name'] = text_truncate(trim(strip_text_tags((string)$_POST['map_name'])), 40);
+    }
+    foreach (['map_lat' => 90, 'map_lng' => 180] as $mk => $mMax) {
+        if (!isset($_POST[$mk])) continue;
+        $mv = trim((string)$_POST[$mk]);
+        if ($mv === '') { $s[$mk] = ''; continue; }
+        if (is_numeric($mv) && abs((float)$mv) <= $mMax) {
+            $s[$mk] = rtrim(rtrim(number_format((float)$mv, 6, '.', ''), '0'), '.');
+        }
+    }
+    foreach (['map_amap_key', 'map_amap_security'] as $mk) {
+        if (!isset($_POST[$mk])) continue;
+        $s[$mk] = substr(preg_replace('/[^A-Za-z0-9_-]/', '', trim((string)$_POST[$mk])) ?? '', 0, 64);
+    }
     $msg = '装修设置已保存';
     if ($truncatedTitles) $msg .= '。注意：以下标题太长，已截断保存：' . implode('、', $truncatedTitles) . '。';
     return $msg;
@@ -316,6 +339,25 @@ function view_studio(): void {
 .stg-fbtns{display:flex;gap:8px;margin-top:4px;}
 .stg-fbtns .btn{flex:1;}
 .stg-tip{font-size:11px;color:var(--t3);line-height:1.7;margin:8px 0 0;}
+.map-pick-btns{display:flex;gap:8px;margin-bottom:9px;}
+.map-pick-btns .mini{flex:1;cursor:pointer;font:inherit;}
+.map-pick-btns .mini:disabled{opacity:.55;cursor:not-allowed;}
+.map-search{margin-bottom:9px;}
+.map-search[hidden]{display:none;}
+.map-search-row{display:flex;gap:8px;}
+.map-search-row input{flex:1;min-width:0;height:36px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);font:inherit;font-size:13px;padding:0 10px;outline:none;box-sizing:border-box;}
+.map-search-row input:focus{border-color:var(--t2);}
+.map-search-row .mini{flex:none;min-width:72px;cursor:pointer;font:inherit;}
+.map-search-row .mini:disabled{opacity:.55;cursor:not-allowed;}
+.map-search-results{margin-top:8px;border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--card);}
+.map-search-results[hidden]{display:none;}
+.map-search-result{display:block;width:100%;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--t1);font:inherit;text-align:left;padding:9px 11px;cursor:pointer;box-sizing:border-box;}
+.map-search-result:last-child{border-bottom:0;}
+.map-search-result:hover,.map-search-result:focus{background:var(--tint);}
+.map-search-result b{display:block;font-size:13px;font-weight:600;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.map-search-result small{display:block;font-size:11px;color:var(--t3);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#mapPicker{height:240px;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:4px;z-index:0;}
+#mapPicker[hidden]{display:none;}
 /* ≤1240px：后台窗口上限 1040（≥1200 才放宽），左右分栏时预览列只剩
    三四百像素、缩得看不清，改为上下布局——预览占满整行（缩放接近翻倍），
    设置面板在下方多列排布；>1240 预览列能到 540px 以上才恢复左右分栏 */
@@ -355,7 +397,7 @@ function view_studio(): void {
 </style>';
 
     echo '<div class="panel"><div class="ptop"><h2>可视化装修中心 <span class="num">改一个值，左边立刻变</span></h2></div>';
-    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；开关与选项切换后自动保存，背景图链接、更换间隔与板块标题填写后点击「保存装修」。</div>';
+    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；开关与选项切换后自动保存，背景图链接、更换间隔、地图设置与板块标题填写后点击「保存装修」。</div>';
 
 
     // 主题包一键换装：独立表单（不能嵌进下面的装修表单），应用前可预览、可撤销
@@ -441,6 +483,23 @@ function view_studio(): void {
         . '<option value="national">国庆</option><option value="christmas">圣诞</option><option value="newyear">元旦</option>'
         . '</select></div>'
         . '<p class="stg-tip">开启后，节日期间自动更换配色并显示祝福语，节后自动恢复。「预览节日」仅在预览区显示，不影响正式站点。</p>'
+        . '</div>';
+
+    // 地图距离：站长位置 + 高德 Key（留空用免费地图）；开关即时保存，文字填完点「保存装修」
+    $mapOn = (string)($s['map_enabled'] ?? '0') === '1';
+    echo '<div class="stg-sec"><h3>地图</h3>'
+        . '<div class="stg-row"><span>显示距离入口</span><label class="stg-chip"><input type="checkbox" name="map_enabled" value="1" id="fMapEnabled" data-instant="studio:map_enabled"' . ($mapOn ? ' checked' : '') . '>开启</label></div>'
+        . '<div class="stg-row"><span>位置名称</span><input type="text" name="map_name" id="fMapName" maxlength="40" placeholder="如：广州" value="' . e((string)($s['map_name'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="位置名称"></div>'
+        . '<div class="stg-row"><span>纬度</span><input type="text" name="map_lat" id="fMapLat" inputmode="decimal" placeholder="如：23.129110" value="' . e((string)($s['map_lat'] ?? '')) . '" aria-label="纬度"></div>'
+        . '<div class="stg-row"><span>经度</span><input type="text" name="map_lng" id="fMapLng" inputmode="decimal" placeholder="如：113.264385" value="' . e((string)($s['map_lng'] ?? '')) . '" aria-label="经度"></div>'
+        . '<div class="map-pick-btns"><button type="button" class="mini" id="mapLocateBtn">获取当前位置</button><button type="button" class="mini" id="mapPickBtn">地图选点</button></div>'
+        . '<div class="map-search" id="mapSearchWrap" hidden><div class="map-search-row"><input type="search" id="mapSearchInput" placeholder="输入地名搜索，如：北流市" aria-label="搜索地点" autocomplete="off"><button type="button" class="mini" id="mapSearchBtn">搜索</button></div><div class="map-search-results" id="mapSearchResults" role="listbox" hidden></div></div>'
+        . '<div id="mapPicker" hidden></div>'
+        . '<p class="stg-tip" id="mapPickStatus" role="status"></p>'
+        . '<div class="stg-row"><span>高德地图 Key</span><input type="text" name="map_amap_key" id="fMapKey" placeholder="留空用免费地图" value="' . e((string)($s['map_amap_key'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德地图 Key" autocomplete="off"></div>'
+        . '<div class="stg-row"><span>高德安全密钥</span><input type="text" name="map_amap_security" id="fMapSecurity" placeholder="与 Key 一同申请" value="' . e((string)($s['map_amap_security'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德安全密钥" autocomplete="off"></div>'
+        . '<p class="stg-tip">开启后，左侧资料栏显示距离入口。访客同意定位后，地图显示双方位置与直线距离，经纬度将记录到访问日志；不同意则不记录。经纬度可点击「获取当前位置」，或在「地图选点」中搜索地名、点击地图自动填写，也可手动填写（高德坐标）；选点后位置名称将同步更新。Key 在 <a href="https://lbs.amap.com/" target="_blank" rel="noopener">高德开放平台</a> 申请（Web 端 JS API）；留空则使用免费地图。填写后点击「保存装修」，再开启开关。</p>'
+        . '<script src="' . asset_url('admin/map-picker.js', '../') . '" defer></script>'
         . '</div>';
 
     echo '<div class="stg-sec"><h3>排版</h3>'

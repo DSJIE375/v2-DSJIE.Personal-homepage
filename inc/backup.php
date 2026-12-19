@@ -42,7 +42,7 @@ function backup_manifest(bool $withUploads = false): array {
     }
     foreach (glob(dirname(DATA_FILE) . '/*.php') as $f) {
         $b = basename($f);
-        if (in_array($b, ['visits.php', 'visits_1.php', 'counter.php', 'counter_seeded.php', 'online.php', 'spamlog.php'], true)) continue;
+        if (in_array($b, ['visits.php', 'visits_1.php', 'visit_geo.php', 'visit_geo_1.php', 'counter.php', 'counter_seeded.php', 'online.php', 'spamlog.php'], true)) continue;
         if (strpos($b, 'events_') === 0) continue;
         $files[] = 'data/' . $b;
     }

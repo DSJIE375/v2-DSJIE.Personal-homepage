@@ -122,7 +122,7 @@ function lbRender(){
   lb.querySelector('.lbnext').style.display = multi ? '' : 'none';
 }
 function lbOpen(cell){
-  var root = cell.closest('.scroll');
+  var root = cell.closest('.scroll') || document;
   lbList = Array.prototype.slice.call(root.querySelectorAll('.gcell')).filter(function(x){ return x.style.display !== 'none'; });
   lbIdx = lbList.indexOf(cell);
   if(lbIdx < 0) lbIdx = 0;
@@ -144,6 +144,30 @@ document.addEventListener('click', function(e){
   if(t.classList && t.classList.contains('lbprev')){ lbGo(-1); return; }
   if(t.classList && t.classList.contains('lbnext')){ lbGo(1); return; }
 });
+/* 手机点图开大图：板块下拉/上拉手势在 touchmove 里 preventDefault，
+   手指轻微移动就会把合成 click 取消，桌面没事、手机点不开。
+   这里在 touchend 按「轻点」判定（位移小、时长短）直接打开，
+   并 preventDefault 抑制随后的合成 click，避免重复打开；
+   正常滚动位移超阈值，不误开。 */
+var gTap = null;
+document.addEventListener('touchstart', function(e){
+  if(e.touches.length !== 1 || lb.classList.contains('on')){ gTap = null; return; }
+  var cell = e.target && e.target.closest ? e.target.closest('.gcell') : null;
+  gTap = cell ? {cell: cell, x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now()} : null;
+}, {passive:true});
+document.addEventListener('touchend', function(e){
+  if(!gTap || e.changedTouches.length !== 1) { gTap = null; return; }
+  var t = e.changedTouches[0];
+  var dx = t.clientX - gTap.x, dy = t.clientY - gTap.y;
+  var cell = gTap.cell;
+  var isTap = Math.hypot(dx, dy) < 14 && Date.now() - gTap.t < 600;
+  gTap = null;
+  if(!isTap || lb.classList.contains('on')) return;
+  e.preventDefault();
+  lbGuard = Date.now();
+  lbOpen(cell);
+}, {passive:false});
+document.addEventListener('touchcancel', function(){ gTap = null; }, {passive:true});
 document.addEventListener('keydown', function(e){
   if(!lb.classList.contains('on')) return;
   if(e.key === 'Escape') lbClose();
@@ -197,6 +221,17 @@ lb.addEventListener('touchmove', function(e){
 lb.addEventListener('touchend', function(e){
   lb.style.opacity = '';
   if(e.touches.length > 0) return;
+  /* 关闭/上一张/下一张按钮：轻点直接响应，不等合成 click
+     （滑动后 lbGuard 冷却期内点按钮也不会被吞） */
+  var btn = e.target && e.target.closest ? e.target.closest('.lbclose,.lbprev,.lbnext') : null;
+  if(btn && !lbMoved){
+    e.preventDefault();
+    lbGuard = Date.now();
+    lbPinched = false; lbStartZoom = null;
+    if(btn.classList.contains('lbclose')) lbClose();
+    else lbGo(btn.classList.contains('lbprev') ? -1 : 1);
+    return;
+  }
   var t = e.changedTouches[0];
   var dx = t.clientX - lbTx;
   var dy = t.clientY - lbTy;
@@ -216,7 +251,7 @@ lb.addEventListener('touchend', function(e){
     } else lbLastTap = now;
   }
   lbStartZoom = null;
-}, {passive:true});
+}, {passive:false});
 lb.addEventListener('dblclick', function(e){
   if(e.target.closest && e.target.closest('button')) return;
   if(lbZoom.s > 1.01) lbResetZoom(true);
@@ -1149,7 +1184,8 @@ window.showToast = showToast;
 })();
 
 document.addEventListener('click', function(e){
-  var b = e.target && e.target.closest && (e.target.closest('.contact'));
+  /* 只认带 data-curl 的联系/博客按钮；地图入口同为 .contact 样式但无 data-curl，由 map.js 处理 */
+  var b = e.target && e.target.closest && (e.target.closest('.contact[data-curl]'));
   if(!b) return;
   var u = (b.getAttribute('data-curl') || '').trim();
   if(!u){ showToast('链接暂未设置'); return; }

@@ -12,6 +12,7 @@
 require_once __DIR__ . '/../lib_visits.php';
 require_once __DIR__ . '/../lib_analytics.php';
 require_once __DIR__ . '/../inc/ui.php';
+require_once __DIR__ . '/geo-map.php';
 
 /** 来源归类 */
 function insight_ref_group(string $ref): string {
@@ -530,6 +531,31 @@ function view_insight(array $data = []): void {
         . ($deep['regions'] ? '继续解析地区' : '解析地区') . '</a>'
         . ($deep['geo_pending'] > 0 ? ' 还有 ' . (int)$deep['geo_pending'] . ' 个 IP 待解析。' : '')
         . '</p></div>';
+
+    // 访客定位：仅访客在地图弹窗同意定位后记录，经纬度为高德坐标（GCJ-02）
+    $geoStart = time() - $days * 86400;
+    $geoRows = array_values(array_filter(visit_geo_read(), static function ($gr) use ($geoStart) {
+        $t = strtotime((string)($gr['t'] ?? ''));
+        return $t !== false && $t >= $geoStart;
+    }));
+    echo '<div class="ins-block"><div class="ins-htop"><h3>访客定位</h3><span>同意定位后记录 · 共 ' . count($geoRows) . ' 条</span></div>';
+    if (!$geoRows) {
+        echo '<p class="ins-none">暂无定位记录。访客在前台地图弹窗同意定位后，经纬度将记录在此处。</p>';
+    } else {
+        echo '<table class="ins-tbl"><tr><th>时间</th><th>IP</th><th>设备</th><th>经纬度（GCJ-02）</th><th style="width:86px;text-align:right">距站长</th><th style="width:76px">地图</th></tr>';
+        foreach (array_slice($geoRows, 0, 10) as $gr) {
+            $coord = number_format((float)$gr['lat'], 6, '.', '') . ', ' . number_format((float)$gr['lng'], 6, '.', '');
+            $dist = isset($gr['dist']) && is_numeric($gr['dist']) ? number_format((float)$gr['dist'], 1, '.', '') . ' 公里' : '—';
+            echo '<tr><td>' . htmlspecialchars((string)($gr['t'] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+                . '<td>' . htmlspecialchars((string)($gr['ip'] ?? ''), ENT_QUOTES, 'UTF-8') . '</td>'
+                . '<td>' . htmlspecialchars(trim((string)($gr['dev'] ?? '') . ' · ' . (string)($gr['br'] ?? ''), ' ·'), ENT_QUOTES, 'UTF-8') . '</td>'
+                . '<td>' . htmlspecialchars($coord, ENT_QUOTES, 'UTF-8') . '</td>'
+                . '<td style="text-align:right">' . htmlspecialchars($dist, ENT_QUOTES, 'UTF-8') . '</td>'
+                . '<td>' . admin_geo_map_button((float)$gr['lat'], (float)$gr['lng'], '查看地图', '') . '</td></tr>';
+        }
+        echo '</table>' . admin_geo_map_assets((array)($data['site'] ?? []));
+    }
+    echo '</div>';
 
     echo '<div class="ins-block"><div class="ins-htop"><h3>热门内容</h3><span>按点赞数排</span></div>';
     if (!$deep['hot']) {

@@ -73,6 +73,15 @@ function admin_instant_save(array &$data): string {
                 $s['bg_auto'] = $v;
                 return '已保存';
             }
+            if ($key === 'map_enabled') {
+                $v = $bool();
+                if ($v === null) return '保存失败：设置值无效，已恢复原设置。';
+                if ($v === '1' && site_map_config(array_merge($s, ['map_enabled' => '1'])) === null) {
+                    return '请先填写并保存站长位置经纬度，再开启地图。';
+                }
+                $s['map_enabled'] = $v;
+                return '已保存';
+            }
             if ($key === 'festival_theme' || $key === 'auto_hide_empty') {
                 $v = $bool();
                 if ($v === null) return '保存失败：设置值无效，已恢复原设置。';

@@ -775,7 +775,7 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       <div class="intro-detail-grid">
         <article class="intro-detail"><h3>概览</h3><p>开站清单、快速发动态、本周小结与待处理留言集中显示。示例内容可一键清空。</p></article>
         <article class="intro-detail"><h3>内容管理</h3><p>作品、笔记、图库、动态、下载、友链、App 与关于我在此维护，支持草稿、定时发布与回收站恢复。</p></article>
-        <article class="intro-detail"><h3>装修中心</h3><p>主题包、主色、背景、圆角、板块显隐与标题在此设置，保存后前台立即生效。</p></article>
+        <article class="intro-detail"><h3>装修中心</h3><p>主题包、主色、背景、圆角、板块显隐与标题在此设置，保存后前台立即生效。地图距离也在此设置站长位置与高德 Key（留空用免费地图），支持一键获取经纬度与地图选点搜索。</p></article>
         <article class="intro-detail"><h3>媒体库</h3><p>图片、音乐、歌词、视频与下载文件统一管理，按类型与来源筛选；点击可预览并查看文件信息与引用位置。</p></article>
         <article class="intro-detail"><h3>音乐</h3><p>添加曲目时可同时上传歌词与封面，无歌词可留空；编辑时可补传或替换。</p></article>
         <article class="intro-detail"><h3>留言与友链</h3><p>留言审核、回复与垃圾拦截记录；友链申请审核与失效检测。</p></article>
@@ -853,7 +853,8 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.16</b><small>最新版</small></div><p>动画流畅度优化，装修中心新增动画配置、访客外观可自选或关闭动画；背景图可定时自动更换；后台开关切换即生效；播放器居中对齐并补收起动画；全站滚动条悬停显示；介绍页毛玻璃；新装默认带开发者留言。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.17</b><small>最新版</small></div><p>新增地图距离：装修中心设置站长位置（高德 Key 站长自申请，留空用免费地图），一键获取经纬度、地图选点搜地名；前台左侧「看看我们相距多远」入口，访客定位后显示双方位置、连线与距离，近距离显示「就在身边」；访客经纬度记入访问记录，后台站内地图查看；修复手机图库点开大图，卡片图片撑满框框。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.16</b></div><p>动画流畅度优化，装修中心新增动画配置、访客外观可自选或关闭动画；背景图可定时自动更换；后台开关切换即生效；播放器居中对齐并补收起动画；全站滚动条悬停显示；介绍页毛玻璃；新装默认带开发者留言。</p></article>
         <article class="intro-log-item"><div><b>V2.8.15</b></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
         <article class="intro-log-item"><div><b>V2.8.14</b></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
         <article class="intro-log-item"><div><b>V2.8.13</b></div><p>开站清单、四个一键主题包、订阅邮件摘要封面、年度回顾分享长图、清除本地记录，介绍页与安装完成页焕新，并集中修复缓存、图片占位、留言计数、删除确认、SEO、空板块、备份预览与隐私说明等细节。</p></article>

@@ -35,6 +35,7 @@ if (trim((string)($site['stat_baidu'] ?? '')) !== '') $thirdParty[] = '百度统
 if (trim((string)($site['stat_google'] ?? '')) !== '') $thirdParty[] = 'Google Analytics';
 if (trim((string)($site['stat_cf_analytics'] ?? '')) !== '') $thirdParty[] = 'Cloudflare Web Analytics';
 $geoRemote = defined('GEOIP_REMOTE_ENABLED') && GEOIP_REMOTE_ENABLED === true;
+$mapCfg = function_exists('site_map_config') ? site_map_config($site) : null;
 
 $optedOut = isset($_GET['optout']);
 $optoutDone = false;
@@ -166,6 +167,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
       <thead><tr><th>记录内容</th><th>用在哪里</th><th>保存时长</th></tr></thead>
       <tbody>
         <tr><td>访问日志</td><td data-label="用途">访问时间、页面地址、来路、设备/浏览器/系统类型、浏览器标识（UA）、IP 地址；IP 可能被解析为大致地区（城市级）用于统计</td><td data-label="保留"><?= $retainVisits ?> 天，超期自动清理</td></tr>
+        <tr><td>定位记录</td><td data-label="用途">仅当您主动点击距离入口并同意浏览器定位时，记录经纬度（高德坐标）、定位精度、与站长位置的距离，以及时间、IP 与设备/浏览器/系统类型；不同意定位则不记录</td><td data-label="保留"><?= $retainVisits ?> 天，超期自动清理</td></tr>
         <tr><td>点击统计</td><td data-label="用途">匿名随机 ID、浏览板块、点击的按钮/链接、下载内容、留言/回复动作</td><td data-label="保留"><?= $retainEvents ?> 天，超期自动清理</td></tr>
         <tr><td>在线人数</td><td data-label="用途">匿名随机 ID 与最后活跃时间，仅用于显示当前在线人数</td><td data-label="保留">约 1 分钟不活跃后自动清除</td></tr>
         <tr><td>点赞记录</td><td data-label="用途">各内容的点赞总数；防重复点赞仅保存 IP 与浏览器标识的哈希值，不保存原始 IP</td><td data-label="保留">直至站长清零或删除内容</td></tr>
@@ -206,9 +208,13 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
     <?php if ($geoRemote): ?>
     <p>本站已开启在线地区解析：访问 IP 会通过加密连接（HTTPS）发送至第三方地区查询接口，结果仅以地区名形式保存。</p>
     <?php endif; ?>
+    <?php if ($mapCfg !== null): ?>
+    <p>本站已开启地图距离功能：打开地图时，浏览器会向地图服务（<?= trim((string)($mapCfg['amap_key'] ?? '')) !== '' ? '高德地图' : 'OpenStreetMap' ?>）请求地图数据，并向天气服务查询站长位置天气。仅在您同意定位后，浏览器才会用取整后的坐标查询所在城市与天气；经纬度记录于本站访问日志。</p>
+    <?php endif; ?>
 
     <h2>五、你的选择</h2>
     <ul>
+      <li><b>拒绝定位</b>：在浏览器定位请求中选择拒绝即可，不记录经纬度，不影响浏览；</li>
       <li><b>退出统计</b>：点击下方「退出匿名统计」，清除本机匿名 ID 与对应点击记录；</li>
       <li><b>清除本机偏好</b>：在浏览器设置中清除本站数据，不影响浏览；</li>
       <li><b>删除留言</b>：留言是公开内容，需要删除请<?php if ($contactUrl !== ''): ?>通过<a href="<?= e($contactUrl) ?>" style="color:var(--t1)"><?= e($contactText) ?></a><?php else: ?>联系站长<?php endif; ?>，并说明大致时间与内容；</li>

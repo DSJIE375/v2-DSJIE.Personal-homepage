@@ -538,6 +538,9 @@ function site_defaults(): array {
         'icp_text' => '', 'icp_url' => '', 'gp_text' => '', 'gp_url' => '',
         'theme_color' => '', 'bg_image' => '', 'bg_blur' => '0', 'bg_opacity' => '40',
         'bg_auto' => '0', 'bg_auto_interval' => '30',
+        // 地图距离（装修中心「地图」区）：经纬度按高德坐标（GCJ-02）填写
+        'map_enabled' => '0', 'map_name' => '', 'map_lat' => '', 'map_lng' => '',
+        'map_amap_key' => '', 'map_amap_security' => '',
         'baidu_verify' => '', 'seo_title' => '', 'seo_desc' => '', 'seo_keywords' => '',
         'app_title' => '', 'app_version' => '', 'app_intro' => '', 'app_use' => '',
         'app_file' => '', 'app_size' => '', 'socials' => [],
@@ -565,6 +568,42 @@ function site_with_defaults(array $site): array {
         $out['seo_title'] = trim((string)$out['name']) !== '' ? (string)$out['name'] : '我的主页';
     }
     return $out;
+}
+
+/**
+ * 地图距离配置（装修中心「地图」区）：开关开启且经纬度合法才返回，
+ * 否则 null（前台不显示入口）。经纬度按高德坐标（GCJ-02）存；
+ * 前台用高德时直接用，用免费地图（OSM/WGS-84）时由 JS 换算。
+ * 高德 Key/安全密钥是前端 JS API 凭据，本就随页面下发，不算私密。
+ */
+function site_map_config(array $site): ?array {
+    if ((string)($site['map_enabled'] ?? '0') !== '1') return null;
+    $lat = trim((string)($site['map_lat'] ?? ''));
+    $lng = trim((string)($site['map_lng'] ?? ''));
+    if (!is_numeric($lat) || !is_numeric($lng)) return null;
+    $latF = (float)$lat;
+    $lngF = (float)$lng;
+    if ($latF < -90 || $latF > 90 || $lngF < -180 || $lngF > 180) return null;
+    if ($latF === 0.0 && $lngF === 0.0) return null; // 0,0 多半是没填好
+    $avatarImg = trim((string)($site['avatar_img'] ?? ''));
+    $avatarText = trim((string)($site['avatar'] ?? ''));
+    if ($avatarText !== '' && strpos($avatarImg, 'assets/brand/dsjie-logo') !== false) $avatarImg = '';
+    if ($avatarImg !== '' && safe_link_url($avatarImg) === '') $avatarImg = '';
+    if ($avatarImg !== '' && !preg_match('#^(https?:)?//|^/|^data:|^\.\./#i', $avatarImg)) {
+        $avatarImg = preg_match('#^\./#', $avatarImg) || strpos($avatarImg, '/') !== false
+            ? preg_replace('#^\./#', '', $avatarImg)
+            : 'uploads/' . ltrim($avatarImg, '/');
+    }
+    return [
+        'nickname' => site_nickname($site),
+        'avatar' => $avatarImg,
+        'avatar_text' => $avatarText !== '' ? $avatarText : mb_substr(site_nickname($site), 0, 1, 'UTF-8'),
+        'name' => trim((string)($site['map_name'] ?? '')),
+        'lat' => $latF,
+        'lng' => $lngF,
+        'amap_key' => trim((string)($site['map_amap_key'] ?? '')),
+        'amap_security' => trim((string)($site['map_amap_security'] ?? '')),
+    ];
 }
 
 /** 私有身份配置：身份密钥与站长凭据不进入公开内容 JSON */
