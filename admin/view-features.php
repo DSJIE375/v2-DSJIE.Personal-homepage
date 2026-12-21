@@ -178,14 +178,21 @@ function feat_autobackup_admin_html(): void {
         . '<option value="daily"' . ((string)$c['freq'] !== 'weekly' ? ' selected' : '') . '>每天</option>'
         . '<option value="weekly"' . ((string)$c['freq'] === 'weekly' ? ' selected' : '') . '>每周</option>'
         . '</select></div></div>'
-        . '<div class="bk-btns"><button class="mini primary" type="submit">保存自动备份设置</button></div></form>'
+        . '<div class="bk-btns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+            'title' => '恢复「自动备份到邮箱」默认？',
+            'desc' => "将改动以下设置，并自动保存：\n· 自动备份 → 关闭\n· 多久发一次 → 每天\n\n接收备份的邮箱不受影响，之后想开随时能再打开。",
+            'set' => [
+                ['[data-instant="features:autobackup_enabled"]', '0'],
+                ['[data-instant="features:autobackup_freq"]', 'daily'],
+            ],
+        ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '<button class="mini primary" type="submit">保存自动备份设置</button></div></form>'
         . '<form method="post" style="margin-top:10px"><input type="hidden" name="do" value="autobackup_send_now"><input type="hidden" name="p" value="backup">'
         . '<button class="mini" type="submit">立即发送一份到邮箱（测试）</button></form>'
         . '<p class="bk-note">'
         . ((int)$c['last_sent'] > 0 ? '上次发送：' . date('Y-m-d H:i', (int)$c['last_sent']) . '。' : '还没发送过。')
         . ((string)$c['last_error'] !== '' ? '上次失败：' . e((string)$c['last_error']) : '')
         . ($status !== '' ? '发信邮箱还没配好：' . e($status) . '（在「站点设置 → 邮件通知（高级）」里填）' : '')
-        . '备份包含站点数据（不含上传图片）；附件超过 15MB 将发送失败。备份含账号与发信配置，请勿转发。</p>'
+        . '备份含账号与发信配置，请勿转发；超过 15MB 发送失败。</p>'
         . '</div>';
 }
 
@@ -200,7 +207,7 @@ function feat_totp_admin_html(): void {
     }
     if (!feat_totp_enabled()) {
         $pending = (string)($_SESSION['totp_pending_secret'] ?? '');
-        echo '<p class="hint">开启后可使用账号加 6 位动态码登录，与密码登录二选一。支持 Google Authenticator、Microsoft Authenticator、1Password 等应用。</p>';
+        echo '<p class="hint">开启后可用 6 位动态码登录（支持主流验证器应用）。</p>';
         if ($pending === '') {
             echo '<form method="post"><input type="hidden" name="do" value="totp_begin"><input type="hidden" name="p" value="account">'
                 . '<button class="btn" type="submit">开始开启两步验证</button></form>';
@@ -209,7 +216,10 @@ function feat_totp_admin_html(): void {
             $otpauth = 'otpauth://totp/' . rawurlencode($siteName . ' 后台')
                 . '?secret=' . $pending . '&issuer=' . rawurlencode($siteName) . '&digits=6&period=30';
             $grouped = trim(chunk_split($pending, 4, ' '));
-            echo '<p class="hint">1）打开验证器 App，选「手动输入密钥」，填下面这串（或点链接在手机上打开）：</p>'
+            echo '<p class="hint">1）用验证器 App 扫码添加，或手动输入下面这串密钥：</p>'
+                . '<div id="totpQr" style="width:196px;height:196px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px;margin:8px 0" role="img" aria-label="两步验证二维码"></div>'
+                . '<script src="qrcode.js"></script>'
+                . '<script>(function(){try{var qr=qrcode(0,"M");qr.addData(' . json_encode($otpauth) . ');qr.make();document.getElementById("totpQr").innerHTML=qr.createSvgTag({cellSize:5,margin:0,scalable:true});}catch(e){}})();</script>'
                 . '<p><code style="font-size:16px;letter-spacing:1px">' . e($grouped) . '</code></p>'
                 . '<p class="hint"><a href="' . e($otpauth) . '">在装有验证器 App 的设备上点这里添加 ↗</a></p>'
                 . '<p class="hint">2）填 App 当前显示的 6 位码，确认开启：</p>'
@@ -271,9 +281,15 @@ function feat_versions_admin_html(string $type, string $id): void {
 function feat_friendfeed_admin_html(): void {
     $on = (string)(feat_load()['friendfeed_enabled'] ?? '1') === '1';
     echo '<div class="panel" style="margin-top:16px"><div class="ptop"><h2>友链最新动态</h2></div>'
-        . '<p class="hint">开启后在首页友链区下方显示友链站点最新文章（RSS，缓存 6 小时）。开关切换后自动保存。</p>'
+        . '<p class="hint">开启后首页友链区下方显示友链最新文章，自动保存。</p>'
         . '<form method="post"><input type="hidden" name="do" value="friendfeed_toggle"><input type="hidden" name="p" value="friendapps">'
         . '<label class="bk-check" style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2);margin-bottom:12px">'
         . '<input type="checkbox" name="friendfeed_enabled" value="1" data-instant="features:friendfeed_enabled"' . ($on ? ' checked' : '') . '> 显示友链最新动态</label>'
-        . '</form></div>';
+        . '<div class="fbtns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+            'title' => '恢复「友链最新动态」默认？',
+            'desc' => "将改动以下设置，并自动保存：\n· 显示友链最新动态 → 开启\n\n友链本身不受影响。",
+            'set' => [
+                ['[data-instant="features:friendfeed_enabled"]', '1'],
+            ],
+        ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '</div></form></div>';
 }

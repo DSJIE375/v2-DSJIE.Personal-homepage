@@ -112,7 +112,7 @@ $friends = array_slice((array)($data['friends'] ?? []), 0, 30);
 <link rel="stylesheet" href="<?= asset_url('assets/misans/MiSans.min.css') ?>">
 <link rel="stylesheet" href="<?= asset_url('assets/css/tokens.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/base.css') ?>"><link rel="stylesheet" href="<?= asset_url('assets/css/components.css') ?>"><link rel="stylesheet" href="<?= asset_url('custom/custom.css') ?>">
 <?= $themeCss ?>
-<script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script defer src="page_data.php?type=i18n&v=<?= substr(md5((string)@filemtime(__DIR__.'/inc/i18n.php').':'.(string)@filemtime(__DIR__.'/data/i18n.json')),0,12) ?>"></script>
 <?= theme_init_script($site) ?>
 <style>
 body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiSans","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
@@ -175,6 +175,6 @@ body{margin:0;background:var(--bg,#fafafa);color:var(--t1,#111);font-family:"MiS
   </div>
   <?php endif; ?>
 </div>
-<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
+<script defer src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

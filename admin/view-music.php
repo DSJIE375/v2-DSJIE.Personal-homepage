@@ -313,8 +313,8 @@ function view_music(): void {
        . '<label class="fld"><span>播放器</span><select name="enabled" data-instant="music:enabled">'
        . '<option value="1"' . ((int)$s['enabled'] === 1 ? ' selected' : '') . '>启用（有曲目时前台显示）</option>'
        . '<option value="0"' . ((int)$s['enabled'] === 0 ? ' selected' : '') . '>关闭</option></select></label>'
-       . '<label class="fld"><span>播放器名称（列表标题）</span><input name="title" value="' . e($s['title']) . '" maxlength="40" placeholder="站点音乐"></label>'
-       . '<label class="fld"><span>默认音量（0–100）</span><input name="volume" type="number" min="0" max="100" value="' . (int)$s['volume'] . '"></label>'
+       . '<label class="fld"><span>播放器名称（列表标题）</span><input name="title" value="' . e($s['title']) . '" maxlength="40" placeholder="站点音乐" data-instant="music:title"></label>'
+       . '<label class="fld"><span>默认音量（0–100）</span><input name="volume" type="number" min="0" max="100" value="' . (int)$s['volume'] . '" data-instant="music:volume"></label>'
        . '<label class="fld"><span>默认播放模式</span><select name="mode" data-instant="music:mode">';
     foreach ($modeLabels as $k => $label) {
         echo '<option value="' . e($k) . '"' . ($s['mode'] === $k ? ' selected' : '') . '>' . e($label) . '</option>';
@@ -333,9 +333,21 @@ function view_music(): void {
        . '<option value="0"' . ((int)$s['autoplay'] === 0 ? ' selected' : '') . '>不自动播放（推荐）</option>'
        . '<option value="1"' . ((int)$s['autoplay'] === 1 ? ' selected' : '') . '>尝试自动播放</option></select></label>'
        . '</div>'
-       . '<p class="mz-tip">自动播放可能被浏览器静音或拦截，需访客点击后出声。'
-       . '默认音量仅对首次访问生效。</p></div>'
-       . '<div class="fbtns"><button class="btn">保存播放器设置</button></div></form>';
+       . '<p class="mz-tip">自动播放可能被浏览器拦截；默认音量仅首次访问生效。</p></div>'
+       . '<div class="fbtns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+            'title' => '恢复「音乐播放器设置」默认？',
+            'desc' => "将改动以下设置，并自动保存：\n· 播放器 → 启用\n· 播放器名称 → 站点音乐\n· 默认音量 → 55\n· 默认播放模式 → 列表循环\n· 手机端 → 显示播放器\n· 记住访客上次听到哪里 → 记住\n· 允许访客下载音频 → 不提供下载\n· 自动播放 → 不自动播放\n\n曲目列表不受影响。",
+            'set' => [
+                ['[data-instant="music:enabled"]', '1'],
+                ['[data-instant="music:title"]', '站点音乐'],
+                ['[data-instant="music:volume"]', '55'],
+                ['[data-instant="music:mode"]', 'all'],
+                ['[data-instant="music:show_mobile"]', '1'],
+                ['[data-instant="music:remember"]', '1'],
+                ['[data-instant="music:allow_download"]', '0'],
+                ['[data-instant="music:autoplay"]', '0'],
+            ],
+        ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '<button class="btn">保存播放器设置</button></div></form>';
 
     /* ---------- 添加曲目：一次一首，音乐+歌词+封面同表一步到位 ---------- */
     echo '<h3 class="sub">添加曲目</h3>'
@@ -393,6 +405,6 @@ function view_music(): void {
         }
         echo '</div>';
     }
-    echo '<p class="mz-tip">前台支持播放控制、播放列表、多种播放模式、LRC 同步歌词、锁屏与耳机控制，并记住播放进度。快捷键：Alt + 空格播放/暂停，Alt + ← / → 切换曲目，Esc 收起列表。</p>';
+    echo '<p class="mz-tip">快捷键：Alt+空格播放/暂停，Alt+←/→切歌，Esc收起列表。</p>';
     echo '</div>';
 }

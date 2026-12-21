@@ -208,7 +208,15 @@ function view_overview(array $data): void {
         echo '<label class="modrow"><span>' . e($label) . '</span>'
             . '<span class="switch"><input type="checkbox" name="show_module[]" value="' . e($key) . '"' . ($on ? ' checked' : '') . ' data-instant="modules:' . e($key) . '"><i></i></span></label>';
     }
-    echo '<p class="hint">开关切换后自动保存。</p></form></div>';
+    $resetSet = [];
+    foreach (array_keys(admin_hideable_modules()) as $mk) {
+        $resetSet[] = ['[data-instant="modules:' . $mk . '"]', '1'];
+    }
+    echo '<p class="hint">开关切换后自动保存。</p><div class="fbtns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+        'title' => '恢复「后台模块显示」默认？',
+        'desc' => "将把所有后台模块恢复为显示，并自动保存。\n\n只是后台入口全部回来，不影响任何数据和前台显示。",
+        'set' => $resetSet,
+    ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '</div></form></div>';
 
     // 支持开发者（内置收款码，只在后台展示，前台不显示，站长不可改）
     echo '<div class="ov-sec dev-sponsor"><h3>♥ 支持开发者</h3>'
@@ -252,7 +260,11 @@ function view_media(array $data): void {
         echo '<div class="flash">重新扫描完成：共扫到 ' . count($rows) . ' 个文件'
             . ($legacyCount > 0 ? '，其中 ' . $legacyCount . ' 个来自旧目录/内容引用补录' : '') . '。</div>';
     }
-    echo '<p class="hint">站内图片、音乐、歌词、视频及下载文件均在此管理，外链音乐与缺失文件也会列出。引用中的文件不可删除；未引用文件仅 uploads/ 内的可清理，其余不在 uploads/ 内、不能在此删除。</p>';
+    echo '<form method="post" enctype="multipart/form-data" class="fbox" style="margin:10px 0">'
+        . '<input type="hidden" name="do" value="media_upload"><input type="hidden" name="p" value="media">'
+        . '<label class="fld"><span>上传到媒体库</span><input type="file" name="media_files[]" multiple required></label>'
+        . '<div class="fbtns"><button class="btn">上传</button><span class="hint">上传后可复制路径到各板块使用。</span></div></form>';
+    echo '<p class="hint">引用中的文件不能删；未引用的仅 uploads/ 内可清理。</p>';
 
     if (!$rows) {
         echo ui_empty_block('媒体库还是空的', '上传过图片、音乐或文件后会出现在这里，可预览、可复用、可清理。', 'empty');

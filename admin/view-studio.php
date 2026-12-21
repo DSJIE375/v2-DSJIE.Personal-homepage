@@ -228,7 +228,7 @@ function admin_post_studio(string $do, array &$data, string $m): ?string {
         $s['bg_blur'] = (string)max(0, min(20, (int)$_POST['bg_blur']));
     }
     if (isset($_POST['bg_opacity'])) {
-        $s['bg_opacity'] = (string)max(35, min(90, (int)$_POST['bg_opacity'])); // 下限35%保文字可读
+        $s['bg_opacity'] = (string)max(0, min(90, (int)$_POST['bg_opacity'])); // 面板实底 0-90%，默认 40
     }
     // 背景自动更换：开关 + 间隔秒数（10-600）；关 = 刷新时更换（现状）
     if ($bg !== '') {
@@ -276,7 +276,7 @@ function view_studio(): void {
     $entitles = (array)($s['section_entitles'] ?? []);
     $useDefaultColor = trim((string)($s['theme_color'] ?? '')) === '';
     $bgBlur = max(0, min(20, (int)($s['bg_blur'] ?? 0)));
-    $bgOpacity = max(35, min(90, (int)($s['bg_opacity'] ?? 40)));
+    $bgOpacity = max(0, min(90, (int)($s['bg_opacity'] ?? 40)));
     $hasBg = trim((string)($s['bg_image'] ?? '')) !== '';
     $bgAuto = (string)($s['bg_auto'] ?? '0') === '1';
     $bgAutoInterval = max(10, min(600, (int)($s['bg_auto_interval'] ?? 30)));
@@ -312,7 +312,7 @@ function view_studio(): void {
 .stg-row input[type=color]{width:44px;height:28px;border:1px solid var(--border);border-radius:8px;background:transparent;padding:2px;cursor:pointer;}
 .stg-color-control{display:flex;align-items:center;gap:8px;}
 .stg-color-control input[type=color]:disabled{opacity:.55;cursor:not-allowed;}
-.stg-default-color{display:inline-flex;align-items:center;gap:4px;color:var(--t3);font-size:11px;white-space:nowrap;cursor:pointer;}
+.stg-default-color{display:inline-flex;align-items:center;height:26px;box-sizing:border-box;gap:4px;color:var(--t3);font-size:11px;white-space:nowrap;cursor:pointer;}
 .stg-default-color input{margin:0;accent-color:var(--t1);}
 .stg-row input[type=text],.stg-row input[type=number],.stg-row select{width:130px;height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;}
 .stg-range{display:flex;align-items:center;gap:8px;flex:1;min-width:0;}
@@ -328,7 +328,7 @@ function view_studio(): void {
 .stg-seg input:checked+span{color:var(--btntx);}
 .stg-seg label.on,.stg-seg label:has(input:checked){background:var(--t1);color:var(--btntx);}
 .stg-chips{display:flex;flex-wrap:wrap;gap:6px;}
-.stg-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;border:1px solid var(--border);border-radius:999px;padding:4px 9px;cursor:pointer;color:var(--t2);}
+.stg-chip{display:inline-flex;align-items:center;height:26px;box-sizing:border-box;gap:5px;font-size:11.5px;border:1px solid var(--border);border-radius:999px;padding:4px 9px;cursor:pointer;color:var(--t2);}
 .stg-chip input{accent-color:var(--t1);}
 /* 板块标题：每板块一行（中文+英文并排），不再中英各占一行拉长条 */
 .stg-titles{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 12px;}
@@ -337,6 +337,13 @@ function view_studio(): void {
 .stg-title-inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;}
 .stg-title-inputs input{height:28px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--t1);font-size:12px;padding:0 8px;outline:none;width:100%;min-width:0;box-sizing:border-box;}
 .stg-fbtns{display:flex;gap:8px;margin-top:4px;}
+.stg-reset-btn{font:inherit;font-size:12.5px;border:1px solid var(--border);border-radius:8px;padding:6px 14px;color:var(--t2);background:transparent;cursor:pointer;white-space:nowrap;}
+.stg-reset-btn:hover{color:var(--t1);border-color:var(--t1);}
+.stg-reset-row{margin-top:10px;}
+.stg-pack-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:transparent;padding:0;cursor:pointer;font:inherit;text-align:left;}
+.stg-pack-toggle h3{margin:0;}
+.stg-pack-toggle .stg-pack-arrow{font-size:12px;color:var(--t3);white-space:nowrap;}
+.stg-pack-body{margin-top:10px;}
 .stg-fbtns .btn{flex:1;}
 .stg-tip{font-size:11px;color:var(--t3);line-height:1.7;margin:8px 0 0;}
 .map-pick-btns{display:flex;gap:8px;margin-bottom:9px;}
@@ -356,8 +363,24 @@ function view_studio(): void {
 .map-search-result:hover,.map-search-result:focus{background:var(--tint);}
 .map-search-result b{display:block;font-size:13px;font-weight:600;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .map-search-result small{display:block;font-size:11px;color:var(--t3);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-#mapPicker{height:240px;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:4px;z-index:0;}
-#mapPicker[hidden]{display:none;}
+#mapPickModal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);padding:12px;box-sizing:border-box;}
+#mapPickModal[hidden]{display:none;}
+.map-pick-box{width:min(920px,96vw);height:min(760px,92dvh);display:flex;flex-direction:column;background:var(--card);border-radius:18px;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.35);}
+.map-pick-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border);}
+.map-pick-head b{font-size:15px;flex:none;}
+.map-pick-head .map-search{flex:1;margin:0;}
+.map-pick-close{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:var(--tint);color:var(--t1);font-size:16px;cursor:pointer;}
+#mapPicker{flex:1;min-height:0;width:100%;position:relative;z-index:0;}
+.map-pick-foot{display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--border);}
+.map-pick-foot .stg-tip{flex:1;margin:0;}
+.map-pick-done{flex:none;min-width:96px;height:38px;border:0;border-radius:10px;background:var(--accent,#2563eb);color:#fff;font:inherit;font-weight:700;cursor:pointer;}
+@media(max-width:640px){.map-pick-head{flex-wrap:wrap;}.map-pick-head .map-search{order:3;flex-basis:100%;}}
+
+#mapPicker .amap-copyright{bottom:10px!important;left:12px!important;white-space:nowrap;line-height:1;display:inline-flex;align-items:center;height:26px;box-sizing:border-box;padding:0;font-size:11px;background:transparent;color:#555;}
+#mapPicker .amap-logo{bottom:32px!important;left:12px!important;}
+#mapPicker .leaflet-control-attribution{bottom:8px;}
+.map-credit{display:inline-flex;align-items:center;height:26px;box-sizing:border-box;gap:5px;line-height:1;margin-left:2px;font-weight:600;letter-spacing:.02em;}
+.map-credit-logo{width:15px;height:15px;border-radius:3px;vertical-align:middle;display:block;}
 /* ≤1240px：后台窗口上限 1040（≥1200 才放宽），左右分栏时预览列只剩
    三四百像素、缩得看不清，改为上下布局——预览占满整行（缩放接近翻倍），
    设置面板在下方多列排布；>1240 预览列能到 540px 以上才恢复左右分栏 */
@@ -397,14 +420,16 @@ function view_studio(): void {
 </style>';
 
     echo '<div class="panel"><div class="ptop"><h2>可视化装修中心 <span class="num">改一个值，左边立刻变</span></h2></div>';
-    echo '<div class="stg-warn">预览为真实站点页面。本页仅修改外观与板块开关，不改动内容；开关与选项切换后自动保存，背景图链接、更换间隔、地图设置与板块标题填写后点击「保存装修」。</div>';
+    echo '<div class="stg-warn">改动自动保存，左边预览即真实效果。</div>';
 
 
     // 主题包一键换装：独立表单（不能嵌进下面的装修表单），应用前可预览、可撤销
     $curPack = (string)($s['theme_pack'] ?? '');
     $packs = studio_theme_packs();
-    echo '<div class="stg-sec" style="margin-bottom:14px"><h3>主题包一键换装</h3>'
-        . '<p class="stg-pack-note">「预览效果」仅供预览，不保存；「应用」将一次更换配色、圆角、默认主题与特效。应用前自动保存上一套与最初外观，可随时撤销。背景图不受影响。</p>';
+    echo '<div class="stg-sec" style="margin-bottom:14px">'
+        . '<button type="button" class="stg-pack-toggle" id="packToggle" aria-expanded="false" aria-controls="packBody"><h3>主题包一键换装</h3><span class="stg-pack-arrow" id="packArrow">展开 ▾</span></button>'
+        . '<div class="stg-pack-body" id="packBody" hidden>'
+        . '<p class="stg-pack-note">预览不保存；应用后可撤销，背景图不受影响。</p>';
     $packPrev = $s['theme_pack_prev'] ?? null;
     $packLast = $s['theme_pack_last'] ?? null;
     if (is_array($packPrev) || is_array($packLast)) {
@@ -447,9 +472,9 @@ function view_studio(): void {
             . '<button class="mini primary" style="flex:1;min-height:38px">应用</button></form>'
             . '</div></div>';
     }
-    echo '</div><p class="stg-tip" id="packPreviewNote"></p></div>';
+    echo '</div><p class="stg-tip" id="packPreviewNote"></p></div></div>';
 
-    echo '<form method="post" id="studioForm"><input type="hidden" name="do" value="save_studio"><input type="hidden" name="p" value="studio">';
+    echo '<form method="post" id="studioForm" autocomplete="off"><input type="hidden" name="do" value="save_studio"><input type="hidden" name="p" value="studio">';
     echo '<div class="stg-wrap">';
 
     // 预览
@@ -466,13 +491,14 @@ function view_studio(): void {
 
     echo '<div class="stg-sec"><h3>配色与背景</h3>'
         . '<div class="stg-row"><span>整站主色</span><div class="stg-color-control"><input type="color" name="theme_color" id="fColor" data-instant="studio:theme_color" value="' . e(($s['theme_color'] ?: '#111827')) . '"' . ($useDefaultColor ? ' disabled' : '') . '><label class="stg-default-color"><input type="checkbox" name="theme_color_default" value="1" id="fColorDefault" data-instant="studio:theme_color"' . ($useDefaultColor ? ' checked' : '') . '> 默认配色</label></div></div>'
-        . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
+        . '<div class="stg-row"><span>背景图链接</span><input type="text" name="bg_image" id="fBg" data-instant="studio:bg_image" placeholder="留空不显示" value="' . e((string)$s['bg_image']) . '"></div>'
         . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgBlur"><span>背景模糊</span><span class="stg-range"><input type="range" name="bg_blur" id="fBgBlur" data-instant="studio:bg_blur" min="0" max="20" step="1" value="' . $bgBlur . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="背景模糊"><b id="vBgBlur">' . $bgBlur . 'px</b></span></div>'
-        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" data-instant="studio:bg_opacity" min="35" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
+        . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgOpacity"><span>面板实底</span><span class="stg-range"><input type="range" name="bg_opacity" id="fBgOpacity" data-instant="studio:bg_opacity" min="0" max="90" step="1" value="' . $bgOpacity . '"' . ($hasBg ? '' : ' disabled') . ' aria-label="面板实底程度"><b id="vBgOpacity">' . $bgOpacity . '%</b></span></div>'
         . '<div class="stg-row' . ($hasBg ? '' : ' off') . '" id="rowBgAuto"><span>自动更换背景</span><label class="stg-chip"><input type="checkbox" name="bg_auto" value="1" id="fBgAuto" data-instant="studio:bg_auto"' . ($bgAuto ? ' checked' : '') . ($hasBg ? '' : ' disabled') . '>开启</label></div>'
-        . '<div class="stg-row' . ($hasBg && $bgAuto ? '' : ' off') . '" id="rowBgAutoInterval"><span>更换间隔（秒）</span><input type="number" name="bg_auto_interval" id="fBgAutoInterval" min="10" max="600" step="1" value="' . $bgAutoInterval . '"' . ($hasBg && $bgAuto ? '' : ' disabled') . ' aria-label="更换间隔（秒）"></div>'
+        . '<div class="stg-row' . ($hasBg && $bgAuto ? '' : ' off') . '" id="rowBgAutoInterval"><span>更换间隔（秒）</span><input type="number" name="bg_auto_interval" id="fBgAutoInterval" data-instant="studio:bg_auto_interval" min="10" max="600" step="1" value="' . $bgAutoInterval . '"' . ($hasBg && $bgAuto ? '' : ' disabled') . ' aria-label="更换间隔（秒）"></div>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="color">恢复默认</button></div>'
         . '<p class="stg-tip">开启后，前台按间隔自动更换背景图，无需刷新，适用于随机图链接。关闭后，刷新页面时更换。</p>'
-        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '面板实底越小，背景透出越多；越大，文字越清晰（最低 35%）。' : '先填背景图链接，上面的模糊和实底滑杆才能调。') . '背景图建议使用 1920×1080 以上浅色图片。</p>'
+        . '<p class="stg-tip" id="bgTip">' . ($hasBg ? '数值越低，面板越透明（建议最低 35%，不影响观看）。' : '先填背景图链接，才能调模糊和实底。') . '</p>'
         . '</div>';
 
     $festivalOn = (string)($s['festival_theme'] ?? '1') !== '0';
@@ -482,30 +508,35 @@ function view_studio(): void {
         . '<option value="">按今天日期</option><option value="spring">春节</option><option value="midautumn">中秋</option>'
         . '<option value="national">国庆</option><option value="christmas">圣诞</option><option value="newyear">元旦</option>'
         . '</select></div>'
-        . '<p class="stg-tip">开启后，节日期间自动更换配色并显示祝福语，节后自动恢复。「预览节日」仅在预览区显示，不影响正式站点。</p>'
+        . '<p class="stg-tip">节日期间自动换配色和祝福语，节后恢复。</p>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="festival">恢复默认</button></div>'
         . '</div>';
 
     // 地图距离：站长位置 + 高德 Key（留空用免费地图）；开关即时保存，文字填完点「保存装修」
     $mapOn = (string)($s['map_enabled'] ?? '0') === '1';
     echo '<div class="stg-sec"><h3>地图</h3>'
         . '<div class="stg-row"><span>显示距离入口</span><label class="stg-chip"><input type="checkbox" name="map_enabled" value="1" id="fMapEnabled" data-instant="studio:map_enabled"' . ($mapOn ? ' checked' : '') . '>开启</label></div>'
-        . '<div class="stg-row"><span>位置名称</span><input type="text" name="map_name" id="fMapName" maxlength="40" placeholder="如：广州" value="' . e((string)($s['map_name'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="位置名称"></div>'
-        . '<div class="stg-row"><span>纬度</span><input type="text" name="map_lat" id="fMapLat" inputmode="decimal" placeholder="如：23.129110" value="' . e((string)($s['map_lat'] ?? '')) . '" aria-label="纬度"></div>'
-        . '<div class="stg-row"><span>经度</span><input type="text" name="map_lng" id="fMapLng" inputmode="decimal" placeholder="如：113.264385" value="' . e((string)($s['map_lng'] ?? '')) . '" aria-label="经度"></div>'
+        . '<div class="stg-row"><span>位置名称</span><input type="text" name="map_name" id="fMapName" data-instant="studio:map_name" maxlength="40" placeholder="如：广州" value="' . e((string)($s['map_name'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="位置名称"></div>'
+        . '<div class="stg-row"><span>纬度</span><input type="text" name="map_lat" id="fMapLat" data-instant="studio:map_lat" inputmode="decimal" placeholder="如：23.129110" value="' . e((string)($s['map_lat'] ?? '')) . '" aria-label="纬度"></div>'
+        . '<div class="stg-row"><span>经度</span><input type="text" name="map_lng" id="fMapLng" data-instant="studio:map_lng" inputmode="decimal" placeholder="如：113.264385" value="' . e((string)($s['map_lng'] ?? '')) . '" aria-label="经度"></div>'
         . '<div class="map-pick-btns"><button type="button" class="mini" id="mapLocateBtn">获取当前位置</button><button type="button" class="mini" id="mapPickBtn">地图选点</button></div>'
-        . '<div class="map-search" id="mapSearchWrap" hidden><div class="map-search-row"><input type="search" id="mapSearchInput" placeholder="输入地名搜索，如：北流市" aria-label="搜索地点" autocomplete="off"><button type="button" class="mini" id="mapSearchBtn">搜索</button></div><div class="map-search-results" id="mapSearchResults" role="listbox" hidden></div></div>'
-        . '<div id="mapPicker" hidden></div>'
         . '<p class="stg-tip" id="mapPickStatus" role="status"></p>'
-        . '<div class="stg-row"><span>高德地图 Key</span><input type="text" name="map_amap_key" id="fMapKey" placeholder="留空用免费地图" value="' . e((string)($s['map_amap_key'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德地图 Key" autocomplete="off"></div>'
-        . '<div class="stg-row"><span>高德安全密钥</span><input type="text" name="map_amap_security" id="fMapSecurity" placeholder="与 Key 一同申请" value="' . e((string)($s['map_amap_security'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德安全密钥" autocomplete="off"></div>'
-        . '<p class="stg-tip">开启后，左侧资料栏显示距离入口。访客同意定位后，地图显示双方位置与直线距离，经纬度将记录到访问日志；不同意则不记录。经纬度可点击「获取当前位置」，或在「地图选点」中搜索地名、点击地图自动填写，也可手动填写（高德坐标）；选点后位置名称将同步更新。Key 在 <a href="https://lbs.amap.com/" target="_blank" rel="noopener">高德开放平台</a> 申请（Web 端 JS API）；留空则使用免费地图。填写后点击「保存装修」，再开启开关。</p>'
+        . '<div id="mapPickModal" hidden role="dialog" aria-modal="true" aria-label="地图选点"><div class="map-pick-box">'
+        . '<div class="map-pick-head"><b>地图选点</b><div class="map-search" id="mapSearchWrap"><div class="map-search-row"><input type="search" id="mapSearchInput" placeholder="输入地名搜索，如：北流市" aria-label="搜索地点" autocomplete="off"><button type="button" class="mini" id="mapSearchBtn">搜索</button></div><div class="map-search-results" id="mapSearchResults" role="listbox" hidden></div></div><button type="button" class="map-pick-close" id="mapPickClose" aria-label="关闭">✕</button></div>'
+        . '<div id="mapPicker"></div>'
+        . '<div class="map-pick-foot"><p class="stg-tip" id="mapPickStatusIn" role="status">点击地图或拖动标记选择位置。</p><button type="button" class="map-pick-done" id="mapPickDone">选好了</button></div>'
+        . '</div></div>'
+        . '<div class="stg-row"><span>高德地图 Key</span><input type="password" name="map_amap_key" id="fMapKey" data-instant="studio:map_amap_key" placeholder="留空用免费地图" value="' . e((string)($s['map_amap_key'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德地图 Key" autocomplete="off"></div>'
+        . '<div class="stg-row"><span>高德安全密钥</span><input type="password" name="map_amap_security" id="fMapSecurity" data-instant="studio:map_amap_security" placeholder="与 Key 一同申请" value="' . e((string)($s['map_amap_security'] ?? '')) . '" style="flex:1;width:auto;min-width:0" aria-label="高德安全密钥" autocomplete="off"><button type="button" class="mini" data-show-secret="fMapKey,fMapSecurity">显示</button></div>'
+        . '<p class="stg-tip">开启后侧栏显示距离入口，访客同意定位才记录位置；Key 在<a href="https://lbs.amap.com/" target="_blank" rel="noopener">高德开放平台</a>申请，留空用免费地图。</p>'
         . '<script src="' . asset_url('admin/map-picker.js', '../') . '" defer></script>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="map">恢复默认</button></div>'
         . '</div>';
 
     echo '<div class="stg-sec"><h3>排版</h3>'
         . '<div class="stg-row"><span>卡片圆角</span><span class="stg-seg">';
     foreach (['0' => '直角', '8' => '小', '14' => '中', '20' => '标准', '26' => '大'] as $v => $lab) {
-        echo '<label><input type="radio" name="ui_radius" data-instant="studio:ui_radius" value="' . $v . '"' . ((string)$s['ui_radius'] === $v ? ' checked' : '') . '><span>' . $lab . '</span></label>';
+        echo '<label><input type="radio" name="ui_radius" data-instant="studio:ui_radius" value="' . $v . '"' . ((string)$s['ui_radius'] === (string)$v ? ' checked' : '') . '><span>' . $lab . '</span></label>';
     }
     echo '</span></div>'
         . '<div class="stg-row"><span>内容密度</span><span class="stg-seg">'
@@ -514,7 +545,7 @@ function view_studio(): void {
         . '</span></div>'
         . '<div class="stg-row"><span>正文字号</span><select name="ui_font_scale" id="fFs" data-instant="studio:ui_font_scale">';
     foreach (['90' => '小 90%', '100' => '标准 100%', '110' => '大 110%', '120' => '特大 120%'] as $v => $lab) {
-        echo '<option value="' . $v . '"' . ((string)$s['ui_font_scale'] === $v ? ' selected' : '') . '>' . $lab . '</option>';
+        echo '<option value="' . $v . '"' . ((string)$s['ui_font_scale'] === (string)$v ? ' selected' : '') . '>' . $lab . '</option>';
     }
     echo '</select></div>'
         . '<div class="stg-row"><span>默认主题</span><select name="ui_default_theme" id="fTheme" data-instant="studio:ui_default_theme">';
@@ -522,6 +553,7 @@ function view_studio(): void {
         echo '<option value="' . $v . '"' . ((string)$s['ui_default_theme'] === $v ? ' selected' : '') . '>' . $lab . '</option>';
     }
     echo '</select></div>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="layout">恢复默认</button></div>'
         . '</div>';
 
     // 动画区：入场/退场/速度/板块切换/弹窗/过渡/加载/滚动显现/按钮反馈/图片淡入统一管理。
@@ -550,7 +582,8 @@ function view_studio(): void {
         . '<div class="stg-row"><span>滚动显现</span>' . $animSel('anim_reveal', ['on' => '开启', 'off' => '关闭']) . '</div>'
         . '<div class="stg-row"><span>按钮反馈</span>' . $animSel('anim_press', ['scale' => '缩放', 'opacity' => '透明度', 'none' => '无动画']) . '</div>'
         . '<div class="stg-row"><span>图片淡入</span>' . $animSel('anim_imgfade', ['on' => '开启', 'off' => '关闭']) . '</div>'
-        . '<p class="stg-tip">切换后自动保存，全站生效。访客可在前台外观面板自选，或关闭动画。系统开启「减少动态效果」时自动停用。</p>'
+        . '<p class="stg-tip">切换自动保存；访客可在前台自选或关闭。</p>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="anim">恢复默认</button></div>'
         . '</div>';
 
     echo '<div class="stg-sec stg-sec-wide"><h3>板块显隐 <span style="font-weight:400">（勾选 = 前台隐藏，不勾选 = 显示）</span></h3><div class="stg-chips">';
@@ -560,26 +593,27 @@ function view_studio(): void {
     }
     $autoHideEmpty = (string)($s['auto_hide_empty'] ?? '1') !== '0';
     echo '</div><p class="stg-tip">勾选后该板块不在前台显示，取消勾选即恢复。</p>'
-        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1" data-instant="studio:auto_hide_empty"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（有内容后自动显示；友链与版权除外）</label></div>';
+        . '<label class="stg-chip" style="margin-top:8px"><input type="checkbox" name="auto_hide_empty" value="1" data-instant="studio:auto_hide_empty"' . ($autoHideEmpty ? ' checked' : '') . '>空板块自动隐藏（有内容后自动显示；友链与版权除外）</label>'
+        . '<div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="sections">恢复默认</button></div></div>';
 
     echo '<div class="stg-sec stg-sec-wide"><h3>侧栏显示项</h3><div class="stg-chips">';
     foreach (['online' => '在线统计', 'socials' => '社交图标', 'icp' => '备案信息'] as $key => $label) {
         $on = in_array($key, $side, true);
         echo '<label class="stg-chip"><input type="checkbox" name="side_' . $key . '" value="1"' . ($on ? ' checked' : '') . ' data-instant="studio:side_' . $key . '">' . e($label) . '</label>';
     }
-    echo '</div></div>';
+    echo '</div><div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="sidebar">恢复默认</button></div></div>';
 
     echo '<div class="stg-sec stg-sec-wide"><h3>板块标题 <span style="font-weight:400">（左中文 · 右英文，英文留空自动）</span></h3><div class="stg-titles">';
     foreach (studio_sections() as $key => $label) {
         echo '<div class="stg-title-item"><label>' . e($label) . '</label><div class="stg-title-inputs">'
-            . '<input type="text" name="t_' . $key . '" value="' . e((string)($titles[$key] ?? '')) . '" placeholder="' . e($label) . '" maxlength="12" aria-label="' . e($label) . '中文标题">'
-            . '<input type="text" name="e_' . $key . '" value="' . e((string)($entitles[$key] ?? '')) . '" placeholder="英文默认自动" maxlength="16" aria-label="' . e($label) . '英文标题">'
+            . '<input type="text" name="t_' . $key . '" data-instant="studio:title_' . $key . '" value="' . e((string)($titles[$key] ?? '')) . '" placeholder="' . e($label) . '" maxlength="12" aria-label="' . e($label) . '中文标题">'
+            . '<input type="text" name="e_' . $key . '" data-instant="studio:etitle_' . $key . '" value="' . e((string)($entitles[$key] ?? '')) . '" placeholder="英文默认自动" maxlength="16" aria-label="' . e($label) . '英文标题">'
             . '</div></div>';
     }
-    echo '</div></div>';
+    echo '</div><div class="stg-row stg-reset-row"><span></span><button type="button" class="stg-reset-btn" data-reset="titles">恢复默认</button></div></div>';
 
     echo '<div class="stg-sec stg-sec-wide"><div class="stg-fbtns"><button class="btn" type="submit">保存装修</button></div>'
-        . '<p class="stg-tip">恢复默认：勾选“默认配色”，圆角选「标准」、密度选「宽松」、动效选「开启」。</p></div>';
+        . '<p class="stg-tip">每个调节区都有「恢复默认」按钮，点击后会先弹窗列明将改动的内容，确认后才恢复并自动保存。</p></div>';
 
     echo '</div></div></form>';
 
@@ -653,7 +687,7 @@ function view_studio(): void {
     var rowAuto=document.getElementById('rowBgAuto'); if(rowAuto) rowAuto.classList.toggle('off',!hasBg);
     var rowInt=document.getElementById('rowBgAutoInterval'); if(rowInt) rowInt.classList.toggle('off',!intOn);
     var blurV=blurIn?parseInt(blurIn.value,10)||0:4;
-    var opV=opIn?Math.max(35,parseInt(opIn.value,10)||40):45;
+    var opRaw=opIn?parseInt(opIn.value,10):NaN; var opV=isNaN(opRaw)?40:Math.max(0,Math.min(90,opRaw));
     var vb=document.getElementById('vBgBlur'); if(vb) vb.textContent=blurV+'px';
     var vo=document.getElementById('vBgOpacity'); if(vo) vo.textContent=opV+'%';
     // 预览 iframe 里设变量（已保存背景图时 setup.php 的规则直接吃变量）
@@ -713,7 +747,168 @@ function view_studio(): void {
   frame.addEventListener('load',function(){ setTimeout(live,350); setTimeout(live,1200); });
   form.addEventListener('input',function(){ live(); syncSeg(); });
   form.addEventListener('change',function(){ live(); syncSeg(); });
-  syncSeg();
+  /* 显示必须按已保存配置：浏览器刷新时可能恢复旧表单状态，盖掉服务器渲染的
+     checked/selected（表现为圆角没选中、字号回到 90%）。加载与 pageshow
+     时按服务器渲染的属性强制同步一次。 */
+  function syncFromServer(){
+    form.querySelectorAll('input[type="radio"][checked]').forEach(function(el){ el.checked=true; });
+    form.querySelectorAll('select').forEach(function(sel){
+      var o=sel.querySelector('option[selected]');
+      if(o) sel.value=o.value;
+    });
+    syncSeg(); live();
+  }
+  syncFromServer();
+  window.addEventListener('pageshow',syncFromServer);
+
+  /* 主题包一键换装：默认收起，点击标题展开/收起 */
+  var packToggle=document.getElementById('packToggle');
+  if(packToggle) packToggle.addEventListener('click',function(){
+    var body=document.getElementById('packBody');
+    var arrow=document.getElementById('packArrow');
+    var open=body.hidden;
+    body.hidden=!open;
+    packToggle.setAttribute('aria-expanded',open?'true':'false');
+    if(arrow) arrow.textContent=open?'收起 ▴':'展开 ▾';
+  });
+
+  /* 各调节区「恢复默认」：先二次确认并列明将改动什么，确认后逐项设回默认值，
+     派发 change 走即时保存自动存下；取消则什么都不改。 */
+  function resetFire(el){
+    if(!el) return;
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    el.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+  function resetSet(id,val){ var el=document.getElementById(id); if(el){ el.value=val; resetFire(el); } }
+  function resetCheck(id,on){ var el=document.getElementById(id); if(el){ el.checked=!!on; resetFire(el); } }
+  function resetRadio(name,val){
+    form.querySelectorAll('input[name="'+name+'"]').forEach(function(el){
+      if(el.value===val){ el.checked=true; resetFire(el); }
+    });
+  }
+  function resetSelect(name,val){
+    var el=form.querySelector('select[name="'+name+'"]');
+    if(el){ el.value=val; resetFire(el); }
+  }
+  function resetClearLocal(keys){
+    try{ keys.forEach(function(k){ localStorage.removeItem(k); }); }catch(err){}
+  }
+  var RESETS={
+    color:{
+      title:'恢复「配色与背景」默认？',
+      msg:'将改动以下内容并自动保存：\n· 整站主色 → 默认配色\n· 背景图链接 → 清空（前台不再显示背景图）\n· 背景模糊 → 0px\n· 面板实底 → 40%\n· 自动更换背景 → 关闭\n· 更换间隔 → 30 秒\n本机浏览器保存的主色/模糊/实底偏好也会清除。其他设置不受影响。',
+      apply:function(){
+        resetSet('fBgAutoInterval','30');
+        resetCheck('fBgAuto',false);
+        resetSet('fBgBlur','0');
+        resetSet('fBgOpacity','40');
+        resetCheck('fColorDefault',true);
+        resetSet('fBg','');
+        resetClearLocal(['dsjie_accent','dsjie_bg_blur','dsjie_bg_panel']);
+      }
+    },
+    festival:{
+      title:'恢复「节日主题」默认？',
+      msg:'将改动以下内容并自动保存：\n· 节日自动装饰 → 开启\n· 预览节日 → 按今天日期（仅预览区）\n其他设置不受影响。',
+      apply:function(){
+        resetCheck('fFestival',true);
+        resetSet('fFestivalPreview','');
+      }
+    },
+    map:{
+      title:'恢复「地图」默认？',
+      msg:'将改动以下内容并自动保存：\n· 显示距离入口 → 关闭\n· 位置名称 → 清空\n· 纬度、经度 → 清空\n· 高德地图 Key、安全密钥 → 清空\n清空后前台不再显示距离入口；之后想再用，需要重新填写位置并保存。其他设置不受影响。',
+      apply:function(){
+        resetCheck('fMapEnabled',false);
+        resetSet('fMapName','');
+        resetSet('fMapLat','');
+        resetSet('fMapLng','');
+        resetSet('fMapKey','');
+        resetSet('fMapSecurity','');
+      }
+    },
+    layout:{
+      title:'恢复「排版」默认？',
+      msg:'将改动以下内容并自动保存：\n· 卡片圆角 → 标准（20px）\n· 内容密度 → 宽松\n· 正文字号 → 标准 100%\n· 默认主题 → 跟随系统\n其他设置不受影响。',
+      apply:function(){
+        resetRadio('ui_radius','20');
+        resetRadio('ui_density','cozy');
+        resetSelect('ui_font_scale','100');
+        resetSelect('ui_default_theme','system');
+      }
+    },
+    anim:{
+      title:'恢复「动画」默认？',
+      msg:'将改动以下内容并自动保存：\n· 页面动效 → 开启\n· 入场效果 → 淡入上浮\n· 退场效果 → 下沉\n· 动画速度 → 慢\n· 板块切换 → 淡入上浮\n· 弹窗动画 → 淡入上浮\n· 明暗切换 → 淡入\n· 背景切换 → 淡入\n· 加载动画 → 呼吸头像\n· 滚动显现 → 开启\n· 按钮反馈 → 缩放\n· 图片淡入 → 开启\n其他设置不受影响。',
+      apply:function(){
+        resetRadio('ui_motion','on');
+        resetSelect('anim_enter','rise');
+        resetSelect('anim_exit','drop');
+        resetSelect('anim_speed','slow');
+        resetSelect('anim_section','rise');
+        resetSelect('anim_modal','rise');
+        resetSelect('anim_theme','fade');
+        resetSelect('anim_bg','fade');
+        resetSelect('anim_loader','breathe');
+        resetSelect('anim_reveal','on');
+        resetSelect('anim_press','scale');
+        resetSelect('anim_imgfade','on');
+      }
+    },
+    sections:{
+      title:'恢复「板块显隐」默认？',
+      msg:'将改动以下内容并自动保存：\n· 所有板块 → 全部在前台显示（取消隐藏）\n· 空板块自动隐藏 → 开启\n板块里的内容不会被删除。其他设置不受影响。',
+      apply:function(){
+        form.querySelectorAll('input[data-hide]').forEach(function(el){
+          if(el.checked){ el.checked=false; resetFire(el); }
+        });
+        var auto=form.querySelector('input[name="auto_hide_empty"]');
+        if(auto && !auto.checked){ auto.checked=true; resetFire(auto); }
+      }
+    },
+    sidebar:{
+      title:'恢复「侧栏显示项」默认？',
+      msg:'将改动以下内容并自动保存：\n· 在线统计 → 显示\n· 社交图标 → 显示\n· 备案信息 → 显示\n其他设置不受影响。',
+      apply:function(){
+        ['online','socials','icp'].forEach(function(k){
+          var el=form.querySelector('input[name="side_'+k+'"]');
+          if(el && !el.checked){ el.checked=true; resetFire(el); }
+        });
+      }
+    },
+    titles:{
+      title:'恢复「板块标题」默认？',
+      msg:'将改动以下内容并自动保存：\n· 所有板块的中文标题 → 清空，恢复默认名称\n· 所有板块的英文标题 → 清空，恢复自动英文\n板块里的内容不会被删除。其他设置不受影响。',
+      apply:function(){
+        form.querySelectorAll('.stg-titles input[type="text"]').forEach(function(el){
+          if(el.value!==''){ el.value=''; resetFire(el); }
+        });
+      }
+    }
+  };
+  document.querySelectorAll('[data-show-secret]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var show=b.textContent==='显示';
+      b.getAttribute('data-show-secret').split(',').forEach(function(id){
+        var el=document.getElementById(id); if(el) el.type=show?'text':'password';
+      });
+      b.textContent=show?'隐藏':'显示';
+    });
+  });
+  document.querySelectorAll('[data-reset]').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var def=RESETS[btn.getAttribute('data-reset')];
+      if(!def) return;
+      var ask=window.adminConfirm
+        ? window.adminConfirm(def.msg,{title:def.title,okText:'确定恢复'})
+        : Promise.resolve(window.confirm(def.title+'\n'+def.msg));
+      ask.then(function(ok){
+        if(!ok) return;
+        def.apply();
+        live(); syncSeg();
+      });
+    });
+  });
 
   document.querySelectorAll('.stg-dev').forEach(function(b){
     b.addEventListener('click',function(){
@@ -799,7 +994,7 @@ function view_studio(): void {
       r.style.setProperty('--ui-radius',(btn.getAttribute('data-radius')||'20')+'px');
       r.setAttribute('data-density',btn.getAttribute('data-density')||'cozy');
       r.style.setProperty('--bg-blur',(btn.getAttribute('data-bg-blur')||'0')+'px');
-      r.style.setProperty('--bg-panel',Math.max(35,parseInt(btn.getAttribute('data-bg-opacity'),10)||40)+'%');
+      r.style.setProperty('--bg-panel',Math.max(0,Math.min(90,parseInt(btn.getAttribute('data-bg-opacity'),10)||40))+'%');
       var theme=btn.getAttribute('data-theme')||'system';
       if(theme==='system'){
         theme=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';

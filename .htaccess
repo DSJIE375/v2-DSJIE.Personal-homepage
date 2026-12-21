@@ -8,3 +8,10 @@
 ErrorDocument 403 /403.php
 ErrorDocument 404 /404.php
 ErrorDocument 500 /500.php
+
+# 静态资源缓存 7 天（地址带 ?v= 版本号，更新后自动换地址）；Nginx 需在站点配置另加 expires。
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|js|png|jpe?g|gif|svg|webp|ico|woff2?|ttf)$">
+    Header set Cache-Control "public, max-age=604800, immutable"
+  </FilesMatch>
+</IfModule>

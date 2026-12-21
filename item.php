@@ -171,7 +171,7 @@ html[data-theme="dark"] .solo-nav a{color:var(--t2,#bbb)}
     <span><span data-lang-mount></span><a href="index.php" style="color:inherit">回主站</a> · <a href="privacy.php" style="color:inherit">隐私说明</a></span>
   </footer>
 </div>
-<script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
+<script defer src="page_data.php?type=i18n&v=<?= substr(md5((string)@filemtime(__DIR__.'/inc/i18n.php').':'.(string)@filemtime(__DIR__.'/data/i18n.json')),0,12) ?>"></script>
+<script defer src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

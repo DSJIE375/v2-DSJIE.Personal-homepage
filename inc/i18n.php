@@ -167,7 +167,7 @@ function i18n_core_dict(): array {
         '关键词过长，仅搜索前 50 个字' => ['en'=>'Keyword too long. Only the first 50 characters were searched.','ja'=>'キーワードが長すぎるため、最初の50文字のみ検索しました。','ko'=>'검색어가 너무 길어 앞 50자만 검색했습니다.'],
         '共 {0} 条，仅显示前 {1} 条' => ['en'=>'{0} results, showing the first {1}.','ja'=>'全{0}件中、最初の{1}件を表示しています。','ko'=>'총 {0}개 중 앞 {1}개를 표시합니다.'],
         '较早的内容不在搜索范围内' => ['en'=>'Older content is outside the search range.','ja'=>'古いコンテンツは検索範囲外です。','ko'=>'오래된 콘텐츠는 검색 범위에서 제외됩니다.'],
-        '数值越低，面板越透明（最低 35%）' => ['en'=>'Lower values make panels more transparent (minimum 35%).','ja'=>'数値が低いほどパネルが透明になります（最低35%）。','ko'=>'값이 낮을수록 패널이 투명해집니다(최소 35%).'],
+        '数值越低，面板越透明（建议最低 35%，不影响观看）' => ['en'=>'Lower values make panels more transparent (35% or above is recommended for readability).','ja'=>'数値が低いほどパネルが透明になります（見やすさのため35%以上がおすすめです）。','ko'=>'값이 낮을수록 패널이 투명해집니다(보기 편하게 35% 이상을 권장합니다).'],
         '将清除本机保存的引导、隐私同意、外观与特效、语言与音乐偏好、点赞、草稿、收藏和离线缓存，后台外观也会恢复默认。' => ['en'=>'This clears locally saved guide, privacy consent, appearance and effects, language and music preferences, likes, drafts, favorites and offline cache. Admin appearance also resets.','ja'=>'端末内のガイド、プライバシー同意、表示・エフェクト、言語・音楽設定、いいね、下書き、お気に入り、オフラインキャッシュを消去します。管理画面の表示も初期化されます。','ko'=>'기기에 저장된 안내, 개인정보 동의, 화면·효과, 언어·음악 설정, 좋아요, 임시저장, 즐겨찾기, 오프라인 캐시를 지웁니다. 관리자 화면도 초기화됩니다.'],
         '登录状态和隐私统计选择不会清除。' => ['en'=>'Login status and analytics choice are kept.','ja'=>'ログイン状態と統計の選択は保持されます。','ko'=>'로그인 상태와 통계 선택은 유지됩니다.'],
         '生成分享长图' => ['en'=>'Create share image','ja'=>'シェア画像を作成','ko'=>'공유 이미지 만들기'],

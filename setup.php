@@ -165,11 +165,10 @@ if ($bg !== '' && !preg_match('/[\x00-\x1f\'"\\\\]/', $bg)) {
         $bg = substr($bg, 1);
     }
     /* 背景调节（装修中心站长默认，访客可在外观面板本地覆盖）：
-       bg_blur = 毛玻璃模糊 0-20px（默认 0）；bg_opacity = 面板实底程度 35-90%（默认 40，越小壁纸透出越多）。
-       下限 35%：再透文字就直接压在图上，亮图/暗图都可能读不了（老数据存的更低值也按 35 渲染）。
+       bg_blur = 毛玻璃模糊 0-20px（默认 0）；bg_opacity = 面板实底程度 0-90%（默认 40，越小壁纸透出越多，可调到 0 全透明）。
        遮罩随面板联动，面板调透遮罩同步减淡。 */
     $bgBlur = isset($s['bg_blur']) && is_numeric($s['bg_blur']) ? max(0, min(20, (int)$s['bg_blur'])) : 0;
-    $bgPanel = isset($s['bg_opacity']) && is_numeric($s['bg_opacity']) ? max(35, min(90, (int)$s['bg_opacity'])) : 40;
+    $bgPanel = isset($s['bg_opacity']) && is_numeric($s['bg_opacity']) ? max(0, min(90, (int)$s['bg_opacity'])) : 40;
     $bgVars = ':root{--bg-blur:' . $bgBlur . 'px;--bg-panel:' . $bgPanel . '%;'
             . '--bg-mask:calc(var(--bg-panel)*0.67);--bg-mask-m:calc(var(--bg-panel)*0.71);'
             . '--bg-panel-strong:calc(var(--bg-panel) + 10%);}';
@@ -253,5 +252,6 @@ if ($accHex !== '') {
 }
 
 /* ---------- v3：多语言字典 + 第三方统计代码 ---------- */
-$i18n_js = '<script>window.__I18N=' . json_encode(i18n_config(), $enc) . ';</script>';
+$__i18n_v = substr(md5((string)@filemtime(__DIR__ . '/inc/i18n.php') . ':' . (string)@filemtime(__DIR__ . '/data/i18n.json')), 0, 12);
+$i18n_js = '<script defer src="page_data.php?type=i18n&v=' . $__i18n_v . '"></script>';
 $stat_js = seo_analytics_snippet($s);

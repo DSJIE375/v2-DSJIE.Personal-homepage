@@ -39,7 +39,7 @@ function linkcheck_ip_is_public(string $ip): bool {
         return true;
     }
     if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-        $bin = inet_pton(AF_INET6, $ip);
+        $bin = @inet_pton($ip);
         if ($bin === false || strlen($bin) !== 16) return false;
         $b = array_values(unpack('C16', $bin));
         // ::ffff:a.b.c.d 映射地址按里面的 IPv4 判断

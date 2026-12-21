@@ -22,7 +22,7 @@ function sec_headers(bool $html = true): void {
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: SAMEORIGIN');
     header('Referrer-Policy: strict-origin-when-cross-origin');
-    header('Permissions-Policy: geolocation=(), microphone=(), camera=(), interest-cohort=()');
+    header('Permissions-Policy: geolocation=(self), microphone=(), camera=(), interest-cohort=()');
     // 渐进式 CSP：先锁死点击劫持/插件/表单外发/基址劫持，不限制现有内联脚本样式
     header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'");
     if (sec_is_https()) {

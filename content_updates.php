@@ -2,8 +2,7 @@
 require_once __DIR__ . '/boot.php';
 /** Public page content refresh endpoint. */
 header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-header('Pragma: no-cache');
+header('Cache-Control: private, max-age=0, must-revalidate');
 
 require_once __DIR__ . '/lib.php';
 require_once __DIR__ . '/inc/security.php';
@@ -17,6 +16,12 @@ if (!$cuLimit['ok']) {
 require_once __DIR__ . '/setup.php';
 
 $version = is_file(DATA_FILE) ? (string)hash_file('sha256', DATA_FILE) : '';
+if ($version !== '') {
+    header('ETag: "' . $version . '"');
+    header('Last-Modified: ' . gmdate('D, d M Y H:i:s', (int)@filemtime(DATA_FILE)) . ' GMT');
+    if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? ''), '"') === $version
+        && empty($_GET['since'])) { http_response_code(304); exit; }
+}
 $since = substr((string)($_GET['since'] ?? ''), 0, 64);
 if ($since !== '' && $version !== '' && hash_equals($version, $since)) {
     echo json_encode(['ok' => true, 'changed' => false, 'version' => $version], JSON_UNESCAPED_UNICODE);

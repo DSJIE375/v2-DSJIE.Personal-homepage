@@ -330,7 +330,7 @@ function gMsgHTML(m){
   var reps = replies.length ? '<div class="greplies">'+visibleReplies.map(gReplyHTML).join('')+
     (replies.length > 3 ? '<button class="showmore foldbtn" type="button" data-replies-toggle data-message-id="'+gesc(m.id)+'" data-open="'+(openReplies ? '1' : '0')+'">'+
     (openReplies ? '收起回复' : '查看更多回复（还有 '+(replies.length - 3)+' 条）')+'</button>' : '')+'</div>' : '';
-  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号"><input class="gif remail" type="text" placeholder="你的邮箱"></div><textarea class="gif rtext" rows="2" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（可选）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
+  return '<div class="gmsg" data-id="'+gesc(m.id)+'"><div class="gmhead">'+gAv(m.qq)+gtag(m.role)+'<span class="gmtime">'+gesc(m.time)+'</span></div><p class="gmtext">'+gesc(m.text)+'</p><div class="gmact"><button class="gbtn gre-btn" type="button">回复</button><span class="gmmail">'+gesc(gmask(m.email))+'</span></div><form class="gres" autocomplete="off"><div class="grow"><input class="gif rqq" type="text" inputmode="numeric" maxlength="12" placeholder="你的 QQ 号（必填）" required><input class="gif remail" type="text" placeholder="你的邮箱（必填）" required></div><textarea class="gif rtext" rows="2" placeholder="回复内容（200 字内）"></textarea><input class="gif rpass" type="password" maxlength="30" placeholder="身份校验码（可选）"><button class="gsubmit2" type="submit">提交回复</button></form>'+reps+'</div>';
 }
 /* 切板块/热更新保留草稿与阅读位置：表单值（不含密码）、展开的回复框、折叠展开状态、滚动位置，
    按板块 id 存内存里，回来时恢复。留言列表重绘（查看更多等）也走同一套，不冲回复草稿。 */
@@ -492,7 +492,7 @@ document.addEventListener('submit', function(e){
     if(!gOKmail(mail)){ showToast('请填写正确的邮箱'); f.querySelector('.gemail').focus(); return; }
     if(!txt){ showToast('留言内容不能为空'); f.querySelector('.gtext').focus(); return; }
     if(gpEl && !gpEl.hidden && !pw){ showToast('请填写身份校验码'); gpEl.focus(); return; }
-    gpost({action:'add_msg', qq:qq, email:mail, text:txt, pass:pw}, function(j){ analyticsTrack('guestbook_submit','发表留言','guestbook'); gPaint(); f.reset(); showToast(j && j.pending ? (j.msg || '留言已提交，审核通过后显示') : '留言已发布'); }, submitButton);
+    gpost({action:'add_msg', qq:qq, email:mail, text:txt, pass:pw}, function(j){ analyticsTrack('guestbook_submit','发表留言','guestbook'); f.reset(); var _c=f.querySelector('.gcount'); if(_c) _c.textContent='0 / 200'; gPaint(); var _c2=f.querySelector('.gcount'); if(_c2) _c2.textContent='0 / 200'; showToast(j && j.pending ? (j.msg || '留言已提交，审核通过后显示') : '留言已发布'); }, submitButton);
     return;
   }
   if(f.classList.contains('gres')){
@@ -682,7 +682,9 @@ function render(i, forceTop){
   var sectionLabels = {about:'关于',works:'作品',essays:'笔记',gallery:'图库',updates:'动态',friends:'友链',downloads:'下载',guestbook:'留言',app:'App 下载',year:'回顾',copyright:'版权'};
   analyticsTrack('section_view',sectionLabels[SECTIONS[cur].id] || SECTIONS[cur].id,SECTIONS[cur].id);
   document.documentElement.setAttribute('data-section', SECTIONS[cur].id);
-  mainScroll.innerHTML = s;mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");
+  mainScroll.innerHTML = s;
+  mainScroll.querySelectorAll('img:not([loading])').forEach(function(im){ im.loading='lazy'; im.decoding='async'; });
+  mainScroll.classList.remove("sec-in");void mainScroll.offsetWidth;mainScroll.classList.add("sec-in");
   applyOnlineCount();
   mainScroll.scrollTop = 0; if(winBody) winBody.scrollTop = 0;
   wheelAcc = 0; /* 切板块后旧累积作废，避免点导航后残留位移误触发下一次切换 */
@@ -737,6 +739,10 @@ function render(i, forceTop){
   /* 回到之前看过的板块：恢复草稿与阅读位置（第一次来没有记录，保持顶部；同板块重渲染不恢复旧位置）。
      锚点直达（forceTop）例外：点 #about 就该落在标题处，不恢复上次滚到的技能区，
      但草稿仍要恢复，所以只跳过滚动位置那一步。 */
+  if(switching && typeof checkContentUpdates==='function' && !window.__ccuSwitchT){
+    window.__ccuSwitchT=setTimeout(function(){window.__ccuSwitchT=null;},3000);
+    setTimeout(function(){ if(typeof checkContentUpdates==='function'){ window.__dsjieForce=1; try{checkContentUpdates();}finally{window.__dsjieForce=0;} } },50);
+  }
   if(switching && forceTop){
     var _st = sectionState && sectionState[SECTIONS[cur].id];
     if(_st) restoreDrafts(mainScroll, _st);
@@ -1276,7 +1282,7 @@ window.checkContentUpdates = checkContentUpdates;
   if(!window.__dsjieForce && window.__dsjieLiveWs===1){ if(!window.__ccuT){window.__ccuT=setTimeout(function(){window.__ccuT=null;checkContentUpdates();},5000);} return; }
   if(document.visibilityState === 'visible'){
     fetch('content_updates.php?since=' + encodeURIComponent(contentVersion), {
-      cache: 'no-store',
+      cache: 'no-cache',
       headers: {'Accept':'application/json'}
     }).then(function(response){
       if(!response.ok) throw new Error('内容更新检查失败：HTTP ' + response.status);

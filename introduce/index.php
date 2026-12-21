@@ -31,7 +31,7 @@ $backgroundImage = trim((string)($introSite['bg_image'] ?? ''));
 /* 与主站一致：面板实底程度/模糊取装修中心设置（bg_opacity 默认 40、bg_blur 默认 0），
    介绍页卡片透明度与背景遮罩随之联动；未设背景图时用默认渐变背景。 */
 $introBgBlur = isset($introSite['bg_blur']) && is_numeric($introSite['bg_blur']) ? max(0, min(20, (int)$introSite['bg_blur'])) : 0;
-$introBgPanel = isset($introSite['bg_opacity']) && is_numeric($introSite['bg_opacity']) ? max(35, min(90, (int)$introSite['bg_opacity'])) : 40;
+$introBgPanel = isset($introSite['bg_opacity']) && is_numeric($introSite['bg_opacity']) ? max(0, min(90, (int)$introSite['bg_opacity'])) : 40;
 $introBackgroundCss = '<style>html.intro-root{--intro-panel:' . $introBgPanel . '%;--intro-bg-blur:' . $introBgBlur . 'px;}</style>';
 if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_match('/[\x00-\x20\'"<>\\\\]/', $backgroundImage)) {
     if ($backgroundImage[0] === '/' && strpos($backgroundImage, '//') !== 0) {
@@ -853,7 +853,7 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.17</b><small>最新版</small></div><p>新增地图距离：装修中心设置站长位置（高德 Key 站长自申请，留空用免费地图），一键获取经纬度、地图选点搜地名；前台左侧「看看我们相距多远」入口，访客定位后显示双方位置、连线与距离，近距离显示「就在身边」；访客经纬度记入访问记录，后台站内地图查看；修复手机图库点开大图，卡片图片撑满框框。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.18</b><small>最新版</small></div><p>新增地图距离：装修中心设置站长位置（高德 Key 站长自申请，留空用免费地图），一键获取经纬度、地图选点搜地名；前台左侧「看看我们相距多远」入口，访客定位后显示双方位置、连线与距离，近距离显示「就在身边」；访客经纬度记入访问记录，后台站内地图查看；修复手机图库点开大图，卡片图片撑满框框。</p></article>
         <article class="intro-log-item"><div><b>V2.8.16</b></div><p>动画流畅度优化，装修中心新增动画配置、访客外观可自选或关闭动画；背景图可定时自动更换；后台开关切换即生效；播放器居中对齐并补收起动画；全站滚动条悬停显示；介绍页毛玻璃；新装默认带开发者留言。</p></article>
         <article class="intro-log-item"><div><b>V2.8.15</b></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
         <article class="intro-log-item"><div><b>V2.8.14</b></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>

@@ -16,9 +16,9 @@ function admin_post_release(string $do, array &$data, string $m): ?string {
         if (!empty($r['cached'])) $msg .= ' 当前仍保留上次成功读取的版本信息。';
         return $msg;
     }
-    $current = release_current_version();
-    if (release_is_newer($r['version'], $current)) return '发现开发者发布的新版本 ' . $r['version'] . '，请查看更新说明并前往 GitHub 下载。';
-    return '已连接 GitHub。远端最新版本为 ' . $r['version'] . '，当前站点版本为 ' . $current . '。';
+    $current = release_version_display(release_current_version());
+    if (release_is_newer(release_version_display((string)$r['version']), $current)) return '发现开发者发布的新版本 ' . release_version_display((string)$r['version']) . '，请查看更新说明并前往 GitHub 下载。';
+    return '已连接 GitHub。远端最新版本为 ' . release_version_display((string)$r['version']) . '，当前站点版本为 ' . $current . '。';
 }
 
 function view_release(): void {

@@ -74,7 +74,7 @@
   }
 
   /* ---------- 弹窗 ---------- */
-  var root = null, canvasEl = null, statusEl = null;
+  var root = null, canvasEl = null;
   var ownerMetaEl = null, visitorMetaEl = null, distanceMainEl = null, distanceSubEl = null;
   var map = null, mapKind = '', tileLayer = null, overlayObjs = [];
   var visitorWgs = null, loading = null, themeObserver = null;
@@ -191,7 +191,7 @@
           '<button type="button" class="map-person visitor"><span class="map-person-copy"><strong></strong><small class="map-visitor-meta"></small></span></button>' +
         '</div>' +
         '<button type="button" class="map-x" aria-label="关闭">×</button>' +
-        '<div class="map-foot"><span class="map-status" role="status"></span>' +
+        '<div class="map-foot">' +
           '<button type="button" class="map-locate"></button></div>' +
       '</div>';
     var ownerSection = root.querySelector('.map-person.owner');
@@ -204,7 +204,6 @@
     root.querySelector('.map-x').setAttribute('aria-label', T('关闭'));
     root.querySelector('.map-locate').textContent = T('重新定位');
     canvasEl = root.querySelector('.map-canvas');
-    statusEl = root.querySelector('.map-status');
     ownerMetaEl = root.querySelector('.map-owner-meta');
     visitorMetaEl = root.querySelector('.map-visitor-meta');
     distanceMainEl = root.querySelector('.map-distance-main strong');
@@ -230,7 +229,7 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     }
   }
-  function setStatus(text) { if (statusEl) statusEl.textContent = text; }
+  function setStatus(text) { /* 底部状态胶囊已移除，提示统一看顶部距离栏 */ }
 
   /* 顶部信息栏点击定位：左站长 / 右访客 / 中间两地全景。
      飞行时长跟随动画速度设置；关闭动画或系统减少动态时直接落位。 */
@@ -286,7 +285,14 @@
     loadOwnerWeather();
     ensureMap().then(function () {
       applyMapTheme();
-      if (mapKind === 'leaflet' && map) setTimeout(function () { map.invalidateSize(); }, 60);
+      /* 弹窗打开动画期间容器尺寸未定，动画后刷新地图尺寸补齐底部瓦片 */
+      [60, 280, 600].forEach(function (ms) {
+        setTimeout(function () {
+          if (!map || !root || root.hidden) return;
+          if (mapKind === 'leaflet' && map.invalidateSize) map.invalidateSize();
+          if (mapKind === 'amap' && map.resize) map.resize();
+        }, ms);
+      });
       drawVisitor();
     });
     locate();
@@ -384,7 +390,7 @@
   function applyMapTheme() {
     if (!map) return;
     if (mapKind === 'amap' && map.setMapStyle) {
-      map.setMapStyle(isDark() ? 'amap://styles/darkblue' : 'amap://styles/light');
+      map.setMapStyle(isDark() ? 'amap://styles/darkblue' : 'amap://styles/normal');
     } else if (mapKind === 'leaflet' && window.L) {
       var url = isDark()
         ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
@@ -395,7 +401,36 @@
       if (tileLayer) map.removeLayer(tileLayer);
       tileLayer = window.L.tileLayer(url, { maxZoom: 19, attribution: attribution }).addTo(map);
       if (tileLayer.bringToBack) tileLayer.bringToBack();
+      scheduleCredit();
     }
+  }
+
+  /* 站长署名：拼到地图自带版权行后面（高德 .amap-copyright / 免费地图 attribution），
+     跟随原文排版，不用固定偏移猜位置；地图版权行是异步生成的，轮询等它出现。 */
+  function addCredit() {
+    if (!root) return;
+    var el = root.querySelector(".amap-copyright") || root.querySelector(".leaflet-control-attribution");
+    if (!el || el.textContent.indexOf("DSJIE") !== -1) return;
+    var span = document.createElement("span");
+    span.className = "map-credit";
+    /* 作者署名 logo 写死用程序自带文件，不读后台设置，不可替换 */
+    var logo = document.createElement("img");
+    logo.src = "assets/brand/dsjie-logo.svg";
+    logo.alt = "";
+    logo.className = "map-credit-logo";
+    span.appendChild(document.createTextNode(" · "));
+    span.appendChild(logo);
+    span.appendChild(document.createTextNode(" DSJIE"));
+    el.appendChild(span);
+  }
+  function scheduleCredit() {
+    var tries = 0;
+    var timer = setInterval(function () {
+      addCredit();
+      tries += 1;
+      var el = root && (root.querySelector(".amap-copyright") || root.querySelector(".leaflet-control-attribution"));
+      if ((el && el.textContent.indexOf("DSJIE") !== -1) || tries > 20) clearInterval(timer);
+    }, 300);
   }
   function initAmap() {
     if (!window.AMap) throw new Error('AMap missing');
@@ -404,7 +439,7 @@
       zoom: 11,
       center: [ownerGcj.lng, ownerGcj.lat],
       viewMode: '2D',
-      mapStyle: isDark() ? 'amap://styles/darkblue' : 'amap://styles/light'
+      mapStyle: isDark() ? 'amap://styles/darkblue' : 'amap://styles/normal'
     });
     new window.AMap.Marker({
       map: map,
@@ -413,6 +448,7 @@
       anchor: 'top-left',
       zIndex: 120
     });
+    scheduleCredit();
   }
   function initLeaflet() {
     loadCss('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
@@ -425,6 +461,7 @@
         icon: window.L.divIcon({ className: 'map-pin-wrap', html: ownerMarker().outerHTML, iconSize: null, iconAnchor: [0, 0] }),
         zIndexOffset: 1000
       }).addTo(map);
+      scheduleCredit();
     });
   }
 

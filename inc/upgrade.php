@@ -515,6 +515,24 @@ function upgrade_rmtree(string $dir): void {
     @rmdir($dir);
 }
 
+/** 升级备份保留策略：升级数据/回滚点各只留最近 1 份，旧升级包删除 */
+function upgrade_prune_old(int $keep = 1): void {
+    $base = dirname(DATA_FILE) . '/backups';
+    foreach (['upgrade-files-', 'upgrade-'] as $prefix) {
+        $dirs = [];
+        foreach ((array)@scandir($base) as $name) {
+            if (strpos($name, $prefix) !== 0) continue;
+            if ($prefix === 'upgrade-' && strpos($name, 'upgrade-files-') === 0) continue;
+            if (is_dir($base . '/' . $name)) $dirs[$name] = (int)@filemtime($base . '/' . $name);
+        }
+        arsort($dirs);
+        foreach (array_slice(array_keys($dirs), $keep) as $old) upgrade_rmtree($base . '/' . $old);
+    }
+    $work = upgrade_work_dir();
+    foreach ((array)@glob($work . '/pkg-*.zip') as $zip) @unlink($zip);
+    foreach ((array)@glob($work . '/x-*') as $dir) if (is_dir($dir)) upgrade_rmtree($dir);
+}
+
 /** 备份受保护数据（升级前保险） */
 function upgrade_backup_data(): string {
     $dest = dirname(DATA_FILE) . '/backups/upgrade-' . date('Ymd_His') . '-' . bin2hex(random_bytes(6));
@@ -664,6 +682,7 @@ function upgrade_apply(string $zipPath, string $expectSha = '', bool $dryRun = f
         // 覆盖 PHP 文件后仍会运行旧缓存，导致升级“没生效”；成功时清一次。
         // 失败走自动回滚时由 upgrade_rollback() 清理，这里不重复清。
         if ($result['failed'] === 0 && function_exists('opcache_reset')) { @opcache_reset(); }
+        if ($result['failed'] === 0) upgrade_prune_old(1);
         // 升级后重建 SEO 静态文件
         if (is_file($root . '/inc/seo.php')) {
             require_once $root . '/inc/seo.php';

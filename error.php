@@ -230,8 +230,8 @@ h1{font-size:70px;font-weight:800;letter-spacing:4px;margin:6px 0 0;line-height:
 <?php
 if (is_file(__DIR__ . '/inc/i18n.php')) {
     require_once __DIR__ . '/inc/i18n.php';
-    echo '<script>window.__I18N=' . json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';</script>';
-    echo '<script src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/' . asset_url('assets/js/i18n.js') . '"></script>';
+    echo '<script defer src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/page_data.php?type=i18n"></script>';
+    echo '<script defer src="' . htmlspecialchars($base, ENT_QUOTES, 'UTF-8') . '/' . asset_url('assets/js/i18n.js') . '"></script>';
 }
 ?>
 </body>

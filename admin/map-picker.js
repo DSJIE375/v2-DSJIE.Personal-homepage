@@ -19,9 +19,12 @@
   var searchResultsEl = document.getElementById('mapSearchResults');
   var box = document.getElementById('mapPicker');
   var statusEl = document.getElementById('mapPickStatus');
+  var statusInEl = document.getElementById('mapPickStatusIn');
+  var modal = document.getElementById('mapPickModal');
+  if (modal && modal.parentNode !== document.body) document.body.appendChild(modal);
   if (!latIn || !lngIn || !locateBtn || !pickBtn || !box) return;
   function T(zh) { return typeof window.__dsjieT === 'function' ? window.__dsjieT(zh) : zh; }
-  function setStatus(text) { if (statusEl) statusEl.textContent = text; }
+  function setStatus(text) { if (statusEl) statusEl.textContent = text; if (statusInEl) statusInEl.textContent = text; }
 
   /* ---------- 坐标换算（与前台 assets/js/map.js 同口径） ---------- */
   var PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
@@ -180,6 +183,7 @@
     map.on('click', function (e) {
       fill({ lat: e.lnglat.getLat(), lng: e.lnglat.getLng() }, null, { reverse: true });
     });
+    scheduleCredit();
     marker.on('dragend', function () {
       var p = marker.getPosition();
       fill({ lat: p.getLat(), lng: p.getLng() }, null, { reverse: true });
@@ -201,11 +205,35 @@
       map.on('click', function (e) {
         fill(wgs2gcj(e.latlng.lat, e.latlng.lng), null, { reverse: true });
       });
+      scheduleCredit();
       marker.on('dragend', function () {
         var p = marker.getLatLng();
         fill(wgs2gcj(p.lat, p.lng), null, { reverse: true });
       });
     });
+  }
+  /* 作者署名：拼到版权行后面，logo 写死程序自带文件，不可替换 */
+  function addCredit() {
+    var el = box.querySelector('.amap-copyright') || box.querySelector('.leaflet-control-attribution');
+    if (!el || el.textContent.indexOf('DSJIE') !== -1) return;
+    var span = document.createElement('span');
+    span.className = 'map-credit';
+    var logo = document.createElement('img');
+    logo.src = '../assets/brand/dsjie-logo.svg';
+    logo.alt = '';
+    logo.className = 'map-credit-logo';
+    span.appendChild(document.createTextNode(' · '));
+    span.appendChild(logo);
+    span.appendChild(document.createTextNode(' DSJIE'));
+    el.appendChild(span);
+  }
+  function scheduleCredit() {
+    var tries = 0;
+    var timer = setInterval(function () {
+      addCredit(); tries += 1;
+      var el = box.querySelector('.amap-copyright') || box.querySelector('.leaflet-control-attribution');
+      if ((el && el.textContent.indexOf('DSJIE') !== -1) || tries > 20) clearInterval(timer);
+    }, 300);
   }
   function moveMarker(gcj, pan, zoom) {
     if (!map || !marker) return;
@@ -468,22 +496,30 @@
     });
   }
 
-  pickBtn.addEventListener('click', function () {
-    open = !open;
-    box.hidden = !open;
-    if (searchWrap) searchWrap.hidden = !open;
-    if (!open) hideSearchResults();
-    pickBtn.textContent = open ? T('收起地图') : T('地图选点');
-    if (!open) return;
+  function setOpen(v) {
+    open = v;
+    if (modal) modal.hidden = !open;
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) { hideSearchResults(); return; }
     setStatus(T('可搜索地名，或点击地图、拖动标记选择位置；确认后点击「保存装修」。'));
     ensureMap().then(function () {
-      if (mapKind === 'leaflet' && map) {
-        setTimeout(function () { map.invalidateSize(); }, 60);
-      }
+      [60, 280, 600].forEach(function (ms) {
+        setTimeout(function () {
+          if (mapKind === 'leaflet' && map) map.invalidateSize();
+          if (mapKind === 'amap' && map && map.resize) map.resize();
+        }, ms);
+      });
       var c = currentGcj();
       if (c) moveMarker(c, true);
     });
-  });
+  }
+  pickBtn.addEventListener('click', function () { setOpen(true); });
+  var closeBtn = document.getElementById('mapPickClose');
+  var doneBtn = document.getElementById('mapPickDone');
+  if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); });
+  if (doneBtn) doneBtn.addEventListener('click', function () { setOpen(false); });
+  if (modal) modal.addEventListener('click', function (e) { if (e.target === modal) setOpen(false); });
+  document.addEventListener('keydown', function (e) { if (open && e.key === 'Escape') setOpen(false); });
 
   /* 手动改经纬度时，选点地图标记跟随 */
   var syncTimer = null;

@@ -9,12 +9,17 @@ function release_repo(): string {
     return defined('SITE_GITHUB_REPO') ? trim((string)SITE_GITHUB_REPO) : '';
 }
 
+function release_version_display(string $v): string {
+    $v = trim($v);
+    if ($v === '') return $v;
+    return 'V' . ltrim($v, 'vV');
+}
 function release_current_version(): string {
     // 独立版本文件，升级时可替换 version.txt 而保留站长自己的 config.php。
     $file = dirname(__DIR__) . '/version.txt';
     if (is_file($file)) {
         $version = trim((string)@file_get_contents($file));
-        if ($version !== '' && preg_match('/^[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/', $version)) return $version;
+        if ($version !== '' && preg_match('/^[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][A-Za-z0-9.-]+)?$/', $version)) return release_version_display($version);
     }
     return defined('SITE_RELEASE') ? SITE_RELEASE : 'V2.7.8';
 }

@@ -58,20 +58,20 @@
   /* ---------- 背景模糊/面板实底（站长设了背景图才有；访客本地覆盖） ---------- */
   function hasBg() { return !!document.getElementById('siteBgCss'); }
   /* 站长默认值在 setup.php 输出的 :root 变量里；必须在套用本地值之前读 */
-  var bgDefault = { blur: 4, panel: 45 };
+  var bgDefault = { blur: 0, panel: 40 };
   (function () {
     try {
       var cs = window.getComputedStyle(d);
       var b = parseInt(cs.getPropertyValue('--bg-blur'), 10);
       var p = parseInt(cs.getPropertyValue('--bg-panel'), 10);
       if (!isNaN(b)) bgDefault.blur = Math.max(0, Math.min(20, b));
-      if (!isNaN(p)) bgDefault.panel = Math.max(35, Math.min(90, p));
+      if (!isNaN(p)) bgDefault.panel = Math.max(0, Math.min(90, p));
     } catch (e) {}
   })();
   function clampBg(k, v) {
     var n = parseInt(v, 10);
     if (isNaN(n)) return k === 'bgBlur' ? bgDefault.blur : bgDefault.panel;
-    return k === 'bgBlur' ? Math.max(0, Math.min(20, n)) : Math.max(35, Math.min(90, n)); /* 面板下限35%保可读 */
+    return k === 'bgBlur' ? Math.max(0, Math.min(20, n)) : Math.max(0, Math.min(90, n)); /* 面板实底 0-90%，默认 40 */
   }
   function applyBg() {
     if (!hasBg()) return;
@@ -129,8 +129,8 @@
       '<div class="lk-sec"><div class="lk-label">行距 <b data-v="lh"></b></div><input class="lk-range" type="range" min="100" max="180" step="5" data-k="lh" aria-label="行距"></div>' +
       (hasBg()
         ? '<div class="lk-sec"><div class="lk-label">背景模糊 <b data-v="bgBlur"></b></div><input class="lk-range" type="range" min="0" max="20" step="1" data-k="bgBlur" aria-label="背景模糊">' +
-          '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="35" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
-          '<div class="lk-fx-note" style="margin-top:5px">数值越低，面板越透明（最低 35%）</div></div>'
+          '<div class="lk-label" style="margin-top:9px">面板实底 <b data-v="bgPanel"></b></div><input class="lk-range" type="range" min="0" max="90" step="1" data-k="bgPanel" aria-label="面板实底程度">' +
+          '<div class="lk-fx-note" style="margin-top:5px">数值越低，面板越透明（建议最低 35%，不影响观看）</div></div>'
         : '') +
       '<div class="lk-sec"><div class="lk-label">动画</div>' +
       '<div class="lk-anim-row"><span>动画设置</span><select class="lk-select" data-anim="mode" aria-label="动画设置">' +

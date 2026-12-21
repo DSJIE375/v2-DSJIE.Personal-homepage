@@ -644,6 +644,21 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                     break;
                 }
             }
+        } elseif ($do === 'media_upload') {
+            $files = $_FILES['media_files'] ?? null;
+            $okN = 0; $failMsgs = [];
+            if (is_array($files) && isset($files['name']) && is_array($files['name'])) {
+                foreach ($files['name'] as $i => $nm) {
+                    if ((int)($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
+                    $one = ['name' => $nm, 'type' => $files['type'][$i] ?? '', 'tmp_name' => $files['tmp_name'][$i] ?? '',
+                            'error' => $files['error'][$i] ?? UPLOAD_ERR_NO_FILE, 'size' => $files['size'][$i] ?? 0];
+                    $reason = '';
+                    $path = handle_upload($one, 'uploads', $reason);
+                    if ($path !== null) $okN++; else $failMsgs[] = basename((string)$nm) . '：' . $reason;
+                }
+            }
+            $m = $okN > 0 ? '已上传 ' . $okN . ' 个文件到媒体库' : '没有文件上传成功';
+            if ($failMsgs) $m .= '；失败：' . implode('；', array_slice($failMsgs, 0, 3));
         } elseif ($do === 'media_delete') {
             $m = admin_media_delete($data, (string)($_POST['rel'] ?? ''));
         } elseif ($do === 'media_clean_unused') {

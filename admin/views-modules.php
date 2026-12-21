@@ -152,7 +152,17 @@ function view_mail(array $data): void {
             . '<i aria-hidden="true"></i></label></div>';
     }
     echo '</div>';
-    echo '<p class="hint">开关切换后自动保存。</p></form>';
+    echo '<p class="hint">开关切换后自动保存。</p><div class="fbtns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+        'title' => '恢复「邮件通知开关」默认？',
+        'desc' => "将把以下 5 个提醒全部打开，并自动保存：\n· 新留言 → 开\n· 友链申请 → 开\n· 留言回复 → 开\n· 定时上线 → 开\n· 回复告知访客 → 开\n\n发信服务器、账号和授权码不受影响。",
+        'set' => [
+            ['[data-instant="site:mail_on_message"]', '1'],
+            ['[data-instant="site:mail_on_friend"]', '1'],
+            ['[data-instant="site:mail_on_reply"]', '1'],
+            ['[data-instant="site:mail_on_schedule"]', '1'],
+            ['[data-instant="site:mail_to_visitor"]', '1'],
+        ],
+    ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '</div></form>';
 
     echo '<form method="post" class="fbox narrow" style="margin-top:18px"><input type="hidden" name="do" value="mail_test"><input type="hidden" name="p" value="mail">'
         . '<div class="fldgroup">发一封测试邮件</div>'
@@ -181,7 +191,7 @@ function view_export(array $data): void {
 
     /* Markdown 导入：上传 .md 或粘贴文本，导入为草稿，检查后再发布 */
     echo '<div class="fldgroup">Markdown 导入</div>'
-        . '<p class="hint">可上传 .md 文件（可多选，最多 ' . IMPORT_MD_MAX_FILES . ' 个、每个不超过 1 MB）或粘贴 Markdown 文本。标题取一级标题，无标题时用文件名；front-matter 中的日期与标签会自动识别。导入后为草稿，同名同日期条目将跳过。</p>'
+        . '<p class="hint">上传 .md（最多 ' . IMPORT_MD_MAX_FILES . ' 个、每个 ≤1MB）或粘贴文本，导入为草稿，同名同日期跳过。</p>'
         . '<form method="post" enctype="multipart/form-data" class="fbox">'
         . '<input type="hidden" name="do" value="import_md"><input type="hidden" name="p" value="export">'
         . '<label class="fld"><span>导入到</span><select name="import_target">'
@@ -196,9 +206,7 @@ function view_export(array $data): void {
         . '<span class="hint">文件与粘贴文本可同时提交；结果将提示导入与跳过数量。</span></div></form>';
 
     echo '<div class="fldgroup">整站数据都在哪</div>'
-        . '<p class="hint">内容：data/content.json · 账号：data/admin.json · 身份与 SMTP：data/identity.php · 歌单：data/music.json · 回收站：data/trash.json · 点赞：data/likes.json<br>'
-        . '图片：uploads/ · 附件与安装包：files/ · 音频：uploads/music/<br>'
-        . '整站迁移：打包整个目录（或在「备份恢复」中勾选包含 uploads），在新站解压覆盖即可。</p>';
+        . '<p class="hint">整站迁移打包整个目录即可，数据都在 data/、uploads/、files/。</p>';
     echo '</div>';
 }
 
@@ -346,7 +354,7 @@ function view_upgrade_block(): void {
     $state = upgrade_state();
     $points = upgrade_rollback_points();
     $meta = release_meta();
-    $remote = (string)$meta['remote_version'];
+    $remote = release_version_display((string)$meta['remote_version']);
     $pending = release_pending();
     $repoUrl = 'https://github.com/' . release_repo();
     $releasesUrl = $repoUrl . '/releases';
@@ -463,7 +471,7 @@ function view_friendapps(): void {
                 . '<form method="post" class="sortaction"><input type="hidden" name="do" value="fa_review">'
                 . '<input type="hidden" name="p" value="friendapps"><input type="hidden" name="id" value="' . e((string)$r['id']) . '">'
                 . '<input type="hidden" name="status" value="rejected"><button class="mini ghost">拒绝</button></form>'
-                . '<form method="post" class="delf"><input type="hidden" name="do" value="fa_delete">'
+                . '<form method="post" class="delf" data-confirm="删除这条友链申请？删除后无法恢复。"><input type="hidden" name="do" value="fa_delete">'
                 . '<input type="hidden" name="p" value="friendapps"><input type="hidden" name="id" value="' . e((string)$r['id']) . '">'
                 . '<button class="mini danger">删除</button></form>'
                 . '</td></tr>';
@@ -479,7 +487,7 @@ function view_friendapps(): void {
                 . '<td data-label="网址">' . e(mb_substr((string)($r['url'] ?? ''), 0, 40, 'UTF-8')) . '</td>'
                 . '<td data-label="状态">' . ($st === 'approved' ? '已通过' : '已拒绝') . '</td>'
                 . '<td data-label="时间">' . e((string)($r['time'] ?? '')) . '</td>'
-                . '<td class="ops"><form method="post" class="delf"><input type="hidden" name="do" value="fa_delete">'
+                . '<td class="ops"><form method="post" class="delf" data-confirm="删除这条友链申请？删除后无法恢复。"><input type="hidden" name="do" value="fa_delete">'
                 . '<input type="hidden" name="p" value="friendapps"><input type="hidden" name="id" value="' . e((string)$r['id']) . '">'
                 . '<button class="mini danger">删除</button></form></td></tr>';
         }
@@ -536,7 +544,7 @@ function view_linkcheck_panel(): void {
         . '<div style="height:8px;border-radius:99px;background:var(--tint);overflow:hidden">'
         . '<div id="linkcheckBar" style="height:100%;width:0;background:var(--t1);transition:width .3s"></div></div>'
         . '<p class="hint" id="linkcheckText" role="status" aria-live="polite" style="margin-top:6px"></p></div>'
-        . '<p class="hint">逐条检测友链可用性，结果实时保存。失效友链可一键隐藏，数据保留。友链的新增与编辑见「内容 → 友链」。</p>';
+        . '<p class="hint">失效友链可一键隐藏（数据保留）；增删在「内容 → 友链」。</p>';
 
     if (!$friends) {
         echo ui_empty_block('还没有友链', '先到「内容 → 友链」新增，或通过上面的申请审核，之后就能在这里检测了。', 'empty',

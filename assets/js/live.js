@@ -55,7 +55,7 @@
     tries++;
     // 未部署 WS 服务（宝塔默认环境）时不要无限重连刷错误日志：
     // 最多试 4 次就停，内容更新靠 15 秒轮询兜底，功能不受影响。
-    if (tries >= 4) return;
+    if (tries >= 1) return;
     if (tries % 2 === 1) useFb = !useFb;            // 连续失败时在主通道/备用端口间交替
     setTimeout(connect, Math.min(30000, 2000 + tries * 4000));
   }

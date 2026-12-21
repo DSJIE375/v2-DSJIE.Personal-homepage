@@ -102,6 +102,21 @@ function seo_item_url(array $item, string $type, string $base): string {
 }
 
 /**
+ * 写 SEO 静态文件：优先原子写；根目录不允许 PHP 建临时文件、但已有文件可写时，
+ * 直接覆盖已有文件（sitemap/robots 可随时重新生成，不涉及站点数据）。
+ */
+function seo_write_file(string $path, string $content): bool {
+    try {
+        if (write_auto($path, $content)) return true;
+    } catch (Throwable $e) {
+        // 锁文件建不了时走下面的已有文件直写兜底
+    }
+    if (!is_file($path) || !is_writable($path)) return false;
+    if (@file_get_contents($path) === $content) return true;
+    return @file_put_contents($path, $content, LOCK_EX) === strlen($content);
+}
+
+/**
  * 生成 sitemap.xml + robots.txt
  * @return array{sitemap:bool,robots:bool,urls:int,error:string}
  */
@@ -141,7 +156,7 @@ function seo_generate(array $data, string $base = ''): array {
             . '<priority>' . $u['priority'] . '</priority></url>' . "\n";
     }
     $xml .= '</urlset>' . "\n";
-    $result['sitemap'] = write_auto($root . '/sitemap.xml', $xml);
+    $result['sitemap'] = seo_write_file($root . '/sitemap.xml', $xml);
     $result['urls'] = count($urls);
 
     // robots 里绝不写后台目录名（改名隐藏会被抵消）；后台靠登录页 noindex 防收录
@@ -154,10 +169,14 @@ function seo_generate(array $data, string $base = ''): array {
         . "Disallow: /*?preview=\n"
         . "Disallow: /api.php\n"
         . "\nSitemap: " . $base . "/sitemap.xml\n";
-    $result['robots'] = write_auto($root . '/robots.txt', $robots);
+    $result['robots'] = seo_write_file($root . '/robots.txt', $robots);
 
     if (!$result['sitemap'] || !$result['robots']) {
-        $result['error'] = '文件写入失败，请检查站点根目录是否有写权限。';
+        $failed = [];
+        if (!$result['sitemap']) $failed[] = 'sitemap.xml';
+        if (!$result['robots']) $failed[] = 'robots.txt';
+        $result['error'] = implode('、', $failed)
+            . ' 写入失败。站点根目录需要允许 PHP 写入，请将根目录所有者改为网站运行用户（如 www），或授予写权限。';
     }
     return $result;
 }

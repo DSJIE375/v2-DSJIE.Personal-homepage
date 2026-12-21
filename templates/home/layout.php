@@ -17,6 +17,7 @@
  */
 require_once __DIR__ . '/../../lib_visits.php';
 require_once __DIR__ . '/../../inc/security.php';
+sec_headers(true);
 /* 先记录本次访问、再装配板块：setup.php 里 build_sections 会渲染热力图/回顾，
    侧栏累计浏览在后面渲染；若计数排在装配之后，热力图是本次访问前的快照、
    侧栏含本次，两数永远差 1。计数提前后同页三处都含本次访问。 */
@@ -110,7 +111,6 @@ $__ld = ['@context'=>'https://schema.org','@graph'=>[
 <div class='guide' aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
-window.__SECTIONS=<?= json_encode($sections, $enc) ?>;
 window.RADAR=<?= json_encode($radar, $enc) ?>;
 window.GBOOK=<?= json_encode(array_slice($gbook, 0, 20), $enc) ?>;
 window.GBOOK_TOTAL=<?= count($gbook) ?>;
@@ -137,31 +137,42 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 </script>
 <?php /* 以下脚本全部 defer：并行下载、不阻塞首屏骨架绘制，执行顺序与文档顺序一致；
          内联数据脚本（上）解析期已执行，theme-init（head）保持阻塞防主题闪烁 */ ?>
+<script defer src="page_data.php?type=sections&v=<?= e(substr($content_version,0,16)) ?><?= !empty($_GET['preview']) ? '&preview=1' : '' ?>"></script>
 <script defer src="<?= asset_url('assets/js/intro.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/scrollbar.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/home.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/runtime.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/navigation.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/heatmap.js') ?>"></script>
 <?php /* 回顾分享长图：必须在这里加载。板块 HTML 经 innerHTML 注入，写在板块里的 <script> 不执行 */ ?>
-<script defer src="<?= asset_url('assets/js/year-share.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/tour.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/year-share.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/tour.js') ?>"></script>
 <script>window.__SW_VERSION=<?= json_encode((is_file(__DIR__ . '/../../sw.js') ? (string)filemtime(__DIR__ . '/../../sw.js') : '') . '-' . (is_file(__DIR__ . '/../../manifest.php') ? (string)filemtime(__DIR__ . '/../../manifest.php') : '')) ?>;</script>
 <script defer src="<?= asset_url('assets/js/enhancements.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/effects.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/appearance.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/bg-rotate.js') ?>"></script>
-<?php if (site_map_config($s) !== null): ?><script defer src="<?= asset_url('assets/js/map.js') ?>"></script>
+<?php if (site_map_config($s) !== null): ?><script type="text/plain" data-lazy-src="<?= asset_url('assets/js/map.js') ?>"></script>
 <?php endif; ?>
-<script defer src="<?= asset_url('assets/js/birthday.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/share.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/festival.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/live.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/search.js') ?>"></script>
-<script defer src="<?= asset_url('assets/js/notify.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/birthday.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/share.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/festival.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/live.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/search.js') ?>"></script>
+<script type="text/plain" data-lazy-src="<?= asset_url('assets/js/notify.js') ?>"></script>
 <?php if (!empty($music_public['enabled']) || (!empty($music_public['empty']) && !empty($_GET['preview']))): ?><script defer src="<?= asset_url('assets/js/music.js') ?>"></script>
 <?php endif; ?>
 <script defer src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 <script defer src="<?= asset_url('assets/js/typewriter.js') ?>"></script>
+<script>
+/* 非首屏脚本空闲时按序加载（地图/生日/节日/搜索等），首屏只跑核心脚本 */
+window.addEventListener('load',function(){
+  var list=[].slice.call(document.querySelectorAll('script[data-lazy-src]'));
+  function next(){ var el=list.shift(); if(!el) return;
+    var s=document.createElement('script'); s.src=el.getAttribute('data-lazy-src');
+    s.onload=next; s.onerror=next; document.body.appendChild(s); }
+  if(window.requestIdleCallback) requestIdleCallback(next,{timeout:2500}); else setTimeout(next,600);
+});
+</script>
 </body>
 </html>

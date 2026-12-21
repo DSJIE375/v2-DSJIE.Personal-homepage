@@ -165,6 +165,7 @@ function view_backup(): void {
     $list = backup_list();
     $usage = backup_usage();
     $cfg = privacy_config();
+    $statsRetention = load_data()['site']['stats_retention_days'] ?? null;
     $cache = media_cache_size();
     $last = $list ? $list[0] : null;
 
@@ -304,16 +305,27 @@ function view_backup(): void {
         . '<label class="bk-check"><input type="checkbox" name="notice_enabled" value="1" data-instant="privacy:notice_enabled"' . ($cfg['notice_enabled'] === '1' ? ' checked' : '') . '> 首次访问显示隐私提示条</label>'
         . '<label class="bk-check"><input type="checkbox" name="allow_optout" value="1" data-instant="privacy:allow_optout"' . ($cfg['allow_optout'] === '1' ? ' checked' : '') . '> 允许访客一键退出匿名统计</label>'
         . '<div class="bk-fld"><label>提示文案（最多 200 字，访客看到的那一句）</label>'
-        . '<textarea name="notice_text" maxlength="200">' . e((string)$cfg['notice_text']) . '</textarea></div>'
+        . '<textarea name="notice_text" maxlength="200" data-instant="privacy:notice_text">' . e((string)$cfg['notice_text']) . '</textarea></div>'
         . '<div class="bk-grid">'
-        . '<div class="bk-fld"><label>访问日志保留（天）</label><input type="number" name="retention_days" min="7" max="3650" value="' . (int)$cfg['retention_days'] . '"></div>'
-        . '<div class="bk-fld"><label>统计事件保留（天）</label><input type="number" name="analytics_retention_days" min="7" max="3650" value="' . (int)$cfg['analytics_retention_days'] . '"></div>'
-        . '<div class="bk-fld"><label>统计保留天数（访问日志+统计事件，0 = 永久保留）</label><input type="number" name="stats_retention_days" min="0" max="3650" value="' . ($statsRetention === null ? 365 : (int)$statsRetention) . '"></div>'
+        . '<div class="bk-fld"><label>访问日志保留（天）</label><input type="number" name="retention_days" min="7" max="3650" value="' . (int)$cfg['retention_days'] . '" data-instant="privacy:retention_days"></div>'
+        . '<div class="bk-fld"><label>统计事件保留（天）</label><input type="number" name="analytics_retention_days" min="7" max="3650" value="' . (int)$cfg['analytics_retention_days'] . '" data-instant="privacy:analytics_retention_days"></div>'
+        . '<div class="bk-fld"><label>统计保留天数（访问日志+统计事件，0 = 永久保留）</label><input type="number" name="stats_retention_days" min="0" max="3650" value="' . ($statsRetention === null ? 365 : (int)$statsRetention) . '" data-instant="privacy:stats_retention_days"></div>'
         . '</div>'
         . '<p class="bk-note">默认保留 365 天，填 0 为永久保留。</p>'
-        . '<div class="bk-btns"><button class="mini primary" type="submit">保存隐私设置</button>'
+        . '<div class="bk-btns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+            'title' => '恢复「访客隐私设置」默认？',
+            'desc' => "将改动以下设置，并自动保存：\n· 首次访问隐私提示条 → 显示\n· 允许访客退出匿名统计 → 允许\n· 提示文案 → 恢复默认句\n· 访问日志保留 → 180 天\n· 统计事件保留 → 90 天\n· 统计保留天数 → 365 天\n\n已有日志和统计数据不会被删除，只是之后的自动清理按新天数算。",
+            'set' => [
+                ['[data-instant="privacy:notice_enabled"]', '1'],
+                ['[data-instant="privacy:allow_optout"]', '1'],
+                ['[data-instant="privacy:notice_text"]', '本站仅记录访问时间、页面、设备与来源等匿名统计信息，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。'],
+                ['[data-instant="privacy:retention_days"]', '180'],
+                ['[data-instant="privacy:analytics_retention_days"]', '90'],
+                ['[data-instant="privacy:stats_retention_days"]', '365'],
+            ],
+        ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '<button class="mini primary" type="submit">保存隐私设置</button>'
         . '<a class="mini" href="../privacy.php" target="_blank" rel="noopener">查看隐私说明页 ↗</a></div>'
-        . '<p class="bk-note">控制首页首次访问的隐私提示。访客确认后不再重复显示。</p>'
+        . '<p class="bk-note">访客确认后不再重复显示。</p>'
         . '</form></div>';
 
     echo '</div>';

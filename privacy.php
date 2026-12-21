@@ -257,7 +257,7 @@ code{font:600 12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background
   });
 })();
 </script>
-<script>window.__I18N=<?= json_encode(i18n_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
-<script src="<?= asset_url('assets/js/i18n.js') ?>"></script>
+<script defer src="page_data.php?type=i18n&v=<?= substr(md5((string)@filemtime(__DIR__.'/inc/i18n.php').':'.(string)@filemtime(__DIR__.'/data/i18n.json')),0,12) ?>"></script>
+<script defer src="<?= asset_url('assets/js/i18n.js') ?>"></script>
 </body>
 </html>

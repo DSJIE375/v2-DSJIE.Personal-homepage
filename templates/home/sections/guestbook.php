@@ -65,7 +65,7 @@ function contact_card(): string {
 function render_guestbook(array $d): string {
     return "<section class='sect'>" . sect_head('留言板', 'GUESTBOOK') . contact_card() . feat_subscribe_box_html() .
         "<form class='gform' autocomplete='off'>" .
-        "<input class='gif gqq' type='text' inputmode='numeric' maxlength='12' placeholder='QQ 号（5-12 位数字）'>" .
+        "<input class='gif gqq' type='text' inputmode='numeric' maxlength='12' placeholder='QQ 号（必填，5-12 位数字）' required>" .
         "<input class='gif gemail' type='text' placeholder='邮箱（必填）'>" .
         "<textarea class='gif txt gtext' rows='3' placeholder='留言内容（必填，200 字内）'></textarea><div class='gcount' aria-live='polite'>0 / 200</div>" .
         "<input class='gif gpass' hidden type='password' maxlength='30' placeholder='站长/开发者身份校验码'>" .

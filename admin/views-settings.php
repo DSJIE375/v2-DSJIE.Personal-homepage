@@ -103,8 +103,15 @@ function view_messages(array $rows, array $site = []): void {
         . '> 带链接的留言先审核再公开（推荐）</label>'
         . '<span class="hint">关掉后带链接直接公开；垃圾评分高的仍会拦截或进审核队列</span></form>'
         . '<form method="post"><input type="hidden" name="do" value="save_spamwords"><input type="hidden" name="p" value="messages">'
-        . '<textarea name="spamwords" placeholder="每行一个词，命中即拦截。例如：&#10;加我微信&#10;低价代充&#10;兼职日结">' . e(implode("\n", $custom)) . '</textarea>'
-        . '<div class="row"><button class="mini" type="submit">保存垃圾词</button><span class="hint">留空保存 = 清空自定义词，仅用内置词库</span></div>'
+        . '<textarea name="spamwords" data-instant="site:spamwords" placeholder="每行一个词，命中即拦截。例如：&#10;加我微信&#10;低价代充&#10;兼职日结">' . e(implode("\n", $custom)) . '</textarea>'
+        . '<div class="row">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
+            'title' => '恢复「垃圾留言防护」默认？',
+            'desc' => "将改动以下设置，并自动保存：\n· 带链接的留言先审核再公开 → 开启\n· 自定义垃圾词 → 全部清空，只用内置词库\n\n已有的留言和拦截记录不受影响。",
+            'set' => [
+                ['[data-instant="site:guestbook_link_review"]', '1'],
+                ['[data-instant="site:spamwords"]', ''],
+            ],
+        ], JSON_UNESCAPED_UNICODE)) . '\'>恢复默认</button>' . '<button class="mini" type="submit">保存垃圾词</button><span class="hint">留空保存 = 清空自定义词，仅用内置词库</span></div>'
         . '</form>';
     if ($blocked) {
         echo '<div class="log">';
@@ -187,7 +194,7 @@ function view_account(array $c): void {
        . '<label class="fld"><span>新密码（留空 = 不修改，至少 6 位；正式使用建议设长一点）</span><input name="pass1" type="password" autocomplete="new-password"></label>'
        . '<label class="fld"><span>确认新密码</span><input name="pass2" type="password" autocomplete="new-password"></label>'
        . '<div class="fbtns"><button class="btn">保存账号</button></div></form>'
-       . '<p class="hint">修改后立即生效。忘记密码时，可删除 data/admin.json 后使用 config.php 中的默认账号登录。</p></div>';
+       . '<p class="hint">忘记密码：删 data/admin.json 后用 config.php 默认账号登录。</p></div>';
     feat_totp_admin_html();
 }
 

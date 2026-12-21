@@ -1492,6 +1492,28 @@
     });
   })();
 
+  /* ---------- 各设置区「恢复默认」 ----------
+     按钮带 data-admin-reset JSON：{title, desc, set:[[选择器, 值], ...]}。
+     点击先二次确认并逐条列明改动，确认后逐项设回默认值并派发
+     input/change，走上面的即时保存自动存下；取消什么都不改。 */
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-admin-reset]') : null;
+    if (!btn) return;
+    var cfg;
+    try { cfg = JSON.parse(btn.getAttribute('data-admin-reset')); } catch (err) { return; }
+    adminConfirm(cfg.desc || '', { title: cfg.title || '恢复默认？', okText: '确定恢复' }).then(function (ok) {
+      if (!ok) return;
+      (cfg.set || []).forEach(function (pair) {
+        document.querySelectorAll(pair[0]).forEach(function (el) {
+          if (el.type === 'checkbox') el.checked = String(pair[1]) === '1';
+          else el.value = pair[1];
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+    });
+  });
+
   /* 列表批量删除：未勾选禁用（灰色），勾选后启用；同步已选计数与全选 */
   $$('.batchbar').forEach(function (bar) {
     var del = bar.querySelector('button[name="batch"][value="delete"]');
