@@ -60,6 +60,7 @@ function admin_post_backup(string $do, array &$data, string $m): ?string {
         // 统计保留天数存 site 字段（默认 365，0 = 永久保留）
         if (!isset($data['site']) || !is_array($data['site'])) $data['site'] = [];
         $data['site']['stats_retention_days'] = (string)max(0, min(3650, (int)($_POST['stats_retention_days'] ?? 365)));
+        $data['site']['footprints_enabled'] = !empty($_POST['footprints_enabled']) ? '1' : '0';
         return $ok ? '隐私设置已保存' : '保存失败：data/ 目录不可写';
     }
     return null;
@@ -165,7 +166,8 @@ function view_backup(): void {
     $list = backup_list();
     $usage = backup_usage();
     $cfg = privacy_config();
-    $statsRetention = load_data()['site']['stats_retention_days'] ?? null;
+    $siteCfg = (array)(load_data()['site'] ?? []);
+    $statsRetention = $siteCfg['stats_retention_days'] ?? null;
     $cache = media_cache_size();
     $last = $list ? $list[0] : null;
 
@@ -191,7 +193,7 @@ function view_backup(): void {
 .mini.danger{color:var(--danger);border-color:var(--danger);}
 .mini.primary{background:var(--t1);color:var(--btntx);border-color:transparent;}
 .bk-fld{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
-.bk-fld label{font-size:12px;color:var(--t3);}
+.bk-fld label{font-size:13.5px;font-weight:700;color:var(--t1);}
 .bk-fld input[type=text],.bk-fld input[type=number]{height:36px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);font-size:13px;padding:0 10px;outline:none;max-width:240px;}
 .bk-fld textarea{min-height:70px;border:1px solid var(--border);border-radius:9px;background:var(--card);color:var(--t1);font-size:13px;padding:9px 10px;outline:none;resize:vertical;line-height:1.7;}
 .bk-fld input:focus,.bk-fld textarea:focus{border-color:var(--t1);}
@@ -304,6 +306,7 @@ function view_backup(): void {
         . '<form method="post"><input type="hidden" name="do" value="backup_privacy"><input type="hidden" name="p" value="backup">'
         . '<label class="bk-check"><input type="checkbox" name="notice_enabled" value="1" data-instant="privacy:notice_enabled"' . ($cfg['notice_enabled'] === '1' ? ' checked' : '') . '> 首次访问显示隐私提示条</label>'
         . '<label class="bk-check"><input type="checkbox" name="allow_optout" value="1" data-instant="privacy:allow_optout"' . ($cfg['allow_optout'] === '1' ? ' checked' : '') . '> 允许访客一键退出匿名统计</label>'
+        . '<label class="bk-check"><input type="checkbox" name="footprints_enabled" value="1" data-instant="site:footprints_enabled"' . ((string)($siteCfg['footprints_enabled'] ?? '1') !== '0' ? ' checked' : '') . '> 在距离地图里显示访客足迹（按累计浏览次数统计，只显示城市汇总）</label>'
         . '<div class="bk-fld"><label>提示文案（最多 200 字，访客看到的那一句）</label>'
         . '<textarea name="notice_text" maxlength="200" data-instant="privacy:notice_text">' . e((string)$cfg['notice_text']) . '</textarea></div>'
         . '<div class="bk-grid">'
@@ -314,10 +317,11 @@ function view_backup(): void {
         . '<p class="bk-note">默认保留 365 天，填 0 为永久保留。</p>'
         . '<div class="bk-btns">' . '<button type="button" class="mini" data-admin-reset=\'' . e(json_encode([
             'title' => '恢复「访客隐私设置」默认？',
-            'desc' => "将改动以下设置，并自动保存：\n· 首次访问隐私提示条 → 显示\n· 允许访客退出匿名统计 → 允许\n· 提示文案 → 恢复默认句\n· 访问日志保留 → 180 天\n· 统计事件保留 → 90 天\n· 统计保留天数 → 365 天\n\n已有日志和统计数据不会被删除，只是之后的自动清理按新天数算。",
+            'desc' => "将改动以下设置，并自动保存：\n· 首次访问隐私提示条 → 显示\n· 允许访客退出匿名统计 → 允许\n· 访客足迹 → 显示\n· 提示文案 → 恢复默认句\n· 访问日志保留 → 180 天\n· 统计事件保留 → 90 天\n· 统计保留天数 → 365 天\n\n已有日志和统计数据不会被删除，只是之后的自动清理按新天数算。",
             'set' => [
                 ['[data-instant="privacy:notice_enabled"]', '1'],
                 ['[data-instant="privacy:allow_optout"]', '1'],
+                ['[data-instant="site:footprints_enabled"]', '1'],
                 ['[data-instant="privacy:notice_text"]', '本站仅记录访问时间、页面、设备与来源等匿名统计信息，用于改进内容。不写入广告 Cookie，不出售、不共享给第三方。'],
                 ['[data-instant="privacy:retention_days"]', '180'],
                 ['[data-instant="privacy:analytics_retention_days"]', '90'],
@@ -327,6 +331,14 @@ function view_backup(): void {
         . '<a class="mini" href="../privacy.php" target="_blank" rel="noopener">查看隐私说明页 ↗</a></div>'
         . '<p class="bk-note">访客确认后不再重复显示。</p>'
         . '</form></div>';
+
+    // 第 N 位访客
+    require_once __DIR__ . '/../inc/visitor_extras.php';
+    $extras = visitor_extras_config($siteCfg);
+    echo '<div class="bk-sec"><h3>第 N 位访客 <span>打开主页时的小提示</span></h3>'
+        . '<label class="bk-check"><input type="checkbox" name="milestone_enabled" value="1" data-instant="site:milestone_enabled"' . ($extras['visitor_no'] ? ' checked' : '') . '> 访客打开主页时提示「您是第 xxx 位访问的访客」</label>'
+        . '<p class="bk-note">当前累计访问 ' . (int)visit_counter_total() . ' 次；同一访客只在首次访问时提示，可关闭自动消失。</p>'
+        . '</div>';
 
     echo '</div>';
 }

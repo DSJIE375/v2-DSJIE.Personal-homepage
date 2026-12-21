@@ -127,6 +127,17 @@ window.FESTIVAL_CONFIG=<?= json_encode([
 window.__PRIVACY=<?= json_encode(privacy_config(), $enc) ?>;
 window.MUSIC=<?= json_encode($music_public, $enc) ?>;
 window.MAP_CONFIG=<?= json_encode(site_map_config($s), $enc) ?>;
+<?php
+/* 第 N 位访客提示 + 地图弹窗访客足迹数据（inc/visitor_extras.php） */
+require_once __DIR__ . '/../../inc/visitor_extras.php';
+$__visitorNo = visitor_number($s);
+$__footprints = footprints_public_data($s);
+if ($__visitorNo > 0 && !headers_sent()) {
+  // 序号只属于这一位访客，禁止公共缓存把别人的序号发过来
+  header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+}
+?>window.__VISITOR_NO=<?= json_encode($__visitorNo, $enc) ?>;
+window.FOOTPRINTS=<?= json_encode($__footprints, $enc) ?>;
 window.BIRTHDAY_CONFIG=<?= json_encode([
   'enabled' => (string)($s['birthday_enabled'] ?? '0') === '1',
   'calendar' => (string)($s['birthday_calendar'] ?? 'solar'),
@@ -155,6 +166,8 @@ window.BIRTHDAY_CONFIG=<?= json_encode([
 <?php if (site_map_config($s) !== null): ?><script type="text/plain" data-lazy-src="<?= asset_url('assets/js/map.js') ?>"></script>
 <?php endif; ?>
 <script type="text/plain" data-lazy-src="<?= asset_url('assets/js/birthday.js') ?>"></script>
+<?php if (!empty($__visitorNo)): ?><script defer src="<?= asset_url('assets/js/visitor-no.js') ?>"></script>
+<?php endif; ?>
 <script type="text/plain" data-lazy-src="<?= asset_url('assets/js/share.js') ?>"></script>
 <script type="text/plain" data-lazy-src="<?= asset_url('assets/js/festival.js') ?>"></script>
 <script type="text/plain" data-lazy-src="<?= asset_url('assets/js/live.js') ?>"></script>

@@ -157,7 +157,7 @@ function field_input(array $f, string $v, array $ctx = []): void {
     if (!empty($f['help'])) echo '<small class="hint">' . e($f['help']) . '</small>';
     // 字数上限明示（不加 maxlength 静默截断粘贴；超了保存时会明确提醒并截断）
     if (in_array($t, ['text', 'textarea', 'html', 'big', 'md'], true) && function_exists('fld_limit')) {
-        echo '<small class="hint">最多 ' . fld_limit($f) . ' 字，超了保存时会提醒并截断</small>';
+        echo '<small class="hint hint-limit">最多 ' . fld_limit($f) . ' 字，超了保存时会提醒并截断</small>';
     }
     // 分类/标签常用项点选
     if (!empty($ctx['chips']) && is_array($ctx['chips'])) {

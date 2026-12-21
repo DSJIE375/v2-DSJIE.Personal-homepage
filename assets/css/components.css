@@ -2621,3 +2621,75 @@ html[data-anim-press="none"] .map-person:active,html[data-anim-press="none"] .ma
   html[lang="en"] .navbtn span{white-space:normal;overflow-wrap:anywhere;}
   html[lang="en"] .navbtn.app-nav span{white-space:normal;font-size:10px;}
 }
+
+/* 第 N 位访客小提示（assets/js/visitor-no.js）：底部小胶囊，黑白灰 */
+.visitor-no{position:fixed;z-index:1100;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,16px);display:flex;align-items:center;gap:8px;padding:9px 8px 9px 16px;border-radius:999px;background:var(--t1);color:var(--bg);font-size:13.5px;font-weight:600;box-shadow:0 14px 34px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .3s ease,transform .3s ease;max-width:calc(100vw - 32px)}
+.visitor-no.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.visitor-no-x{border:0;background:transparent;color:inherit;opacity:.65;font-size:17px;line-height:1;cursor:pointer;padding:2px 7px;border-radius:999px}
+.visitor-no-x:hover{opacity:1}
+
+/* 地图弹窗：距离/访客足迹切换 */
+.map-tabs{pointer-events:auto;display:flex;gap:2px;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid color-mix(in srgb,var(--border) 78%,transparent);box-shadow:0 10px 28px rgba(3,25,32,.18);backdrop-filter:blur(14px)}
+.map-tab{border:0;background:transparent;color:var(--t2);font-size:13px;font-weight:650;padding:7px 16px;border-radius:999px;cursor:pointer}
+.map-tab.on{background:var(--t1);color:var(--bg)}
+.map-root.foot-mode .map-topbar{display:none}
+.map-foot-title{position:absolute;z-index:500;top:14px;left:14px;padding:9px 16px;border-radius:999px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid color-mix(in srgb,var(--border) 78%,transparent);box-shadow:0 10px 28px rgba(3,25,32,.18);backdrop-filter:blur(14px);font-size:13.5px;font-weight:700;color:var(--t1)}
+.map-foot-panel{position:absolute;z-index:500;left:14px;bottom:64px;width:min(250px,calc(100% - 28px));padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--card) 90%,transparent);border:1px solid color-mix(in srgb,var(--border) 78%,transparent);box-shadow:0 10px 28px rgba(3,25,32,.18);backdrop-filter:blur(14px)}
+.map-foot-list{list-style:none;display:grid;gap:7px}
+.map-foot-list li{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t1)}
+.map-foot-list i{flex:none;width:12px;height:12px;border-radius:3px;border:1px solid rgba(3,25,32,.18)}
+.map-foot-list span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.map-foot-list b{color:var(--t2);font-size:12px;font-weight:600}
+.map-foot-note,.map-foot-empty{font-size:12px;color:var(--t3);line-height:1.65}
+.map-foot-note{margin-top:9px}
+
+/* 访客足迹：高德地图上按市填色（路况式绿→黄→橙→红）+ 市名标签 */
+.map-city-label-wrap{position:relative;display:block;width:0;height:0;overflow:visible;pointer-events:none}
+.map-city-dot{position:absolute;left:0;top:0;width:5px;height:5px;border-radius:50%;background:#6b7280;border:1.5px solid #fff;box-shadow:0 1px 4px rgba(3,25,32,.35);transform:translate(-50%,-50%)}
+.map-city-dot.strong{width:7px;height:7px}
+.map-city-leader{position:absolute;left:0;top:0;height:1px;background:rgba(75,85,99,.55);transform-origin:0 50%}
+html[data-theme="dark"] .map-city-leader{background:rgba(209,213,219,.55)}
+.map-city-label{position:absolute;transform:translate(-50%,-50%);padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.72);color:#4b5563;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap;pointer-events:none;text-shadow:0 1px 2px rgba(255,255,255,.9)}
+.map-city-label.strong{background:rgba(22,163,74,.92);color:#fff;font-size:11.5px;font-weight:750;padding:1px 7px;box-shadow:0 4px 14px rgba(153,27,27,.35);text-shadow:none}
+html[data-theme="dark"] .map-city-label{background:rgba(17,24,39,.66);color:#d1d5db;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+html[data-theme="dark"] .map-city-label.strong{color:#fff}
+.map-heat-legend{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:11px;color:var(--t3);}
+.map-heat-legend i{flex:1;height:7px;border-radius:99px;background:linear-gradient(90deg,#bbf7d0,#4ade80,#a3e635,#facc15,#fb923c,#dc2626);}
+@media (max-width:640px){.map-foot-panel{bottom:118px}}
+
+/* 访客足迹面板折叠：默认只露图例+前3名，不遮地图主体 */
+.map-foot-panel{width:min(218px,calc(100% - 28px));padding:9px 12px 10px}
+.map-foot-head{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;padding:2px 0 4px;font-size:13px;font-weight:750;color:var(--t1);cursor:pointer}
+.map-foot-head i{font-style:normal;color:var(--t3);font-size:12px}
+.map-foot-panel .map-heat-legend{margin:2px 0 8px}
+.map-foot-panel.open{max-height:min(46dvh,420px);overflow-y:auto}
+@media (max-width:640px){
+  .map-foot-panel{left:10px;right:auto;bottom:calc(64px + env(safe-area-inset-bottom));width:min(196px,calc(100% - 20px));padding:8px 11px 9px;border-radius:14px}
+  .map-foot-list{gap:5px}
+  .map-foot-list li{font-size:12.5px}
+  .map-foot-panel.open{max-height:38dvh}
+  .map-foot-title{top:10px;left:10px;padding:7px 13px;font-size:12.5px}
+}
+
+/* 访客足迹排行面板再缩小：小巧不抢地图（默认折叠只露图例+前3名） */
+.map-foot-panel{width:min(168px,calc(100% - 24px));padding:7px 10px 8px;border-radius:13px;left:12px}
+.map-foot-head{font-size:12px;padding:1px 0 3px}
+.map-foot-head i{font-size:11px}
+.map-foot-panel .map-heat-legend{margin:1px 0 6px;font-size:10px;gap:5px}
+.map-foot-panel .map-heat-legend i{height:5px}
+.map-foot-list{gap:4px}
+.map-foot-list li{font-size:11.5px;gap:6px;line-height:1.35}
+.map-foot-list i{width:10px;height:10px}
+.map-foot-list b{font-size:11px}
+.map-foot-note,.map-foot-empty{font-size:11px;line-height:1.55}
+.map-foot-note{margin-top:7px}
+@media (max-width:640px){
+  .map-foot-panel{left:10px;width:min(150px,calc(100% - 20px));padding:6px 9px 7px;border-radius:12px}
+  .map-foot-head{font-size:11.5px}
+  .map-foot-list{gap:3px}
+  .map-foot-list li{font-size:11px}
+  .map-foot-list b{font-size:10.5px}
+}
+
+.map-foot-list li.clickable{cursor:pointer;border-radius:6px;padding:1px 4px;margin:0 -4px;transition:background .15s}
+.map-foot-list li.clickable:hover{background:rgba(3,25,32,.08)}

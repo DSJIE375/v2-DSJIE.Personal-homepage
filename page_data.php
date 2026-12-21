@@ -19,7 +19,7 @@ if ($type === 'sections') {
     $preview = !empty($_GET['preview']);
     if (!$preview) {
         $etagSrc = '';
-        foreach (['data/content.json', 'version.txt'] as $f) {
+        foreach (['data/content.json', 'version.txt', 'data/visit_geo.php'] as $f) {
             $p = __DIR__ . '/' . $f;
             $etagSrc .= $f . ':' . (is_file($p) ? filemtime($p) . ':' . filesize($p) : '0') . ';';
         }

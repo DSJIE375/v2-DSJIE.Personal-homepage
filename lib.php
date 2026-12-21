@@ -558,6 +558,8 @@ function site_defaults(): array {
         'guestbook_link_review' => '1',
         'fx_defaults' => '', 'stats_retention_days' => '365',
         'setup_checklist_hidden' => '',
+        // 访客互动扩展（足迹只显示城市聚合 / 第 N 位访客提示）
+        'footprints_enabled' => '1', 'milestone_enabled' => '1',
     ];
 }
 

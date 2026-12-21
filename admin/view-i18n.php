@@ -116,7 +116,7 @@ function view_i18n(): void {
 .i18n-cov i b{display:block;height:100%;background:var(--t1);border-radius:99px;}
 .i18n-cov em{font-style:normal;font-size:12px;color:var(--t2);}
 .i18n-form{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:12px;}
-.i18n-form label{display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--t3);}
+.i18n-form label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:var(--t1);}
 .i18n-form input,.i18n-form select{height:32px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12.5px;padding:0 9px;outline:none;}
 .i18n-form input[type=text]{min-width:140px;}
 .i18n-tbl textarea{width:100%;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1);font-size:12.5px;line-height:1.6;padding:7px 9px;outline:none;resize:vertical;font-family:inherit;}

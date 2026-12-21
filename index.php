@@ -28,7 +28,7 @@ if ($__preview || $__logged) {
   header('Pragma: no-cache');
 } else {
   $__etagSrc = '';
-  foreach (['data/content.json','data/i18n.json','version.txt'] as $__f) { $__p=__DIR__.'/'.$__f; $__etagSrc .= $__f.':'.(is_file($__p)?filemtime($__p).':'.filesize($__p):'0').';'; }
+  foreach (['data/content.json','data/i18n.json','version.txt','data/visit_geo.php'] as $__f) { $__p=__DIR__.'/'.$__f; $__etagSrc .= $__f.':'.(is_file($__p)?filemtime($__p).':'.filesize($__p):'0').';'; }
   $__etag = '"'.md5($__etagSrc).'"';
   header('ETag: '.$__etag);
   header('Cache-Control: public, max-age=60, must-revalidate');

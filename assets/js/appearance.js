@@ -291,7 +291,7 @@
     window.__dsjieLocalCleared = true;
     var exact = ['dsjie_guide','dsjie_tour_v6','dsjie_privacy_ack','dsjie_accent','dsjie_fs','dsjie_fw','dsjie_lh',
       'dsjie_bg_blur','dsjie_bg_panel','dsjie_anim_mode','dsjie_anim_enter','dsjie_anim_exit','dsjie_anim_loader','dsjie_anim_reveal','dsjie_theme','dsjie_font','dsjie_lang','dsjie_fx','dsjie_pwa_dismissed',
-      'dsjie_votes','dsjie_guestbook_v1','dsjie_analytics_visitor','dsjie_uid','dsjie_seen_release',
+      'dsjie_votes','dsjie_guestbook_v1','dsjie_analytics_visitor','dsjie_uid','dsjie_seen_release','dsjie_visitor_no_day',
       'dsjie_admin_favs',
       'mz-mode','mz-vol','mz-mute','mz-collapsed','mz-last'];
     var prefixes = ['dsjie_festival_off_', 'dsjie_admin_draft_', 'dsjie_tour_'];

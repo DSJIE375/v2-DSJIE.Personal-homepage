@@ -79,8 +79,14 @@ if (($input['action'] ?? '') === 'geo') {
         + cos(deg2rad((float)$mapCfg['lat'])) * cos(deg2rad($lat)) * sin($dLng / 2) ** 2;
     $distKm = round(2 * 6371 * asin(min(1.0, sqrt($hav))), 1);
     $refPath = (string)(parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_PATH) ?? '');
+    // 城市/省份/国家由访客浏览器逆地理编码后随上报（足迹热力图只聚合市级，不展示坐标）
+    require_once __DIR__ . '/inc/visitor_extras.php';
+    $country = strtoupper(substr(trim((string)($input['country'] ?? '')), 0, 2));
     $saved = visit_geo_log([
         't' => date('Y-m-d H:i:s'),
+        'city' => footprint_city_clean($input['city'] ?? ''),
+        'province' => footprint_province_normalize($input['province'] ?? ''),
+        'country' => preg_match('/^[A-Z]{2}$/', $country) ? $country : '',
         'ip' => mb_substr(sec_client_ip(), 0, 45, 'UTF-8'),
         'visitor' => $visitor,
         'dev' => $dev, 'br' => $br, 'os' => $os,

@@ -194,7 +194,8 @@ function admin_instant_save(array &$data): string {
                     : '保存失败：data/ 目录不可写，已恢复原设置。';
             }
             $bools = ['mail_on_message', 'mail_on_friend', 'mail_on_reply',
-                      'mail_on_schedule', 'mail_to_visitor', 'guestbook_link_review'];
+                      'mail_on_schedule', 'mail_to_visitor', 'guestbook_link_review',
+                      'footprints_enabled', 'milestone_enabled'];
             if (in_array($key, $bools, true)) {
                 $v = $bool();
                 if ($v === null) return '保存失败：设置值无效，已恢复原设置。';

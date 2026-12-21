@@ -48,7 +48,7 @@ if ($backgroundImage !== '' && valid_resource_url($backgroundImage) && !preg_mat
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="DSJIE 个人主页：无需数据库和构建工具，上传即可运行。作品、笔记、图库、动态、音乐与留言集中在一个主页，外观在后台装修中心调整。">
+<meta name="description" content="DSJIE 个人主页：无需数据库和构建工具，上传即可运行。作品、笔记、图库、动态、音乐、留言与地图距离集中在一个主页，装修中心一键换装，后台一键升级不覆盖数据。">
 <meta name="theme-color" id="introThemeColor" content="#ffffff">
 <title>DSJIE. 个人主页 · 项目介绍</title>
 <script>
@@ -211,6 +211,81 @@ html.intro-root[data-intro-theme="dark"]{
 .intro-page .intro-shot-chips span.on{border-color:var(--intro-accent);background:var(--intro-accent);color:var(--intro-accent-ink)}
 .intro-page .intro-shot figcaption{margin-top:10px;color:var(--intro-faint);font-size:10px;text-align:center}
 @media(max-width:640px){.intro-page .intro-shots{grid-template-columns:1fr}.intro-page .intro-shot-phone{width:min(240px,80%);margin:0 auto}}
+/* 界面预览微缩示意：按真实窗口结构还原（资料栏+导航列+内容区 / 手机 hero+底部 prog / 后台导航列+装修控件） */
+.intro-page .pv-frame{position:relative;overflow:hidden;border:1px solid var(--intro-line);border-radius:16px;background:var(--intro-card);box-shadow:var(--intro-shadow);color:var(--intro-ink);text-align:left}
+.intro-page .pv-bar{height:30px;padding:0 10px;display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--intro-line);background:var(--intro-tint);font-size:8.5px;color:var(--intro-faint)}
+.intro-page .pv-bar i{flex:none;width:7px;height:7px;border:1px solid var(--intro-line);border-radius:50%;background:var(--intro-solid)}
+.intro-page .pv-bar .t{flex:1;text-align:center;letter-spacing:.4px;white-space:nowrap;overflow:hidden}
+.intro-page .pv-bar .ab{flex:none;padding:2px 6px;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-solid);color:var(--intro-muted)}
+.intro-page .pv-body{display:flex;min-height:272px}
+.intro-page .pv-side{flex:none;width:27%;padding:16px 10px 12px;border-right:1px solid var(--intro-line);display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px}
+.intro-page .pv-ava{width:46px;height:46px;border-radius:50%;border:1px solid var(--intro-line);background:var(--intro-tint);display:grid;place-items:center;overflow:hidden}
+.intro-page .pv-ava img{width:78%;height:78%;object-fit:contain}
+.intro-page .pv-name{font-size:13px;font-weight:700;letter-spacing:.5px}
+.intro-page .pv-slogan{font-size:8.5px;color:var(--intro-muted);line-height:1.55}
+.intro-page .pv-now{font-size:8px;color:var(--intro-muted);display:flex;align-items:center;gap:4px}
+.intro-page .pv-now::before{content:"";width:5px;height:5px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.18)}
+.intro-page .pv-btn{width:100%;padding:4px 0;border:1px solid var(--intro-ink);border-radius:999px;font-size:8.5px;font-weight:600}
+.intro-page .pv-btn.solid{background:var(--intro-accent);border-color:var(--intro-accent);color:var(--intro-accent-ink)}
+.intro-page .pv-btn.ghost{border-color:var(--intro-line);color:var(--intro-muted);font-weight:500}
+.intro-page .pv-socials{margin-top:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.intro-page .pv-socials span{padding:2px 6px;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-solid);font-size:7.5px;color:var(--intro-muted)}
+.intro-page .pv-online{font-size:7.5px;color:var(--intro-faint)}
+.intro-page .pv-nav{flex:none;width:42px;padding:10px 5px;border-right:1px solid var(--intro-line);display:flex;flex-direction:column;align-items:center;gap:3px}
+.intro-page .pv-navlogo{width:20px;height:20px;margin-bottom:6px;object-fit:contain}
+.intro-page .pv-navbtn{width:34px;padding:4px 0 3px;border-radius:8px;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:7.5px;color:var(--intro-faint);line-height:1.2}
+.intro-page .pv-navbtn b{font-size:10px;font-weight:400;line-height:1}
+.intro-page .pv-navbtn.on{background:var(--intro-accent);color:var(--intro-accent-ink)}
+.intro-page .pv-main{flex:1;min-width:0;position:relative;padding:14px 14px 34px}
+.intro-page .pv-shead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.intro-page .pv-shead b{font-size:12px}
+.intro-page .pv-shead span{font-size:7.5px;letter-spacing:1.5px;color:var(--intro-faint)}
+.intro-page .pv-para{font-size:8.5px;color:var(--intro-muted);line-height:1.7;margin:0 0 9px}
+.intro-page .pv-skills{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.intro-page .pv-skills span{padding:3px 8px;border-radius:7px;background:var(--intro-tint);font-size:8px;color:var(--intro-muted)}
+.intro-page .pv-heat{display:grid;grid-template-columns:repeat(14,1fr);gap:2.5px}
+.intro-page .pv-heat i{aspect-ratio:1;border-radius:2px;background:var(--intro-tint)}
+.intro-page .pv-heat i.l1{background:#bbf7d0}.intro-page .pv-heat i.l2{background:#4ade80}.intro-page .pv-heat i.l3{background:#16a34a}
+.intro-page .pv-prog{position:absolute;right:10px;bottom:9px;display:flex;align-items:center;gap:5px;height:20px;padding:0 9px;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-solid);box-shadow:0 4px 12px rgba(0,0,0,.08);font-size:7.5px;color:var(--intro-muted)}
+.intro-page .pv-prog .on{background:var(--intro-accent);color:var(--intro-accent-ink);border-radius:999px;padding:1px 6px}
+.intro-page .pv-player{position:absolute;left:10px;bottom:9px;width:47%;display:flex;align-items:center;gap:7px;padding:6px 8px;border:1px solid var(--intro-line);border-radius:12px;background:var(--intro-solid);box-shadow:0 8px 20px rgba(0,0,0,.12)}
+.intro-page .pv-cover{flex:none;width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#f59e0b,#b45309);display:grid;place-items:center;color:#fff;font-size:10px}
+.intro-page .pv-song{flex:1;min-width:0;font-size:8px;line-height:1.4}
+.intro-page .pv-song b{display:block;font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intro-page .pv-song span{color:var(--intro-faint)}
+.intro-page .pv-track{height:3px;border-radius:3px;background:var(--intro-tint);margin-top:3px}
+.intro-page .pv-track i{display:block;width:42%;height:100%;border-radius:3px;background:var(--intro-accent)}
+.intro-page .pv-play{flex:none;width:20px;height:20px;border-radius:50%;background:var(--intro-accent);color:var(--intro-accent-ink);display:grid;place-items:center;font-size:8px}
+.intro-page .pv-phone-body{min-height:316px;padding:16px 14px 48px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:5px;position:relative}
+.intro-page .pv-phone-body .pv-ava{width:54px;height:54px}
+.intro-page .pv-phone-body .pv-name{font-size:15px}
+.intro-page .pv-btnrow{display:flex;gap:6px;width:100%;margin-top:4px}
+.intro-page .pv-btnrow .pv-btn{flex:1}
+.intro-page .pv-card{width:100%;margin-top:10px;padding:11px 12px;border:1px solid var(--intro-line);border-radius:12px;background:var(--intro-solid);text-align:left}
+.intro-page .pv-dock{position:absolute;left:8px;right:8px;bottom:9px;height:30px;display:flex;align-items:center;justify-content:space-around;border:1px solid var(--intro-line);border-radius:999px;background:var(--intro-solid);box-shadow:0 6px 16px rgba(0,0,0,.10);font-size:8px;color:var(--intro-muted)}
+.intro-page .pv-dock .on{background:var(--intro-accent);color:var(--intro-accent-ink);border-radius:999px;padding:3px 9px}
+.intro-page .pv-sec{border:1px solid var(--intro-line);border-radius:11px;padding:9px 10px;margin-bottom:8px;background:var(--intro-solid)}
+.intro-page .pv-sec h4{margin:0 0 7px;font-size:8.5px;color:var(--intro-faint);font-weight:600;letter-spacing:.5px}
+.intro-page .pv-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:8.5px;color:var(--intro-muted);margin-bottom:7px}
+.intro-page .pv-row:last-child{margin-bottom:0}
+.intro-page .pv-swatches{display:flex;gap:4px}
+.intro-page .pv-swatches i{width:13px;height:13px;border-radius:50%;border:1px solid var(--intro-line)}
+.intro-page .pv-slider{flex:1;display:flex;align-items:center;gap:6px}
+.intro-page .pv-slider .tr{flex:1;height:4px;border-radius:4px;background:var(--intro-tint);position:relative}
+.intro-page .pv-slider .tr i{position:absolute;left:0;top:0;height:100%;border-radius:4px;background:var(--intro-accent)}
+.intro-page .pv-slider .tr b{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;background:var(--intro-solid);border:1.5px solid var(--intro-accent);transform:translate(-50%,-50%)}
+.intro-page .pv-slider em{font-style:normal;font-size:8px;color:var(--intro-ink);min-width:26px;text-align:right}
+.intro-page .pv-seg{display:flex;border:1px solid var(--intro-line);border-radius:7px;overflow:hidden}
+.intro-page .pv-seg span{padding:2px 7px;font-size:8px;color:var(--intro-muted);border-right:1px solid var(--intro-line)}
+.intro-page .pv-seg span:last-child{border-right:0}
+.intro-page .pv-seg span.on{background:var(--intro-accent);color:var(--intro-accent-ink)}
+.intro-page .pv-switch{flex:none;width:24px;height:14px;border-radius:999px;background:var(--intro-accent);position:relative}
+.intro-page .pv-switch::after{content:"";position:absolute;right:2px;top:2px;width:10px;height:10px;border-radius:50%;background:var(--intro-accent-ink)}
+.intro-page .pv-switch.off{background:var(--intro-tint);border:1px solid var(--intro-line)}
+.intro-page .pv-switch.off::after{right:auto;left:2px;background:var(--intro-faint)}
+.intro-page .pv-reset{font-size:8px;color:var(--intro-faint);border:1px solid var(--intro-line);border-radius:999px;padding:2px 8px}
+@media(max-width:640px){.intro-page .pv-side{width:31%}.intro-page .pv-player{width:56%}}
+
 .intro-page .intro-section{padding:72px 0;border-top:1px solid var(--intro-line)}
 .intro-page .intro-section-head{max-width:650px;margin:0 auto 30px;text-align:center}
 .intro-page .intro-section-head .intro-overline{margin-bottom:8px}
@@ -507,6 +582,143 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
   html.intro-anim .intro-reveal{opacity:1}
   .intro-page *, .intro-page *::before, .intro-page *::after{animation:none!important}
 }
+/* 一眼看懂：可视化功能示意 */
+.intro-page .intro-vis-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.intro-page .intro-vis{border:1px solid var(--intro-line);border-radius:20px;background:var(--intro-card);overflow:hidden}
+.intro-page .intro-vis-stage{height:216px;position:relative;overflow:hidden}
+.intro-page .intro-vis-cap{padding:14px 16px 16px}
+.intro-page .intro-vis-cap h3{margin:0 0 4px;font-size:15px}
+.intro-page .intro-vis-cap p{margin:0;color:var(--intro-muted);font-size:12px;line-height:1.7}
+.intro-page .vis-map{background:linear-gradient(160deg,#dff3e2,#eef7e8 45%,#dceefb)}
+.intro-page .vis-map::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 46%,#fff 46%,#fff 52%,transparent 52%),linear-gradient(25deg,transparent 62%,#f7d774 62%,#f7d774 67%,transparent 67%),radial-gradient(circle at 82% 22%,#bfe3c8 0 34px,transparent 35px),radial-gradient(circle at 14% 84%,#bcd9f5 0 28px,transparent 29px)}
+.intro-page .vis-pin{position:absolute;width:34px;height:34px;border-radius:50%;border:3px solid #fff;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.25);z-index:2}
+.intro-page .vis-pin-a{left:16%;bottom:22%;background:#e11d48}
+.intro-page .vis-pin-b{right:16%;top:20%;background:#2563eb}
+.intro-page .vis-route{position:absolute;left:24%;bottom:34%;width:52%;border-top:3px dashed #e11d48;transform:rotate(-24deg);transform-origin:left center;z-index:1}
+.intro-page .vis-dist{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:3;background:#111827;color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:750;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.intro-page .vis-map-bar{position:absolute;left:10px;right:10px;top:10px;z-index:3;display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.82);backdrop-filter:blur(8px);border-radius:999px;padding:5px 12px;font-size:11px;color:#111827;font-weight:700}
+.intro-page .vis-studio{background:linear-gradient(150deg,#1f2937,#111827);padding:16px;color:#f9fafb}
+.intro-page .vis-swatches{display:flex;gap:8px;margin:8px 0 14px}
+.intro-page .vis-swatches i{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.5)}
+.intro-page .vis-slider{height:6px;border-radius:99px;background:rgba(255,255,255,.22);margin:12px 0;position:relative}
+.intro-page .vis-slider i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:#f59e0b}
+.intro-page .vis-slider b{position:absolute;top:50%;width:16px;height:16px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.intro-page .vis-studio small{color:#d1d5db;font-size:11px}
+.intro-page .vis-themes{display:flex;gap:8px;margin-top:12px}
+.intro-page .vis-themes span{flex:1;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.25)}
+.intro-page .vis-music{background:linear-gradient(150deg,#1f2937,#111827);padding:16px;color:#fff;display:flex;gap:14px;align-items:center}
+.intro-page .vis-cover{width:92px;height:92px;flex:0 0 92px;border-radius:16px;background:radial-gradient(circle at 35% 30%,#fde68a,#f59e0b 45%,#b45309);display:grid;place-items:center;font-size:34px;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.intro-page .vis-music-main{flex:1;min-width:0}
+.intro-page .vis-music-main b{font-size:14px}
+.intro-page .vis-lyric{color:#fde68a;font-size:12px;margin:6px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intro-page .vis-progress{height:5px;border-radius:99px;background:rgba(255,255,255,.3);position:relative}
+.intro-page .vis-progress i{position:absolute;left:0;top:0;bottom:0;width:62%;border-radius:99px;background:#fff}
+.intro-page .vis-controls{margin-top:12px;font-size:17px;letter-spacing:10px}
+.intro-page .vis-upgrade{background:var(--intro-tint);padding:34px 18px}
+.intro-page .vis-ver{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px}
+.intro-page .vis-ver .old{color:var(--intro-faint);text-decoration:line-through}
+.intro-page .vis-ver .new{background:#16a34a;color:#fff;border-radius:999px;padding:3px 12px}
+.intro-page .vis-bar{height:10px;border-radius:99px;background:var(--intro-line);margin:16px 0 10px;overflow:hidden}
+.intro-page .vis-bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#22c55e,#16a34a)}
+.intro-page .vis-checks{font-size:12px;color:var(--intro-muted);line-height:2}
+.intro-page .vis-checks b{color:#16a34a}
+.intro-page .vis-heat{background:var(--intro-tint);padding:18px}
+.intro-page .vis-heat-grid{display:grid;grid-template-columns:repeat(14,1fr);gap:4px}
+.intro-page .vis-heat-grid i{aspect-ratio:1;border-radius:3px;background:rgba(22,163,74,.14)}
+.intro-page .vis-heat-grid i.l1{background:rgba(22,163,74,.35)}
+.intro-page .vis-heat-grid i.l2{background:rgba(22,163,74,.6)}
+.intro-page .vis-heat-grid i.l3{background:#16a34a}
+.intro-page .vis-heat-num{margin-top:12px;font-size:12px;color:var(--intro-muted)}
+.intro-page .vis-heat-num b{font-size:20px;color:var(--intro-ink)}
+.intro-page .vis-guest{background:var(--intro-tint);padding:16px;display:flex;flex-direction:column;gap:10px}
+.intro-page .vis-bubble{background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:14px;padding:9px 12px;font-size:12px;box-shadow:0 6px 16px rgba(0,0,0,.06)}
+.intro-page .vis-bubble b{font-size:12px}
+.intro-page .vis-badge{display:inline-block;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:800;color:#fff;vertical-align:1px}
+.intro-page .vis-badge.owner{background:#2563eb}
+.intro-page .vis-badge.dev{background:linear-gradient(90deg,#f59e0b,#d97706)}
+.intro-page .vis-bubble p{margin:3px 0 0;color:var(--intro-muted)}
+@media(max-width:860px){.intro-page .intro-vis-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.intro-page .intro-vis-grid{grid-template-columns:1fr}}
+
+/* 前台/后台功能图卡（沿用一眼看懂风格） */
+.intro-page .intro-vis-sm .intro-vis-stage{height:188px}
+.intro-page .vf{padding:16px;background:var(--intro-tint);color:var(--intro-ink);font-size:12px}
+.intro-page .vf-dark{background:linear-gradient(150deg,#1f2937,#111827);color:#f9fafb}
+.intro-page .vf-chip{display:inline-block;border:1px solid var(--intro-line);background:var(--intro-solid);border-radius:999px;padding:4px 11px;margin:0 5px 8px 0;font-size:12px;font-weight:650}
+.intro-page .vf-chip.on{background:var(--intro-accent);color:var(--intro-accent-ink);border-color:transparent}
+.intro-page .vf-chip.off{opacity:.45}
+.intro-page .vf-line{height:8px;border-radius:99px;background:var(--intro-line);margin:9px 0}
+.intro-page .vf-row{display:flex;align-items:center;gap:9px;background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:12px;padding:8px 11px;margin-bottom:8px}
+.intro-page .vf-row .grow{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intro-page .vf-tag{flex:0 0 auto;border-radius:999px;padding:1px 8px;font-size:10px;font-weight:800;color:#fff}
+.intro-page .vf-tag.green{background:#16a34a}.intro-page .vf-tag.amber{background:#d97706}.intro-page .vf-tag.blue{background:#2563eb}.intro-page .vf-tag.gray{background:#6b7280}.intro-page .vf-tag.red{background:#e11d48}.intro-page .vf-tag.purple{background:#7c3aed}
+.intro-page .vf-btn{display:inline-block;border-radius:999px;padding:5px 14px;font-size:12px;font-weight:750;background:var(--intro-accent);color:var(--intro-accent-ink)}
+.intro-page .vf-btn.ghost{background:transparent;color:var(--intro-muted);border:1px solid var(--intro-line)}
+.intro-page .vf-input{border:1px solid var(--intro-line);background:var(--intro-solid);border-radius:10px;padding:8px 11px;color:var(--intro-faint);margin-bottom:9px;white-space:nowrap;overflow:hidden}
+.intro-page .vf-kbd{display:inline-block;border:1px solid var(--intro-line);border-bottom-width:3px;border-radius:6px;background:var(--intro-solid);padding:1px 7px;font-size:11px;font-weight:750;color:var(--intro-ink)}
+.intro-page .vf-search{border:1.5px solid var(--intro-accent);background:var(--intro-solid);border-radius:14px;padding:11px 13px;font-size:13px;box-shadow:var(--intro-shadow);display:flex;justify-content:space-between;align-items:center}
+.intro-page .vf-avatar{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#93c5fd,#2563eb);display:grid;place-items:center;color:#fff;font-size:22px;font-weight:800;border:3px solid var(--intro-solid);box-shadow:0 8px 20px rgba(0,0,0,.18)}
+.intro-page .vf-skill{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:11px;color:var(--intro-muted)}
+.intro-page .vf-skill span{width:52px;flex:0 0 52px}
+.intro-page .vf-skill i{flex:1;height:6px;border-radius:99px;background:var(--intro-line);position:relative;overflow:hidden}
+.intro-page .vf-skill i b{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--intro-accent)}
+.intro-page .vf-radar{width:86px;height:86px;margin:0 auto;background:conic-gradient(from 0deg,color-mix(in srgb,var(--intro-accent) 70%,transparent),color-mix(in srgb,var(--intro-accent) 35%,transparent),color-mix(in srgb,var(--intro-accent) 70%,transparent));clip-path:polygon(50% 2%,93% 34%,76% 92%,24% 92%,7% 34%)}
+.intro-page .vf-fx{position:relative;background:var(--intro-tint);overflow:hidden}
+.intro-page .vf-fx i{position:absolute;border-radius:60% 0 60% 0;background:rgba(244,114,182,.75)}
+.intro-page .vf-fx i.star{border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}
+.intro-page .vf-fx .vf-themes{position:absolute;left:18px;right:18px;bottom:14px;margin:0;gap:10px}
+.intro-page .vf-fx .fx-tags{position:absolute;left:16px;right:16px;top:14px;display:flex;flex-wrap:wrap;gap:6px}
+.intro-page .vf-fx .fx-tags span{background:rgba(255,255,255,.82);border:1px solid rgba(17,24,39,.12);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;color:#374151}
+.intro-page .vf-fx .fx-season{position:absolute;left:16px;bottom:58px;background:rgba(17,24,39,.85);color:#fff;border-radius:999px;padding:4px 11px;font-size:11px;font-weight:700}
+.intro-page .vf-fx .vf-themes span{border-color:rgba(17,24,39,.15)}
+.intro-page .vf-mail{background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:14px;padding:11px 13px;box-shadow:0 8px 20px rgba(0,0,0,.07)}
+.intro-page .vf-mail b{font-size:12.5px}.intro-page .vf-mail p{margin:3px 0 0;color:var(--intro-muted);font-size:11.5px}
+.intro-page .vf-dialog{background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:16px;padding:10px 14px;box-shadow:var(--intro-shadow);width:min(264px,100%);margin:0 auto}
+.intro-page .vf-dialog b{font-size:13px}
+.intro-page .vf-dialog ul{margin:5px 0 8px;padding:0;list-style:none;color:var(--intro-muted);font-size:11.5px;line-height:1.55}
+.intro-page .vf-dialog .acts{display:flex;gap:8px;justify-content:flex-end}
+.intro-page .vf-stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.intro-page .vf-stat{background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:14px;padding:10px 12px}
+.intro-page .vf-stat b{font-size:19px;display:block;line-height:1.2}
+.intro-page .vf-stat small{color:var(--intro-faint);font-size:11px}
+.intro-page .vf-img-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.intro-page .vf-img-grid i{height:44px;border-radius:10px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:800;font-style:normal;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+.intro-page .vf-bars{display:flex;align-items:flex-end;gap:7px;height:118px;padding-top:4px;border-bottom:2px solid var(--intro-line)}
+.intro-page .vf-bars i{flex:1;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#9ca3af,#4b5563)}
+.intro-page .vf-bars i.hot{background:linear-gradient(180deg,#fbbf24,#d97706)}
+.intro-page .vf-qr{width:104px;height:104px;margin:0 auto;background-color:#fff;background-image:linear-gradient(90deg,#111827 50%,transparent 50%),linear-gradient(#111827 50%,transparent 50%),conic-gradient(#111827 25%,transparent 0 50%,#111827 0 75%,transparent 0),radial-gradient(circle,#111827 2.6px,transparent 3px);background-size:13px 13px,13px 13px,26px 26px,13px 13px;background-position:0 0,6px 6px,3px 9px,9px 2px;border:7px solid #fff;border-radius:10px;box-shadow:0 8px 22px rgba(0,0,0,.16);position:relative;box-sizing:border-box}
+.intro-page .vf-qr::before,.intro-page .vf-qr::after{content:"";position:absolute;width:26px;height:26px;background:radial-gradient(circle,#111827 0 5px,#fff 5px);border:7px solid #111827;border-radius:4px;box-sizing:border-box;z-index:1}
+.intro-page .vf-qr::before{left:2px;top:2px}.intro-page .vf-qr::after{right:2px;top:2px}
+.intro-page .vf-mini-map{position:relative;height:84px;border-radius:12px;background:linear-gradient(160deg,#dff3e2,#dceefb);overflow:hidden;margin-bottom:9px}
+.intro-page .vf-mini-map .vis-pin{width:26px;height:26px;font-size:11px}
+.intro-page .vf-serp{background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:14px;padding:11px 13px;margin-bottom:10px}
+.intro-page .vf-serp small{color:#16a34a;font-size:11px}
+.intro-page .vf-serp b{display:block;color:#1d4ed8;font-size:14px;margin:1px 0}
+.intro-page .vf-serp p{margin:0;color:var(--intro-muted);font-size:11.5px}
+.intro-page .vf-song{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--intro-line)}
+.intro-page .vf-song:last-child{border-bottom:0}
+.intro-page .vf-song .cov{width:34px;height:34px;flex:0 0 34px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:15px}
+.intro-page .vf-song .grow{flex:1;min-width:0}
+.intro-page .vf-song b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.intro-page .vf-song small{color:var(--intro-faint);font-size:11px}
+.intro-page .vf-compact{padding:13px 16px}
+.intro-page .vf-compact .vf-row{padding:5px 11px;margin-bottom:6px}
+.intro-page .vf-compact .vf-row:last-child{margin-bottom:0}
+.intro-page .vf-compact .vf-input{padding:6px 11px;margin-bottom:7px}
+.intro-page .vf-autosave{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:7px;color:var(--intro-muted);font-size:11px;font-weight:650}
+.intro-page .vf-autosave .sw{width:30px;height:17px;border-radius:99px;background:#16a34a;position:relative;flex:0 0 30px}
+.intro-page .vf-autosave .sw::after{content:"";position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+.intro-page .vf-qr i{position:absolute;left:2px;bottom:2px;width:26px;height:26px;background:#fff;border:7px solid #111827;border-radius:4px;box-sizing:border-box}
+.intro-page .vf-qr i::after{content:"";position:absolute;inset:3px;background:#111827}
+.intro-page .vf-fx .vis-themes{position:absolute;left:18px;right:18px;bottom:14px;margin:0;gap:10px}
+.intro-page .vf-fx .vis-themes span{display:grid;place-items:center;font-size:11px;font-weight:800;border-color:rgba(17,24,39,.15)}
+.intro-page a.intro-vis{display:block;text-decoration:none;color:inherit}
+.intro-page .vf-guide{padding:18px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.intro-page .vf-guide b{font-size:19px;line-height:1.3}
+.intro-page .vf-guide .steps{display:flex;gap:6px;flex-wrap:wrap}
+.intro-page .vf-guide .steps span{background:rgba(255,255,255,.22);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700}
+.intro-page .vf-guide .go{align-self:flex-start;background:#fff;color:#111827;border-radius:999px;padding:5px 14px;font-size:12px;font-weight:800}
+
 </style>
 <?= $introThemeCss ?>
 <?= $introBackgroundCss ?>
@@ -519,17 +731,13 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       <span class="intro-brand-copy"><b>DSJIE. 个人主页</b><small>PERSONAL HOMEPAGE</small></span>
     </a>
     <nav class="intro-nav" aria-label="页面导航">
-      <a href="#features">项目特色</a>
-      <a href="#use-cases">适用场景</a>
-      <a href="#modules">板块详览</a>
-      <a href="#details">功能细说</a>
-      <a href="#manage">后台管理</a>
+      <a href="#showcase">界面预览</a>
+      <a href="#features">前台功能</a>
       <a href="#admin">后台功能</a>
       <a href="#compare">对比</a>
       <a href="#changelog">更新日志</a>
       <a href="#faq">常见问题</a>
       <a href="#start">开始使用</a>
-      <a href="#deployment">安装指南</a>
       <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载</a>
     </nav>
     <button class="intro-theme" id="introTheme" type="button" aria-label="切换明暗主题">◐ 主题</button>
@@ -540,7 +748,7 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       <div class="intro-hero-copy">
         <p class="intro-kicker"><i></i> DSJIE. 个人主页 · 上传就能跑</p>
         <h1>把个人介绍与作品，<br><span>放进一个主页。</span></h1>
-        <p class="intro-lead">无需数据库和构建工具，上传即可运行。作品、笔记、照片、动态和音乐集中在一个主页，后台可随时更新。</p>
+        <p class="intro-lead">无需数据库和构建工具，上传即可运行。作品、笔记、照片、动态、音乐和地图距离集中在一个主页，后台装修、自动保存、一键升级。</p>
         <div class="intro-actions">
           <a class="intro-button intro-button-primary" href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer">下载源码包</a>
           <a class="intro-button" href="../">返回首页</a>
@@ -595,22 +803,6 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       </div>
     </section>
 
-    <section class="intro-section" id="features">
-      <div class="intro-section-head">
-        <p class="intro-overline">DSJIE. PERSONAL HOMEPAGE</p>
-        <h2>主要功能</h2>
-        <p>首页板块、访客工具与后台管理。</p>
-      </div>
-      <div class="intro-features">
-        <article class="intro-feature"><span class="intro-feature-icon">▤</span><h3>11 个首页板块</h3><p>关于、作品、笔记、图库、动态、友链、下载、留言、App、年度回顾与版权。不用的板块可在装修中心隐藏，新装默认只开启核心板块。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">◎</span><h3>个人介绍与技能</h3><p>简介、技能标签与雷达图，另可设置近期状态、生日、社交方式与访问热力图。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">⌕</span><h3>搜索与导航</h3><p>桌面侧栏、手机导航与 Ctrl + K 全站搜索；支持 RSS 与 PWA。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">♫</span><h3>音乐播放器与 LRC</h3><p>播放列表、曲目与 LRC 歌词管理；前台支持播放控制、循环模式与歌词同步。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">◒</span><h3>主题包与视觉特效</h3><p>四个主题包一键切换；10 个视觉特效（樱花、枫叶、星光、萤火虫、雨滴等）可按季节自动开关，访客也可自行开关。</p></article>
-        <article class="intro-feature"><span class="intro-feature-icon">⌂</span><h3>留言身份与订阅</h3><p>留言带站长/开发者身份徽标；访客可订阅更新，回复有邮件提醒。后台含媒体库、留言审核、备份恢复与一键升级。</p></article>
-      </div>
-    </section>
-
     <section class="intro-section" id="showcase">
       <div class="intro-section-head">
         <p class="intro-overline">PREVIEW</p>
@@ -619,45 +811,99 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       </div>
       <div class="intro-shots">
         <figure class="intro-shot">
-          <div class="intro-shot-frame">
-            <div class="intro-shot-bar"><i></i><i></i><i></i><span>你的主页 · 桌面端</span></div>
-            <div class="intro-shot-body">
-              <img class="intro-shot-logo" src="../assets/brand/dsjie-logo.svg" alt="">
-              <b>你的名字</b>
-              <small>一句话介绍自己 · 技能 · 社交账号</small>
-              <div class="intro-shot-chips"><span class="on">关于</span><span>作品</span><span>笔记</span><span>图库</span><span>动态</span><span>留言</span></div>
-              <div class="intro-shot-lines"><i></i><i></i><i></i></div>
+          <div class="pv-frame">
+            <div class="pv-bar"><i></i><i></i><i></i><span class="t">你的名字 · 个人主页</span><span class="ab">Aa</span><span class="ab">☾</span></div>
+            <div class="pv-body">
+              <div class="pv-side">
+                <span class="pv-ava"><img src="../assets/brand/dsjie-logo.svg" alt=""></span>
+                <span class="pv-name">你的名字</span>
+                <span class="pv-slogan">一句话介绍自己<br>热爱生活，记录日常</span>
+                <span class="pv-now">最近在做：新作品</span>
+                <span class="pv-btn">联系我</span>
+                <span class="pv-btn solid">我的博客</span>
+                <span class="pv-btn ghost">⌖ 查看位置 · 3.2 公里</span>
+                <span class="pv-socials"><span>GitHub</span><span>邮箱</span><span>B站</span></span>
+                <span class="pv-online">在线 1 人 · 累计浏览 2,783 次</span>
+              </div>
+              <div class="pv-nav"><img class="pv-navlogo" src="../assets/brand/dsjie-logo.svg" alt=""><span class="pv-navbtn on"><b>◉</b>关于</span><span class="pv-navbtn"><b>▦</b>作品</span><span class="pv-navbtn"><b>☰</b>笔记</span><span class="pv-navbtn"><b>▧</b>图库</span><span class="pv-navbtn"><b>∿</b>动态</span><span class="pv-navbtn"><b>⚭</b>友链</span><span class="pv-navbtn"><b>↓</b>下载</span><span class="pv-navbtn"><b>✎</b>留言</span></div>
+              <div class="pv-main">
+                <div class="pv-shead"><b>关于我</b><span>INTRO</span></div>
+                <p class="pv-para">你好，我是你的名字。这里放自我介绍：做什么、喜欢什么、最近在忙什么，访客一打开就认识你。</p>
+                <div class="pv-skills"><span>摄影</span><span>写作</span><span>设计</span><span>编程</span><span>旅行</span></div>
+                <div class="pv-shead"><b style="font-size:10px">访问热力图</b><span>近一年</span></div>
+                <div class="pv-heat"><i class="l1"></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i class="l2"></i><i class="l1"></i><i class="l3"></i><i class="l2"></i><i class="l1"></i><i class="l2"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l1"></i><i class="l2"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <span class="pv-prog"><span class="on">关于</span><span>作品</span><span>笔记</span><span>1/11</span></span>
+              </div>
             </div>
+            <div class="pv-player"><span class="pv-cover">♫</span><span class="pv-song"><b>正在播放的歌曲</b><span>歌词同步滚动中…</span><span class="pv-track"><i></i></span></span><span class="pv-play">▶</span></div>
           </div>
-          <figcaption>截图位 · 桌面主页</figcaption>
+          <figcaption>桌面端主页</figcaption>
         </figure>
         <figure class="intro-shot intro-shot-phone">
-          <div class="intro-shot-frame">
-            <div class="intro-shot-bar"><span>手机端</span></div>
-            <div class="intro-shot-body">
-              <img class="intro-shot-logo" src="../assets/brand/dsjie-icon-192.png" alt="">
-              <b>你的名字</b>
-              <small>手机端自动适配，底部导航切换板块。</small>
-              <div class="intro-shot-lines"><i></i><i></i><i></i></div>
-              <div class="intro-shot-chips"><span class="on">关于</span><span>作品</span><span>笔记</span><span>更多</span></div>
+          <div class="pv-frame">
+            <div class="pv-bar"><img src="../assets/brand/dsjie-logo.svg" alt="" style="width:16px;height:16px;object-fit:contain"><span class="t">你的名字 · 个人主页</span><span class="ab">Aa</span><span class="ab">☾</span></div>
+            <div class="pv-phone-body">
+              <span class="pv-ava"><img src="../assets/brand/dsjie-logo.svg" alt=""></span>
+              <span class="pv-name">你的名字</span>
+              <span class="pv-slogan">一句话介绍自己，热爱生活，记录日常</span>
+              <span class="pv-now">最近在做：新作品</span>
+              <span class="pv-btnrow"><span class="pv-btn">联系我</span><span class="pv-btn solid">我的博客</span></span>
+              <span class="pv-socials" style="margin-top:2px"><span>GitHub</span><span>邮箱</span><span>B站</span></span>
+              <div class="pv-card">
+                <div class="pv-shead"><b>关于我</b><span>INTRO</span></div>
+                <p class="pv-para">自我介绍、技能标签和访问热力图，手机上纵向排开，底部导航切换板块。</p>
+                <div class="pv-skills" style="margin-bottom:0"><span>摄影</span><span>写作</span><span>设计</span></div>
+              </div>
+              <span class="pv-dock"><span class="on">关于</span><span>作品</span><span>笔记</span><span>图库</span><span>动态</span><span>更多</span></span>
             </div>
           </div>
-          <figcaption>截图位 · 手机主页</figcaption>
+          <figcaption>手机端主页</figcaption>
         </figure>
         <figure class="intro-shot">
-          <div class="intro-shot-frame">
-            <div class="intro-shot-bar"><i></i><i></i><i></i><span>后台 · 装修中心</span></div>
-            <div class="intro-shot-body">
-              <b>装修中心</b>
-              <small>主色、背景、圆角与板块显隐在此调整，保存后前台立即生效。</small>
-              <div class="intro-shot-chips"><span class="on">配色</span><span>背景</span><span>排版</span><span>板块</span></div>
-              <div class="intro-shot-lines"><i></i><i></i><i></i></div>
+          <div class="pv-frame">
+            <div class="pv-bar"><i></i><i></i><i></i><span class="t">你的名字 后台 · 装修中心</span><span class="ab">⌕ 搜设置…</span><span class="ab">★ 常用</span><span class="ab">Aa</span><span class="ab">☾</span></div>
+            <div class="pv-body">
+              <div class="pv-nav"><img class="pv-navlogo" src="../assets/brand/dsjie-logo.svg" alt=""><span class="pv-navbtn"><b>▦</b>概览</span><span class="pv-navbtn"><b>☰</b>内容</span><span class="pv-navbtn on"><b>✦</b>装修</span><span class="pv-navbtn"><b>▧</b>媒体</span><span class="pv-navbtn"><b>♫</b>音乐</span><span class="pv-navbtn"><b>✎</b>留言</span><span class="pv-navbtn"><b>⚙</b>系统</span></div>
+              <div class="pv-main">
+                <div class="pv-shead"><b>装修中心</b><span class="pv-reset">恢复默认</span></div>
+                <div class="pv-sec"><h4>配色与背景</h4>
+                  <div class="pv-row"><span>主色</span><span class="pv-swatches"><i style="background:#111827"></i><i style="background:#e11d48"></i><i style="background:#2563eb"></i><i style="background:#16a34a"></i><i style="background:#f59e0b"></i></span></div>
+                  <div class="pv-row"><span>背景模糊</span><span class="pv-slider"><span class="tr"><i style="width:30%"></i><b style="left:30%"></b></span><em>6px</em></span></div>
+                  <div class="pv-row"><span>面板实底</span><span class="pv-slider"><span class="tr"><i style="width:40%"></i><b style="left:40%"></b></span><em>40%</em></span></div>
+                </div>
+                <div class="pv-sec"><h4>排版与板块</h4>
+                  <div class="pv-row"><span>圆角</span><span class="pv-seg"><span>8</span><span>14</span><span>20</span><span class="on">26</span></span></div>
+                  <div class="pv-row"><span>作品板块</span><span class="pv-switch"></span></div>
+                  <div class="pv-row"><span>图库板块</span><span class="pv-switch"></span></div>
+                  <div class="pv-row"><span>下载板块</span><span class="pv-switch off"></span></div>
+                </div>
+                <span class="pv-prog"><span>概览</span><span class="on">装修</span><span>媒体</span><span>3/12</span></span>
+              </div>
             </div>
           </div>
-          <figcaption>截图位 · 后台装修</figcaption>
+          <figcaption>后台装修中心</figcaption>
         </figure>
       </div>
     </section>
+
+    <section class="intro-section" id="features">
+      <div class="intro-section-head">
+        <p class="intro-overline">FRONTEND · 前台</p>
+        <h2>前台功能</h2>
+        <p>访客打开主页看到的 25 项功能，全部画给你看。</p>
+      </div>
+      <div class="intro-vis-grid intro-vis-sm"><article class="intro-vis"><div class="intro-vis-stage vf"><span class="vf-chip on">关于</span><span class="vf-chip">作品</span><span class="vf-chip">笔记</span><span class="vf-chip">图库</span><span class="vf-chip">动态</span><span class="vf-chip">友链</span><span class="vf-chip">下载</span><span class="vf-chip">留言</span><span class="vf-chip">App</span><span class="vf-chip">年度回顾</span><span class="vf-chip">版权</span><div style="margin-top:6px;color:var(--intro-muted)">点导航切换板块，不用刷新页面</div></div><div class="intro-vis-cap"><h3>十一个板块</h3><p>关于到版权十一个板块，一页装下全部内容。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="vf-avatar">D</div><div><b style="font-size:15px">你的名字</b><div style="color:var(--intro-muted);font-size:11px">一句话介绍自己 · 所在城市</div></div></div><div class="vf-skill"><span>设计</span><i><b style="width:86%"></b></i><em>86%</em></div><div class="vf-skill"><span>开发</span><i><b style="width:72%"></b></i><em>72%</em></div><div class="vf-skill"><span>摄影</span><i><b style="width:64%"></b></i><em>64%</em></div></div><div class="intro-vis-cap"><h3>个人介绍</h3><p>头像、简介、技能条，访客一眼认识你。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow"><b>作品一</b> · 网页设计</span><span class="vf-tag blue">2026</span></div><div class="vf-row"><span class="grow"><b>作品二</b> · 品牌视觉</span><span class="vf-tag purple">精选</span></div><div class="vf-row"><span class="grow"><b>作品三</b> · 摄影集</span><span class="vf-tag green">已发布</span></div><span class="vf-btn ghost">查看全部作品</span></div><div class="intro-vis-cap"><h3>作品展示</h3><p>作品卡片列表，点开看详情和外链。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-search"><span>⌕ 搜作品、笔记、动态…</span><span><span class="vf-kbd">Ctrl</span> <span class="vf-kbd">K</span></span></div><div class="vf-row" style="margin-top:10px"><span class="grow">笔记 · 我的年度总结</span><span class="vf-tag blue">笔记</span></div><div class="vf-row"><span class="grow">作品 · 个人主页改版</span><span class="vf-tag purple">作品</span></div></div><div class="intro-vis-cap"><h3>全站搜索</h3><p>按 Ctrl+K 搜全部内容，结果即时出。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-song"><span class="cov" style="background:linear-gradient(135deg,#f59e0b,#b45309)">♫</span><span class="grow"><b>正在播放的歌</b><small>歌手 · 同步歌词滚动</small></span><span>❚❚</span></div><div class="vf-song"><span class="cov" style="background:linear-gradient(135deg,#374151,#111827)">♫</span><span class="grow"><b>下一首</b><small>歌手</small></span><span>▶</span></div><div class="vf-song"><span class="cov" style="background:linear-gradient(135deg,#6b7280,#374151)">♫</span><span class="grow"><b>歌单第三首</b><small>歌手</small></span><span>▶</span></div></div><div class="intro-vis-cap"><h3>音乐播放器</h3><p>歌单、同步歌词，切板块不中断。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf-fx"><i style="left:12%;top:16%;width:16px;height:16px"></i><i style="left:72%;top:12%;width:12px;height:12px"></i><i style="left:46%;top:34%;width:10px;height:10px"></i><i class="star" style="left:86%;top:40%;width:8px;height:8px"></i><i class="star" style="left:26%;top:48%;width:7px;height:7px"></i><div class="fx-tags"><span>樱花飘落</span><span>星空</span><span>雪花</span><span>粒子</span></div><div class="vis-themes"><span style="background:#e11d48;color:#fff">玫红</span><span style="background:#2563eb;color:#fff">蓝</span><span style="background:#16a34a;color:#fff">绿</span><span style="background:#7c3aed;color:#fff">紫</span></div></div><div class="intro-vis-cap"><h3>主题特效</h3><p>十种视觉特效加主色切换，节日自动换装。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf" style="display:flex;flex-direction:column;gap:9px"><div class="vis-bubble"><b>站长</b> <span class="vis-badge owner">站长</span><p>欢迎来留言，看到会回复。</p></div><div class="vis-bubble"><b>开发者</b> <span class="vis-badge dev">开发者</span><p>新版已经发布啦。</p></div><div class="vis-bubble"><b>访客小明</b><p>主页做得真好看！</p></div></div><div class="intro-vis-cap"><h3>留言互动</h3><p>留言带身份徽标，站长回复有邮件提醒。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-mini-map" style="height:104px"><span class="vis-route"></span><span class="vis-pin vis-pin-a">我</span><span class="vis-pin vis-pin-b">你</span><span class="vis-dist">相距 3.2 公里</span></div><div style="color:var(--intro-muted)">访客授权定位后，显示与站长的距离</div></div><div class="intro-vis-cap"><h3>地图距离</h3><p>彩色地图双标记，算出你和访客的距离。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-mini-map" style="height:104px"><span style="position:absolute;left:8%;top:18%;width:34%;height:52%;border-radius:10px;background:rgba(220,38,38,.55)"></span><span style="position:absolute;left:44%;top:26%;width:20%;height:38%;border-radius:9px;background:rgba(249,115,22,.55)"></span><span style="position:absolute;left:16%;top:74%;width:22%;height:16%;border-radius:7px;background:rgba(234,179,8,.6)"></span><span style="position:absolute;right:6%;top:10px;background:rgba(255,255,255,.92);border-radius:12px;padding:7px 10px;font-size:11px;color:#111827;line-height:1.9;box-shadow:0 6px 16px rgba(0,0,0,.14)"><b>国家排行</b><br><i style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#dc2626;margin-right:5px"></i>中国 1,068<br><i style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#a3c614;margin-right:5px"></i>美国 180<br><i style="display:inline-block;width:8px;height:8px;border-radius:3px;background:#22c55e;margin-right:5px"></i>日本 47</span><span style="position:absolute;left:10px;bottom:9px;background:rgba(17,24,39,.85);color:#fff;border-radius:999px;padding:3px 11px;font-size:11px;font-weight:700">距离 ｜ <b>访客足迹</b></span></div><div style="color:var(--intro-muted)">按地区累计浏览填色，点排行榜飞过去</div></div><div class="intro-vis-cap"><h3>访客足迹</h3><p>国家、省、市三级地图，看访客都从哪来。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="height:104px;border-radius:14px;background:var(--intro-solid);border:1px solid var(--intro-line);position:relative;padding:14px"><div style="display:flex;gap:10px;align-items:center"><div class="vf-avatar" style="width:38px;height:38px;font-size:15px">D</div><div><b style="font-size:13px">你的名字</b><div style="color:var(--intro-muted);font-size:11px">一句话介绍自己</div></div></div><span style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);white-space:nowrap;background:#111827;color:#fff;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,.25)">您是第 <b style="color:#fbbf24">2,856</b> 位访问的访客</span></div><div style="margin-top:9px"><span class="vf-chip">只在首次访问时提示</span><span class="vf-chip">后台可开关</span></div></div><div class="intro-vis-cap"><h3>第 N 位访客</h3><p>打开主页底部小胶囊，告诉访客他是第几位。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">✉ 邮箱联系</span><span class="vf-tag blue">一键复制</span></div><div class="vf-row"><span class="grow">社交账号矩阵</span><span class="vf-tag purple">图标直达</span></div><div class="vf-row"><span class="grow">博客 / GitHub 外链</span><span class="vf-tag green">新窗口打开</span></div></div><div class="intro-vis-cap"><h3>联系方式</h3><p>邮箱、社交、博客入口集中在侧栏。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="text-align:center;padding-top:6px"><div style="font-size:44px;line-height:1.1">🎂</div><b style="font-size:17px">生日还有 12 天</b><div style="margin-top:8px"><span class="vf-chip">生肖小动物</span><span class="vf-chip">生日纸屑 🎉</span></div></div></div><div class="intro-vis-cap"><h3>生日倒计时</h3><p>倒计时、生肖蛋糕、生日当天纸屑庆祝。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">2026 年度回顾</span><span class="vf-tag purple">长图</span></div><div class="vf-row"><span class="grow">笔记 36 篇 · 作品 12 个</span><span class="vf-tag blue">自动统计</span></div><div class="vf-row"><span class="grow">热门内容 TOP 3</span><span class="vf-tag green">已生成</span></div><span class="vf-btn">生成分享长图</span></div><div class="intro-vis-cap"><h3>年度回顾</h3><p>全年内容自动汇总，一键生成分享长图。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="height:104px;border-radius:14px;background:linear-gradient(150deg,#b45309,#be185d 55%,#1d4ed8);position:relative"><span style="position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:3px 10px;font-size:11px">📷 f/1.8 · 1/250s · ISO 100</span><span style="position:absolute;right:10px;top:10px;background:rgba(255,255,255,.85);border-radius:999px;padding:2px 9px;font-size:11px;color:#111827">3 / 24 ›</span></div><div style="margin-top:9px;color:var(--intro-muted)">点开大图看拍摄信息，不显示位置</div></div><div class="intro-vis-cap"><h3>图库大图</h3><p>滑动翻图、缩放，显示相机与光圈快门。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow"><b>笔记标题</b> · 阅读约 5 分钟</span><span class="vf-tag amber">RSS</span></div><div class="vf-row"><span class="grow">目录：一、起因　二、过程</span><span class="vf-tag blue">目录</span></div><div class="vf-row"><span class="grow">相关推荐 · 上一篇 / 下一篇</span><span class="vf-tag purple">推荐</span></div></div><div class="intro-vis-cap"><h3>笔记阅读</h3><p>目录、阅读时间、相关推荐，支持 RSS 订阅。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">＋ 申请友链</span><span class="vf-tag blue">自助提交</span></div><div class="vf-row"><span class="grow">朋友的博客 · 刚更新了文章</span><span class="vf-tag green">最新动态</span></div><div class="vf-row"><span class="grow">审核通过自动上线</span><span class="vf-tag purple">免手动</span></div></div><div class="intro-vis-cap"><h3>友链互动</h3><p>访客自助申请，聚合友链最新动态。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">📦 工具包.zip</span><span class="vf-tag blue">下载</span></div><div class="vf-row"><span class="grow">📱 我的 App</span><span class="vf-tag purple">应用介绍</span></div><div class="vf-row"><span class="grow">版本说明 · 更新记录</span><span class="vf-tag gray">说明</span></div></div><div class="intro-vis-cap"><h3>下载与 App</h3><p>文件资源和应用入口，集中在一个板块。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vis-bubble"><b>站长</b> <span class="vis-badge owner">站长</span><p>今天把主页又装修了一遍 ✨</p></div><div style="margin-top:10px;color:var(--intro-faint);font-size:11px">刚刚 · 一句话即可发布</div><div style="margin-top:10px"><span class="vf-chip">❤ 128</span><span class="vf-chip">💬 12</span><span class="vf-chip">🔔 订阅提醒</span></div><div class="vf-row" style="margin:10px 0 0"><span class="grow">访客小明：装修得真好看</span><span class="vf-tag blue">新留言</span></div></div><div class="intro-vis-cap"><h3>动态</h3><p>一句话发布近况，访客可点赞留言。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="display:flex;gap:12px;align-items:center"><div style="width:86px;height:110px;flex:0 0 86px;border-radius:14px;background:linear-gradient(160deg,#111827,#374151);color:#fff;padding:10px;font-size:11px"><b style="font-size:13px">你的名字</b><br>个人主页<br><br>❤ 128</div><div><div style="font-size:22px">❤ <b>128</b></div><div style="color:var(--intro-muted);margin:6px 0 10px">点赞不用登录</div><span class="vf-btn">分享卡片</span></div></div></div><div class="intro-vis-cap"><h3>点赞与分享</h3><p>心形点赞防重复，生成好看的分享卡片。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="display:flex;gap:16px;align-items:center;justify-content:center;padding-top:4px"><div style="width:74px;height:128px;border:3px solid var(--intro-ink);border-radius:18px;padding:10px;text-align:center"><div class="vf-avatar" style="width:40px;height:40px;font-size:16px;margin:4px auto">D</div><small>DSJIE</small></div><div><b style="font-size:15px">添加到桌面</b><div style="color:var(--intro-muted);margin:6px 0">像 App 一样打开<br>离线有提示页</div><span class="vf-tag green">PWA</span></div></div></div><div class="intro-vis-cap"><h3>PWA 安装</h3><p>装到手机桌面，全屏打开像原生应用。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="text-align:center;padding-top:10px"><div style="font-size:34px">🌐</div><div style="margin-top:10px"><span class="vf-chip on">中文</span><span class="vf-chip">English</span><span class="vf-chip">日本語</span><span class="vf-chip">한국어</span></div><div style="color:var(--intro-muted)">界面四语言，访客一键切换</div></div></div><div class="intro-vis-cap"><h3>四语言界面</h3><p>中英日韩即时切换，缺译自动回退不空白。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow"><b>Aa</b> 访客外观</span><span class="vf-tag blue">自选</span></div><div style="margin:4px 0 8px"><span class="vf-chip on">跟随系统</span><span class="vf-chip">浅色</span><span class="vf-chip">深色</span></div><div class="vf-row"><span class="grow">动画效果</span><span class="vf-tag green">可关闭</span></div></div><div class="intro-vis-cap"><h3>访客外观自选</h3><p>明暗、配色、动画访客自己选，只存本机。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="height:140px;border-radius:14px;background:linear-gradient(140deg,#7f1d1d,#b91c1c 55%,#b45309);color:#fff;padding:16px;position:relative"><b style="font-size:17px">🧧 春节快乐</b><div style="margin-top:6px;font-size:12px">节日自动换装装饰</div><span style="position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.9);color:#991b1b;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800">背景每 30 秒自动换</span></div></div><div class="intro-vis-cap"><h3>节日与背景</h3><p>节日主题自动装饰，背景图定时自动更换。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="text-align:center;padding-top:8px"><div class="vf-avatar" style="margin:0 auto">D</div><b style="display:block;margin-top:9px;font-size:15px">你的名字</b><div style="width:150px;height:6px;border-radius:99px;background:var(--intro-line);margin:11px auto 0;overflow:hidden"><i style="display:block;height:100%;width:72%;background:var(--intro-accent);border-radius:99px"></i></div><small style="color:var(--intro-faint)">加载中…</small></div></div><div class="intro-vis-cap"><h3>加载屏</h3><p>头像加站名的加载画面，打开不白屏。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">匿名访问统计</span><span class="vf-tag green">不记身份</span></div><div class="vf-row"><span class="grow">记录保留 90 天</span><span class="vf-tag blue">自动清理</span></div><div class="vf-autosave" style="justify-content:flex-start"><span class="sw"></span>访客可一键退出统计</div></div><div class="intro-vis-cap"><h3>隐私说明</h3><p>记录什么、存多久写清楚，访客能退出。</p></div></article><a class="intro-vis" href="#start"><div class="intro-vis-stage vf-guide" style="background:linear-gradient(150deg,#111827,#374151)"><b>开始搭建你的主页 →</b><div class="steps"><span>① 准备 PHP</span><span>② 上传安装</span><span>③ 装修发布</span></div><span class="go">看安装步骤</span></div><div class="intro-vis-cap"><h3>开始搭建你的主页</h3><p>三步上线，不用数据库，上传就能跑。</p></div></a></div>
+    </section>
+
+    <section class="intro-section" id="admin">
+      <div class="intro-section-head">
+        <p class="intro-overline">BACKEND · 后台</p>
+        <h2>后台功能</h2>
+        <p>站长登录后台管理的 26 项功能，手机与电脑均可操作。</p>
+      </div>
+      <div class="intro-vis-grid intro-vis-sm"><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-stat-grid"><div class="vf-stat"><b>1,286</b><small>本周访问</small></div><div class="vf-stat"><b>3</b><small>待处理留言</small></div><div class="vf-stat"><b>✓</b><small>开站清单完成</small></div><div class="vf-stat"><span class="vf-btn" style="margin-top:4px">＋ 快速发动态</span></div></div></div><div class="intro-vis-cap"><h3>概览</h3><p>数据、待办、快速发布，一打开全看到。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">作品 · 个人主页系统</span><span class="vf-tag green">已发布</span></div><div class="vf-row"><span class="grow">笔记 · 还没写完的</span><span class="vf-tag amber">草稿</span></div><div class="vf-row"><span class="grow">动态 · 明早八点发</span><span class="vf-tag blue">定时</span></div><div class="vf-row"><span class="grow">误删的内容</span><span class="vf-tag gray">回收站可恢复</span></div></div><div class="intro-vis-cap"><h3>内容管理</h3><p>草稿、定时发布、回收站，误删能找回来。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-dark"><small style="color:#d1d5db">主题包 · 主色 · 圆角 · 板块显隐</small><div class="vis-swatches"><i style="background:#f9fafb"></i><i style="background:#e11d48"></i><i style="background:#2563eb"></i><i style="background:#16a34a"></i><i style="background:#f59e0b"></i></div><small style="color:#d1d5db">背景模糊</small><div class="vis-slider"><i style="width:30%"></i><b style="left:30%"></b></div><span class="vf-tag green">保存后前台立即生效</span></div><div class="intro-vis-cap"><h3>装修中心</h3><p>外观全在这里调，地图选点也在此设置。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-img-grid"><i style="background:linear-gradient(135deg,#93c5fd,#2563eb)">图片</i><i style="background:linear-gradient(135deg,#f9a8d4,#db2777)">音乐</i><i style="background:linear-gradient(135deg,#86efac,#16a34a)">视频</i><i style="background:linear-gradient(135deg,#fcd34d,#d97706)">文件</i><i style="background:linear-gradient(135deg,#c4b5fd,#7c3aed)">图片</i><i style="background:linear-gradient(135deg,#67e8f9,#0891b2)">音乐</i><i style="background:linear-gradient(135deg,#fca5a5,#dc2626)">视频</i><i style="background:linear-gradient(135deg,#d1d5db,#6b7280)">文件</i></div><div style="margin-top:10px"><span class="vf-chip on">图片</span><span class="vf-chip">音乐</span><span class="vf-chip">视频</span><span class="vf-chip">下载</span></div></div><div class="intro-vis-cap"><h3>媒体库</h3><p>图片音乐文件统一管，点击预览看引用。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-input">曲名：输入歌曲名称</div><div class="vf-row"><span class="grow">音频文件.mp3</span><span class="vf-tag green">已上传</span></div><div class="vf-row"><span class="grow">歌词.lrc + 封面.jpg</span><span class="vf-tag blue">一起传</span></div><span class="vf-btn">添加曲目</span></div><div class="intro-vis-cap"><h3>音乐</h3><p>曲目、歌词、封面一步添加完成。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">访客留言：主页真好看</span><span class="vf-tag green">通过</span></div><div class="vf-row"><span class="grow">带链接的留言</span><span class="vf-tag amber">待审核</span></div><div class="vf-row"><span class="grow">友链申请 · 朋友的博客</span><span class="vf-tag blue">审核</span></div><div class="vf-row"><span class="grow">失效友链检测</span><span class="vf-tag red">1 个失效</span></div></div><div class="intro-vis-cap"><h3>留言与友链</h3><p>审核、回复、垃圾拦截、友链体检一处搞定。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:16px">本周访问 1,286</b><span class="vf-tag green">↑ 18%</span></div><div class="vf-bars" style="height:96px"><i style="height:52%"></i><i style="height:68%"></i><i style="height:58%"></i><i style="height:82%"></i><i class="hot" style="height:100%"></i><i style="height:74%"></i><i style="height:90%"></i></div></div><div class="intro-vis-cap"><h3>数据洞察</h3><p>访问涨跌、热门内容，柱子一眼看清。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-row"><span class="grow">自动备份到邮箱</span><span class="vf-tag green">每天</span></div><div class="vf-row"><span class="grow">恢复前预览</span><span class="vf-tag blue">先看再恢复</span></div><div class="vf-row"><span class="grow">版本升级 V2.8.18</span><span class="vf-tag purple">一键升级</span></div></div><div class="intro-vis-cap"><h3>系统</h3><p>备份、体检、升级、账号安全集中管理。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-dialog"><b>恢复默认？</b><ul><li>· 音乐音量 → 70%</li><li>· 隐私保留 → 90 天</li></ul><div class="acts"><span class="vf-btn ghost">取消</span><span class="vf-btn">确认</span></div></div><div class="vf-autosave"><span class="sw"></span>文字设置失焦自动保存 ✓</div></div><div class="intro-vis-cap"><h3>恢复默认与自动保存</h3><p>15 处可恢复，弹窗列明改动，不怕改错。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-qr"><i></i></div><div style="text-align:center;color:var(--intro-muted);font-size:11px;margin-top:8px">验证器 App 扫一扫添加两步验证</div><div style="text-align:center;margin-top:8px"><span class="vf-chip">密码登录</span><span class="vf-chip">动态码</span><span class="vf-chip">密钥掩码</span></div></div><div class="intro-vis-cap"><h3>账号安全</h3><p>两步验证扫码添加，敏感项默认掩码。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-mini-map"><span class="vis-route" style="left:18%;bottom:31%;width:64%;transform:rotate(-9deg)"></span><span class="vis-pin vis-pin-a" style="left:14%;bottom:16%">站</span><span class="vis-pin vis-pin-b" style="right:14%;top:16%">客</span></div><div class="vf-row"><span class="grow">访客 · 相距 3.2 公里 · 手机</span><span class="vf-tag blue">查看地图</span></div></div><div class="intro-vis-cap"><h3>访问日志与定位记录</h3><p>同意定位才记录，后台站内地图查看。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-serp"><small>dsjie.cn</small><b>你的名字 · 个人主页</b><p>作品、笔记、图库与动态…</p></div><span class="vf-chip on">中文</span><span class="vf-chip">English</span><span class="vf-chip">日本語</span><span class="vf-chip">한국어</span><div class="vf-row" style="margin:8px 0 0"><span class="grow">sitemap.xml · 分享图</span><span class="vf-tag green">自动生成</span></div></div><div class="intro-vis-cap"><h3>SEO 与多语言</h3><p>搜索收录自动生成，四语言访客自选。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">✓ 填站点名和头像</span><span class="vf-tag green">完成</span></div><div class="vf-row"><span class="grow">✓ 发布第一篇作品</span><span class="vf-tag green">完成</span></div><div class="vf-row"><span class="grow">○ 设置地图位置</span><span class="vf-tag amber">去设置</span></div><div class="vf-row"><span class="grow">示例内容</span><span class="vf-tag gray">一键清空</span></div></div><div class="intro-vis-cap"><h3>开站清单</h3><p>新站照着清单走，示例内容一键清空。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;align-content:center"><div style="background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:12px;padding:10px;font-size:11px"><b>## 标题</b><br>**加粗** 写作中…<br><span style="color:var(--intro-faint)">Ctrl+S 保存</span></div><div style="background:var(--intro-solid);border:1px solid var(--intro-line);border-radius:12px;padding:10px;font-size:11px"><b style="font-size:13px">标题</b><br><b>加粗</b> 实时预览<br><span class="vf-tag green">所见即所得</span></div></div><div style="margin-top:10px"><span class="vf-chip"><b>B</b> 加粗</span><span class="vf-chip">链接</span><span class="vf-chip">图片</span><span class="vf-chip">代码</span><span class="vf-chip">表格</span></div></div><div class="intro-vis-cap"><h3>Markdown 编辑器</h3><p>左边写右边看，工具栏加快捷键齐全。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">草稿自动保存</span><span class="vf-tag green">刚刚</span></div><div class="vf-row"><span class="grow">版本历史 · 昨天 21:30</span><span class="vf-tag blue">可回滚</span></div><div class="vf-row"><span class="grow">版本历史 · 前天 09:12</span><span class="vf-tag gray">可回滚</span></div></div><div class="intro-vis-cap"><h3>草稿与版本历史</h3><p>自动存草稿，改坏了回滚到旧版本。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">🗑 误删的作品</span><span class="vf-tag amber">还剩 6 天</span></div><div class="vf-row"><span class="grow">🗑 旧动态</span><span class="vf-tag amber">还剩 3 天</span></div><div class="vf-row"><span class="grow">🗑 旧图库照片</span><span class="vf-tag red">还剩 1 天</span></div><span class="vf-btn">恢复</span> <span class="vf-btn ghost">彻底删除</span></div><div class="intro-vis-cap"><h3>回收站</h3><p>删掉先保留 7 天，恢复不覆盖现有内容。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">☑ 已选 12 条内容</span><span class="vf-tag blue">批量操作</span></div><div><span class="vf-chip">改分类</span><span class="vf-chip">改标签</span><span class="vf-chip">置顶</span><span class="vf-chip">定时</span><span class="vf-chip">删除</span></div><div class="vf-row" style="margin:6px 0 0"><span class="grow">全选 · 反选 · 按分类筛选</span><span class="vf-tag green">一次搞定</span></div></div><div class="intro-vis-cap"><h3>批量操作</h3><p>勾选多条一起改分类、标签、置顶删除。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">扫描老素材</span><span class="vf-tag blue">发现 48 个</span></div><div class="vf-row"><span class="grow">图片 / 音乐 / 歌词</span><span class="vf-tag green">自动补录</span></div><div class="vf-row"><span class="grow">失效引用检查</span><span class="vf-tag purple">已清理</span></div></div><div class="intro-vis-cap"><h3>老素材扫描补录</h3><p>旧文件自动找回进媒体库，不用重传。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">带链接留言</span><span class="vf-tag amber">先审后发</span></div><div class="vf-row"><span class="grow">垃圾词命中</span><span class="vf-tag red">自动拦截</span></div><div class="vf-row"><span class="grow">自定义垃圾词库</span><span class="vf-tag blue">可编辑</span></div></div><div class="intro-vis-cap"><h3>垃圾留言防护</h3><p>链接先审、垃圾词拦截，记录可查看。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">新留言提醒</span><span class="vf-tag green">开</span></div><div class="vf-row"><span class="grow">友链申请提醒</span><span class="vf-tag green">开</span></div><div class="vf-row"><span class="grow">回复告知访客</span><span class="vf-tag green">开</span></div><span class="vf-btn">测试发信</span></div><div class="intro-vis-cap"><h3>邮件通知</h3><p>四类提醒开关，测试失败直接说原因。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">✉ 自动备份到邮箱</span><span class="vf-tag green">每天</span></div><div class="vf-row"><span class="grow">全站备份.zip</span><span class="vf-tag blue">可下载</span></div><div class="vf-row"><span class="grow">恢复前预览</span><span class="vf-tag purple">先看再恢复</span></div></div><div class="intro-vis-cap"><h3>备份恢复</h3><p>自动发到邮箱，恢复前先预览不误覆盖。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div><span class="vf-chip on">作品</span><span class="vf-chip">笔记</span><span class="vf-chip">留言</span></div><div style="margin-top:4px"><span class="vf-chip">JSON</span><span class="vf-chip">CSV</span><span class="vf-chip">Markdown</span></div><div class="vf-row"><span class="grow">留言邮箱自动打码</span><span class="vf-tag green">导出</span></div></div><div class="intro-vis-cap"><h3>数据导出导入</h3><p>三种格式随便选，搬家导入不丢字段。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">站点体积 / 文件数</span><span class="vf-tag green">正常</span></div><div class="vf-row"><span class="grow">首屏资源大小</span><span class="vf-tag blue">已瘦身</span></div><div class="vf-row"><span class="grow">内容新鲜度</span><span class="vf-tag amber">3 天前更新</span></div></div><div class="intro-vis-cap"><h3>站点体检</h3><p>体积、性能、更新情况一页看清。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">匿名统计</span><span class="vf-tag green">开</span></div><div class="vf-row"><span class="grow">日志保留天数</span><span class="vf-tag blue">90 天</span></div><div class="vf-row"><span class="grow">定位记录清理</span><span class="vf-tag purple">自动</span></div></div><div class="intro-vis-cap"><h3>访客隐私设置</h3><p>统计开关、保留期、退出入口都在这。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf vf-compact"><div class="vf-row"><span class="grow">后台模块显示</span><span class="vf-tag green">全部显示</span></div><div class="vf-row"><span class="grow">后台入口 /my-panel/</span><span class="vf-tag blue">已改名</span></div><div class="vf-row"><span class="grow">旧入口 /admin/</span><span class="vf-tag gray">404</span></div></div><div class="intro-vis-cap"><h3>模块显隐与入口</h3><p>不用模块藏起来，后台地址可改名防扫。</p></div></article><article class="intro-vis"><div class="intro-vis-stage vf"><div class="vf-mini-map" style="height:96px"><span class="vis-pin vis-pin-b" style="right:42%;top:34%">📍</span><span style="position:absolute;left:10px;top:10px;background:rgba(255,255,255,.9);border-radius:999px;padding:4px 11px;font-size:11px;color:#111827">⌕ 搜索地名…</span></div><div class="vf-row"><span class="grow">经纬度自动填入</span><span class="vf-tag green">选好了</span></div></div><div class="intro-vis-cap"><h3>地图选点大窗口</h3><p>弹窗大地图搜地名点选，不用手查坐标。</p></div></article><a class="intro-vis" href="#changelog"><div class="intro-vis-stage vf-guide" style="background:linear-gradient(150deg,#111827,#1f2937)"><b>版本更新中心 →</b><div class="steps"><span>当前 V2.8.18</span><span>后台一键升级</span><span>数据不覆盖</span></div><span class="go">看更新日志</span></div><div class="intro-vis-cap"><h3>版本更新中心</h3><p>新版发布后台提醒，点一下升上去。</p></div></a></div>
+    </section>
+
 
     <section class="intro-section" id="use-cases">
       <div class="intro-section-head">
@@ -714,22 +960,6 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       </div>
     </section>
 
-    <section class="intro-section">
-      <div class="intro-section-head">
-        <p class="intro-overline">BUILT FOR DAILY USE</p>
-        <h2>维护与访客功能</h2>
-        <p>内容、外观与站点维护均在后台操作。</p>
-      </div>
-      <div class="intro-operations">
-        <article class="intro-operation"><b>内容持续更新</b><p>在后台管理站点资料、各板块内容与留言，无需改代码。</p></article>
-        <article class="intro-operation"><b>外观按需调整</b><p>装修中心设置主色、背景、圆角、内容密度、板块显隐与标题。</p></article>
-        <article class="intro-operation"><b>音乐与歌词</b><p>管理曲目与 LRC 歌词；访客可播放音乐并查看同步歌词。</p></article>
-        <article class="intro-operation"><b>查找与订阅</b><p>Ctrl + K（Mac 为 ⌘ + K）搜索公开内容，RSS 订阅笔记。</p></article>
-        <article class="intro-operation"><b>隐私与统计</b><p>隐私说明与匿名统计设置，可配置保留时长与退出统计入口。</p></article>
-        <article class="intro-operation"><b>站点维护工具</b><p>备份恢复、站点体检、账号管理与版本更新检查。</p></article>
-      </div>
-    </section>
-
     <section class="intro-section" id="manage">
       <div class="intro-manage">
         <div class="intro-manage-copy">
@@ -765,25 +995,6 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
       </div>
     </section>
 
-
-    <section class="intro-section" id="admin">
-      <div class="intro-section-head">
-        <p class="intro-overline">ADMIN</p>
-        <h2>后台功能</h2>
-        <p>内容、外观与系统维护均在后台完成，手机与电脑均可操作。</p>
-      </div>
-      <div class="intro-detail-grid">
-        <article class="intro-detail"><h3>概览</h3><p>开站清单、快速发动态、本周小结与待处理留言集中显示。示例内容可一键清空。</p></article>
-        <article class="intro-detail"><h3>内容管理</h3><p>作品、笔记、图库、动态、下载、友链、App 与关于我在此维护，支持草稿、定时发布与回收站恢复。</p></article>
-        <article class="intro-detail"><h3>装修中心</h3><p>主题包、主色、背景、圆角、板块显隐与标题在此设置，保存后前台立即生效。地图距离也在此设置站长位置与高德 Key（留空用免费地图），支持一键获取经纬度与地图选点搜索。</p></article>
-        <article class="intro-detail"><h3>媒体库</h3><p>图片、音乐、歌词、视频与下载文件统一管理，按类型与来源筛选；点击可预览并查看文件信息与引用位置。</p></article>
-        <article class="intro-detail"><h3>音乐</h3><p>添加曲目时可同时上传歌词与封面，无歌词可留空；编辑时可补传或替换。</p></article>
-        <article class="intro-detail"><h3>留言与友链</h3><p>留言审核、回复与垃圾拦截记录；友链申请审核与失效检测。</p></article>
-        <article class="intro-detail"><h3>数据洞察</h3><p>访问趋势、热门内容与年度回顾统计，浏览数与热力图口径一致。</p></article>
-        <article class="intro-detail"><h3>系统</h3><p>备份恢复（恢复前预览）、SEO 设置、性能体检、版本升级与账号安全。</p></article>
-      </div>
-    </section>
-
     <section class="intro-section" id="details">
       <div class="intro-section-head">
         <p class="intro-overline">FEATURE DETAILS</p>
@@ -802,7 +1013,7 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
           <li><b>✓</b><span>全站背景图与模糊/面板透明度滑杆，手机与电脑均生效</span></li>
           <li><b>✓</b><span>板块显隐、板块标题（中英文）、节日主题自动装饰</span></li>
           <li><b>✓</b><span>10 个视觉特效，支持季节自动开关，访客可自行开关</span></li>
-          <li><b>✓</b><span>生日倒计时、生肖小动物蛋糕、生日纸屑</span></li><li><b>✓</b><span>卡片为细边框半透明毛玻璃，背景图可透出</span></li><li><b>✓</b><span>加载屏显示头像与站名；访客可清除本地记录</span></li></ul></article>
+          <li><b>✓</b><span>生日倒计时、生肖小动物蛋糕、生日纸屑</span></li><li><b>✓</b><span>卡片为细边框半透明毛玻璃，背景图可透出</span></li><li><b>✓</b><span>加载屏显示头像与站名；访客可清除本地记录</span></li><li><b>✓</b><span>动画配置（入场/退场/速度等 12 项）、背景图定时自动更换</span></li><li><b>✓</b><span>全后台 15 处恢复默认，二次确认列明改动；文字设置失焦自动保存</span></li><li><b>✓</b><span>地图选点大窗口搜索地名，一键获取经纬度</span></li></ul></article>
         <article class="intro-detail"><h3>💬 互动</h3><p>留言、订阅与友链互动。</p><ul>
           <li><b>✓</b><span>留言身份徽标：站长蓝标、开发者金标，无法冒充</span></li>
           <li><b>✓</b><span>邮箱订阅更新（带摘要封面）、留言回复邮件提醒、可退订</span></li>
@@ -815,12 +1026,12 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
           <li><b>✓</b><span>后台一键检查更新升级，数据和上传文件不被覆盖</span></li></ul></article>
         <article class="intro-detail"><h3>⚡ 性能与 SEO</h3><p>加载速度与搜索引擎收录。</p><ul>
           <li><b>✓</b><span>PWA：可安装到桌面，离线时显示提示页</span></li>
-          <li><b>✓</b><span>图片懒加载 + Logo 占位、缩略图、首页短缓存</span></li>
+          <li><b>✓</b><span>图片懒加载 + Logo 占位、缩略图、首页短缓存</span></li><li><b>✓</b><span>首页瘦身：板块数据外置缓存，非首屏脚本延迟加载</span></li>
           <li><b>✓</b><span>SEO 标题/描述/分享图、sitemap、结构化数据</span></li>
           <li><b>✓</b><span>中、英、日、韩四语言界面，访客可切换</span></li></ul></article>
         <article class="intro-detail"><h3>🔒 隐私与安全</h3><p>匿名统计与账号安全。</p><ul>
           <li><b>✓</b><span>匿名访问统计，可设保留天数，访客可退出统计</span></li>
-          <li><b>✓</b><span>后台两种登录方式：密码或动态码，失败次数受限</span></li>
+          <li><b>✓</b><span>后台两种登录方式：密码或动态码，失败次数受限；两步验证可扫码添加</span></li><li><b>✓</b><span>访客定位需同意才记录，后台站内地图查看，可自动清理</span></li>
           <li><b>✓</b><span>数据目录禁止直读、上传图片剥除定位等元数据</span></li>
           <li><b>✓</b><span>隐私说明页列明记录内容与保存时长</span></li></ul></article>
       </div>
@@ -853,7 +1064,8 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
         <p>完整记录在 <a href="https://github.com/DSJIE375/v2-DSJIE.Personal-homepage/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:3px">GitHub Releases</a>。</p>
       </div>
       <div class="intro-log">
-        <article class="intro-log-item"><div><b>V2.8.18</b><small>最新版</small></div><p>新增地图距离：装修中心设置站长位置（高德 Key 站长自申请，留空用免费地图），一键获取经纬度、地图选点搜地名；前台左侧「看看我们相距多远」入口，访客定位后显示双方位置、连线与距离，近距离显示「就在身边」；访客经纬度记入访问记录，后台站内地图查看；修复手机图库点开大图，卡片图片撑满框框。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.18</b><small>最新版</small></div><p>全后台 15 处「恢复默认」（二次确认逐条列明改动），文字设置失焦自动保存；两步验证扫码添加；地图改彩色样式、修复定位权限、后台选点大窗口；首页大幅瘦身、脚本延迟加载、图片懒加载；音乐播放器改小，面板实底默认 40%；修复友链检测崩溃等一批问题。更新不覆盖已有数据。</p></article>
+        <article class="intro-log-item"><div><b>V2.8.17</b></div><p>新增地图距离：装修中心设置站长位置（高德 Key 站长自申请，留空用免费地图），一键获取经纬度、地图选点搜地名；前台左侧「看看我们相距多远」入口，访客定位后显示双方位置、连线与距离，近距离显示「就在身边」；访客经纬度记入访问记录，后台站内地图查看；修复手机图库点开大图，卡片图片撑满框框。</p></article>
         <article class="intro-log-item"><div><b>V2.8.16</b></div><p>动画流畅度优化，装修中心新增动画配置、访客外观可自选或关闭动画；背景图可定时自动更换；后台开关切换即生效；播放器居中对齐并补收起动画；全站滚动条悬停显示；介绍页毛玻璃；新装默认带开发者留言。</p></article>
         <article class="intro-log-item"><div><b>V2.8.15</b></div><p>前后台统一毛玻璃、加载屏更新、媒体库点击预览与分类筛选、添加音乐一步到位、浏览数对齐、清除本地记录自动刷新，全站文案改简洁官方语气，介绍页新增后台功能区。</p></article>
         <article class="intro-log-item"><div><b>V2.8.14</b></div><p>两轮全站体检修复：后台保存不覆盖新留言、数据损坏不清空、带链接留言先审后发、后台去掉左侧资料栏内容更宽、导航滚动条平时隐形、回顾热力图整年一屏大格子、分享长图与锚点定位修复、浏览数口径统一。</p></article>
@@ -881,6 +1093,7 @@ html.intro-anim .intro-reveal.intro-in{animation:intro-rise var(--intro-anim-dur
         <details><summary>板块太多用不上怎么办？</summary><p>新装默认只开启核心板块，其余在装修中心开关；空板块自动隐藏，有内容后自动显示。</p></details>
       </div>
     </section>
+
     <section class="intro-start" id="start">
       <div class="intro-section-head">
         <p class="intro-overline">GET STARTED</p>
