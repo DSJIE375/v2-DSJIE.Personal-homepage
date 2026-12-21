@@ -90,12 +90,24 @@ function release_record_failure(string $message): void {
 
 /** 使用 HTTPS 请求 GitHub API，并保留网络层诊断信息。 */
 function release_http_get(string $url, bool $followRedirects = false): array {
+    // 网络抖动自动重试（限流 403/429 不重试，避免加重限制）
+    $result = release_http_get_once($url, $followRedirects);
+    foreach ([1, 3] as $wait) {
+        $status = (int)($result['status'] ?? 0);
+        if ($status !== 0 && $status < 500) break;
+        sleep($wait);
+        $result = release_http_get_once($url, $followRedirects);
+    }
+    return $result;
+}
+
+function release_http_get_once(string $url, bool $followRedirects = false): array {
     $body = false; $status = 0; $detail = ''; $headers = [];
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => $followRedirects,
-            CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 12,
+            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 25,
             CURLOPT_USERAGENT => 'DSJIE-Personal-Homepage-Updater/2.7.8',
             CURLOPT_HTTPHEADER => ['Accept: application/vnd.github+json', 'X-GitHub-Api-Version: 2022-11-28'],
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
@@ -116,7 +128,7 @@ function release_http_get(string $url, bool $followRedirects = false): array {
             if ($detail === '') $detail = 'PHP 未启用 cURL，且 allow_url_fopen 已关闭';
         } else {
             $ctx = stream_context_create(['http' => [
-                'method' => 'GET', 'timeout' => 12, 'ignore_errors' => true,
+                'method' => 'GET', 'timeout' => 25, 'ignore_errors' => true,
                 'header' => "User-Agent: DSJIE-Personal-Homepage-Updater/2.7.8\r\nAccept: application/vnd.github+json\r\nX-GitHub-Api-Version: 2022-11-28\r\n",
             ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
             $streamBody = @file_get_contents($url, false, $ctx);

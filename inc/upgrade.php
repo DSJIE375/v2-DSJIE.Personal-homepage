@@ -124,6 +124,8 @@ function upgrade_check(?string &$error = null): ?array {
                 return null;
             }
             $zip = '';
+            $zipFallback = '';
+            $zipSize = 0;
             $zipAssetName = '';
             $sha = '';
             $manifest = '';
@@ -132,6 +134,13 @@ function upgrade_check(?string &$error = null): ?array {
                 if (substr($name, -4) === '.zip' && ($zip === '' || strpos($name, 'universal') !== false)) {
                     $zip = (string)($asset['browser_download_url'] ?? '');
                     $zipAssetName = $name;
+                    $zipSize = (int)($asset['size'] ?? 0);
+                    $assetId = (int)($asset['id'] ?? 0);
+                    // 备选官方下载入口（同一附件、同一 SHA256）：主地址连不上时改走 API 入口。
+                    // 不回退 codeload 源码包：内容与附件不同，清单 SHA256 对不上，校验必然失败。
+                    $zipFallback = $assetId > 0
+                        ? 'https://api.github.com/repos/' . release_repo() . '/releases/assets/' . $assetId
+                        : '';
                 }
                 if ($name === 'latest.json') $manifest = (string)($asset['browser_download_url'] ?? '');
             }
@@ -159,6 +168,8 @@ function upgrade_check(?string &$error = null): ?array {
                 'current' => release_current_version(),
                 'newer' => release_is_newer($version, release_current_version()),
                 'zip' => $zip,
+                'zip_fallback' => $zipFallback,
+                'zip_size' => $zipSize,
                 'sha256' => $sha,
                 'notes' => (string)($j['body'] ?? ''),
                 'published' => (string)($j['published_at'] ?? ''),
@@ -185,111 +196,201 @@ function upgrade_check(?string &$error = null): ?array {
     return null;
 }
 
-/** 下载升级包到本地，返回文件路径 */
-function upgrade_download(string $url, ?string &$error = null): ?string {
+function upgrade_format_size($bytes): string {
+    $bytes = max(0, (int)$bytes);
+    return $bytes >= 1048576
+        ? number_format($bytes / 1048576, 1) . ' MB'
+        : number_format($bytes / 1024, 0) . ' KB';
+}
+
+/** 校验失败时删除下载包及其断点文件（网络失败不删，留着续传） */
+function upgrade_discard_download(string $path): void {
+    $work = realpath(upgrade_work_dir());
+    $dir = realpath(dirname($path));
+    if ($work === false || $dir === false || $dir !== $work) return;
+    $base = preg_replace('/\.(zip|part)$/', '', basename($path));
+    if (strpos($base, 'pkg-') !== 0) return;
+    foreach (['.zip', '.part', '.part.meta.json'] as $ext) @unlink($work . '/' . $base . $ext);
+}
+
+/**
+ * 下载升级包到本地，返回文件路径。
+ * 抗中断：断点文件按目标包固定命名（pkg-<hash>.part），失败保留；
+ * 自动重试+退避，服务器支持 Range 时从已下载处续传，不支持时整包重下；
+ * 连接超时与单次传输超时分开，长时间无速度自动断开重试而不是干等。
+ * 安全不变：仅 GitHub 官方 HTTPS 白名单、体积上限、后续 SHA256 强校验。
+ */
+function upgrade_download(string $url, ?string &$error = null, string $resumeKey = '', int $expectedSize = 0): ?string {
     $error = '';
-    if (!upgrade_download_url_ok($url)) {
+    // 仅命令行自测时允许本地模拟服务器（网页请求永远走白名单）
+    $testLocal = PHP_SAPI === 'cli' && getenv('DSJIE_UPGRADE_TEST_ALLOW_LOCAL') === '1';
+    if (!$testLocal && !upgrade_download_url_ok($url)) {
         $error = '升级包地址不在允许范围（仅限 GitHub 官方 HTTPS 地址），已拒绝下载。';
         return null;
     }
     $maxBytes = 100 * 1024 * 1024;
-    $name = 'pkg-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)) . '.zip';
-    $target = upgrade_work_dir() . '/' . $name;
+    $key = hash('sha256', $resumeKey !== '' ? $resumeKey : $url);
+    $base = upgrade_work_dir() . '/pkg-' . substr($key, 0, 24);
+    $target = $base . '.zip';
+    $part = $base . '.part';
+    $metaFile = $base . '.part.meta.json';
+    if (is_file($target) && filesize($target) >= 2048
+        && ($expectedSize <= 0 || filesize($target) === $expectedSize)) {
+        return $target; // 上次已下完整、只是后续步骤失败，直接复用
+    }
+    $meta = [];
+    if (is_file($metaFile)) {
+        $decoded = json_decode((string)@file_get_contents($metaFile), true);
+        if (is_array($decoded)) $meta = $decoded;
+    }
+    $total = $expectedSize > 0 ? $expectedSize : (int)($meta['total'] ?? 0);
+    $saveMeta = static function () use ($metaFile, $url, &$total) {
+        @file_put_contents($metaFile, json_encode(
+            ['url' => $url, 'total' => $total, 'updated_at' => time()],
+            JSON_UNESCAPED_SLASHES
+        ), LOCK_EX);
+    };
 
-    $ok = false;
-    if (function_exists('curl_init')) {
-        $fp = @fopen($target, 'wb');
-        if ($fp) {
-            $ch = curl_init($url);
-            $lastProgressAt = 0;
-            $lastProgressPercent = -1;
-            curl_setopt_array($ch, [
-                CURLOPT_FILE => $fp,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS => 5,
-                CURLOPT_CONNECTTIMEOUT => 10,
-                CURLOPT_TIMEOUT => 540,
-                CURLOPT_NOPROGRESS => false,
-                CURLOPT_PROGRESSFUNCTION => static function($resource, $downloadTotal, $downloaded, $uploadTotal, $uploaded) use (&$lastProgressAt, &$lastProgressPercent, $maxBytes) {
-                    if ($downloaded > $maxBytes || $downloadTotal > $maxBytes) return 1; // 超限中止
-                    if ($downloadTotal <= 0) return 0;
-                    $percent = min(68, 15 + (int)floor(($downloaded / $downloadTotal) * 53));
-                    if (time() !== $lastProgressAt && ($percent >= $lastProgressPercent + 2 || time() - $lastProgressAt >= 1)) {
-                        $formatSize = static function($bytes) {
-                            return $bytes >= 1048576
-                                ? number_format($bytes / 1048576, 1) . ' MB'
-                                : number_format($bytes / 1024, 0) . ' KB';
-                        };
-                        upgrade_progress_update(
-                            'download',
-                            '正在下载升级包',
-                            $percent,
-                            '已下载 ' . $formatSize($downloaded) . ' / ' . $formatSize($downloadTotal)
-                        );
-                        $lastProgressAt = time();
-                        $lastProgressPercent = $percent;
-                    }
-                    return 0;
-                },
-                CURLOPT_USERAGENT => 'DSJIE-Updater/3.0',
-                CURLOPT_SSL_VERIFYPEER => true,
-                CURLOPT_SSL_VERIFYHOST => 2,
-            ]);
-            $ok = curl_exec($ch);
-            $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-            if ($ok !== false && $effective !== '' && !upgrade_download_url_ok($effective)) {
-                $error = '下载被重定向到非 GitHub 官方地址，已丢弃。';
-                $ok = false;
-            }
-            if ($ok === false) {
-                $error = '下载传输中断（HTTP ' . $status . '）：' . curl_error($ch);
-                $ok = false;
-            } elseif ($status >= 400) {
-                $error = '下载失败（HTTP ' . $status . '）：' . curl_error($ch);
-                $ok = false;
-            }
-            curl_close($ch);
-            fclose($fp);
-        } else {
-            $error = '无法写入临时文件，请检查 data/ 目录权限。';
+    $maxAttempts = $testLocal ? max(1, (int)(getenv('DSJIE_UPGRADE_TEST_ATTEMPTS') ?: 5)) : 5;
+    $backoffs = $testLocal ? [1, 1, 1, 1] : [2, 5, 10, 20];
+    $deadline = time() + 1500;
+    $lastError = '';
+
+    for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+        clearstatcache(true, $part);
+        $offset = is_file($part) ? (int)filesize($part) : 0;
+        if ($total > 0 && $offset > $total) { @unlink($part); $offset = 0; }
+        if ($total > 0 && $offset === $total && $offset >= 2048) break;
+        if ($attempt > 1 || $offset > 0) {
+            upgrade_progress_update('download', '正在下载升级包', 15,
+                ($offset > 0 ? '断点续传：已下载 ' . upgrade_format_size($offset)
+                    . ($total > 0 ? ' / ' . upgrade_format_size($total) : '') . '，继续下载。' : '正在重新连接 GitHub。')
+                . '（第 ' . $attempt . '/' . $maxAttempts . ' 次尝试）');
         }
-    }
-    if (!$ok && $error === '' && filter_var(ini_get('allow_url_fopen'), FILTER_VALIDATE_BOOLEAN)) {
-        $ctx = stream_context_create([
-            'http' => ['timeout' => 540, 'follow_location' => 1, 'max_redirects' => 5],
-            'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
-        ]);
-        $src = @fopen($url, 'rb', false, $ctx);
-        if ($src) {
-            $dst = @fopen($target, 'wb');
-            $total = 0;
-            $ok = $dst !== false;
-            while ($ok && !feof($src)) {
-                $chunk = fread($src, 262144);
-                if ($chunk === false) { $ok = false; break; }
-                $total += strlen($chunk);
-                if ($total > $maxBytes) { $ok = false; $error = '升级包超过 100 MB 上限，已丢弃。'; break; }
-                if ($chunk !== '' && fwrite($dst, $chunk) === false) $ok = false;
-            }
-            fclose($src);
-            if ($dst) fclose($dst);
-            if ($total === 0) $ok = false;
+        $result = upgrade_download_attempt($url, $part, $offset, $total, $maxBytes, $testLocal, $attempt, $maxAttempts);
+        $total = $result['total'] > 0 ? $result['total'] : $total;
+        $saveMeta();
+        clearstatcache(true, $part);
+        $size = is_file($part) ? (int)filesize($part) : 0;
+        if ($result['ok'] && $size >= 2048 && $size <= $maxBytes
+            && ($total <= 0 || $size === $total)
+            && ($expectedSize <= 0 || $size === $expectedSize)) {
+            break;
         }
-        if (!$ok && $error === '') $error = '下载失败，服务器可能连不上外网。';
+        if ($result['fatal'] !== '') { $lastError = $result['fatal']; break; }
+        $lastError = $result['error'] !== '' ? $result['error'] : '下载传输中断。';
+        if ($size > $maxBytes) { upgrade_discard_download($part); $lastError = '升级包超过 100 MB 上限，已丢弃。'; break; }
+        if ($attempt >= $maxAttempts || time() >= $deadline) break;
+        $wait = $backoffs[min($attempt - 1, count($backoffs) - 1)];
+        upgrade_progress_update('download', '下载中断，正在自动重试', 15,
+            '已保留 ' . upgrade_format_size($size) . '，' . $wait . ' 秒后从断点继续（第 '
+            . ($attempt + 1) . '/' . $maxAttempts . ' 次尝试）。');
+        sleep($wait);
     }
-    if (!$ok) {
-        @unlink($target);
-        if ($error === '') $error = '下载失败，请改用「上传升级包」。';
+
+    clearstatcache(true, $part);
+    $size = is_file($part) ? (int)filesize($part) : 0;
+    $complete = $size >= 2048 && $size <= $maxBytes
+        && ($total <= 0 || $size === $total)
+        && ($expectedSize <= 0 || $size === $expectedSize);
+    if (!$complete) {
+        // 网络失败保留断点，下次点一键升级从这里续传，不从头下
+        $error = ($lastError !== '' ? $lastError : '下载失败。')
+            . ($size > 0 ? ' 已下载的 ' . upgrade_format_size($size) . ' 已保留，再点一次一键升级会从断点续传。' : '');
         return null;
     }
+    if (!@rename($part, $target)) {
+        $error = '下载完成但保存升级包失败，请检查 data/ 目录权限。已下载部分已保留。';
+        return null;
+    }
+    @unlink($metaFile);
     upgrade_progress_update('downloaded', '升级包下载完成', 69, '升级包已下载，正在校验文件。');
-    if (filesize($target) < 2048 || filesize($target) > $maxBytes) {
-        @unlink($target);
-        $error = '下载到的文件体积异常，不像升级包，已丢弃。';
-        return null;
-    }
     return $target;
+}
+
+/** 单次下载尝试：Range 续传；服务器忽略 Range 返回整包时自动截断重写 */
+function upgrade_download_attempt(string $url, string $part, int $offset, int $knownTotal, int $maxBytes, bool $testLocal, int $attempt, int $maxAttempts): array {
+    $out = ['ok' => false, 'error' => '', 'fatal' => '', 'total' => $knownTotal];
+    if (!function_exists('curl_init')) {
+        $out['fatal'] = '服务器未启用 PHP cURL，无法在线下载，请改用「上传升级包」。';
+        return $out;
+    }
+    $fp = @fopen($part, 'c+b');
+    if (!$fp) { $out['fatal'] = '无法写入临时文件，请检查 data/ 目录权限。'; return $out; }
+    fseek($fp, 0, SEEK_END);
+
+    $status = 0; $total = $knownTotal; $truncated = false; $written = 0;
+    $lastProgressAt = 0; $lastPercent = -1;
+    $ch = curl_init($url);
+    $headers = ['Accept-Encoding: identity'];
+    if (strpos($url, 'https://api.github.com/') !== false) $headers[] = 'Accept: application/octet-stream';
+    if ($offset > 0) $headers[] = 'Range: bytes=' . $offset . '-';
+    curl_setopt_array($ch, [
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_MAXREDIRS => 5,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => $testLocal ? 30 : 300,
+        CURLOPT_LOW_SPEED_LIMIT => 2048,
+        CURLOPT_LOW_SPEED_TIME => 45,
+        CURLOPT_USERAGENT => 'DSJIE-Updater/3.0',
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_HEADERFUNCTION => static function ($ch, $line) use (&$status, &$total, $offset) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m)) $status = (int)$m[1];
+            if (preg_match('/^Content-Range:\s*bytes\s+\d+-\d+\/(\d+)/i', $line, $m)) $total = (int)$m[1];
+            elseif (preg_match('/^Content-Length:\s*(\d+)/i', $line, $m) && $status === 200) $total = (int)$m[1];
+            return strlen($line);
+        },
+        CURLOPT_WRITEFUNCTION => static function ($ch, $data) use ($fp, &$status, &$truncated, &$written, $offset, $maxBytes) {
+            if ($status >= 400) return strlen($data); // 错误页不写入断点文件
+            if ($status === 200 && $offset > 0 && !$truncated) {
+                ftruncate($fp, 0); rewind($fp); $truncated = true; // 服务器不支持续传，整包重写
+            }
+            $len = strlen($data);
+            $written += $len;
+            if (($truncated ? $written : $offset + $written) > $maxBytes) return 0;
+            return fwrite($fp, $data) === false ? 0 : $len;
+        },
+        CURLOPT_NOPROGRESS => false,
+        CURLOPT_PROGRESSFUNCTION => static function ($res, $dlTotal, $downloaded) use (&$lastProgressAt, &$lastPercent, &$total, $offset, &$truncated, $attempt, $maxAttempts) {
+            $current = ($truncated || $offset === 0) ? (int)$downloaded : $offset + (int)$downloaded;
+            $grand = $total > 0 ? $total : (int)$dlTotal + ($truncated ? 0 : $offset);
+            if ($grand <= 0 || $current <= 0) return 0;
+            $percent = min(68, 15 + (int)floor(($current / $grand) * 53));
+            if (time() !== $lastProgressAt && ($percent >= $lastPercent + 2 || time() - $lastProgressAt >= 2)) {
+                upgrade_progress_update('download', '正在下载升级包', $percent,
+                    '已下载 ' . upgrade_format_size($current) . ' / ' . upgrade_format_size($grand)
+                    . ($attempt > 1 ? '（第 ' . $attempt . '/' . $maxAttempts . ' 次尝试，断点续传）' : ''));
+                $lastProgressAt = time(); $lastPercent = $percent;
+            }
+            return 0;
+        },
+    ]);
+    $ok = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $curlError = curl_error($ch);
+    $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $effective = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
+    curl_close($ch);
+    fflush($fp); fclose($fp);
+    $out['total'] = $total;
+
+    if (!$testLocal && $effective !== '' && !upgrade_download_url_ok($effective)) {
+        upgrade_discard_download($part);
+        $out['fatal'] = '下载被重定向到非 GitHub 官方地址，已丢弃。';
+        return $out;
+    }
+    if ($status === 416 && $total > 0) { $out['ok'] = true; return $out; } // 断点已是完整文件
+    if ($ok !== false && ($status === 200 || $status === 206)) { $out['ok'] = true; return $out; }
+    if (in_array($status, [400, 401, 403, 404, 410], true)) {
+        $out['fatal'] = '下载失败（HTTP ' . $status . '），升级包地址可能已失效。';
+        return $out;
+    }
+    $out['error'] = $errno === 28
+        ? '下载超时或长时间无速度，连接已断开。'
+        : '下载传输中断' . ($status > 0 ? '（HTTP ' . $status . '）' : '') . ($curlError !== '' ? '：' . $curlError : '。');
+    return $out;
 }
 
 function upgrade_package_root(string $dir): string {
@@ -327,7 +428,8 @@ function upgrade_prepare_package(string $zipPath, string $expectSha = '', ?strin
     }
     $actual = hash_file('sha256', $zipPath);
     if (!hash_equals(strtolower(trim($expectSha)), strtolower((string)$actual))) {
-        $error = '校验不通过：文件 SHA256 与发布清单不一致，已中止（不会改动任何文件）。';
+        upgrade_discard_download($zipPath); // 校验失败才删包，下次重新下载
+        $error = '校验不通过：文件 SHA256 与发布清单不一致，已删除该包（不会改动任何文件），再点一键升级会重新下载。';
         return null;
     }
     upgrade_progress_update('extract', '正在检查升级包内容', 73, '确认 ZIP 完整可解压，并检查程序文件清单。');

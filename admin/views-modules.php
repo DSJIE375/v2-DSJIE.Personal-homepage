@@ -217,6 +217,7 @@ function upgrade_progress_panel(): string {
   <b data-upgrade-title>正在提交在线升级…</b>
   <p data-upgrade-message>升级阶段会实时刷新；下载时显示实际下载量和进度。</p>
   <div class="upgrade-progress-track is-indeterminate" data-upgrade-track role="progressbar" aria-label="在线升级进度" aria-valuemin="0" aria-valuemax="100"><span data-upgrade-fill></span></div>
+  <button type="button" class="rel-btn" data-upgrade-retry hidden style="margin-top:10px">重新一键升级（从断点续传）</button>
 </div>
 <style>
 .upgrade-progress{margin-top:14px;padding:13px 15px;border:1px solid var(--border);border-radius:12px;background:var(--tint)}
@@ -239,6 +240,8 @@ function upgrade_progress_panel(): string {
   var message=box.querySelector("[data-upgrade-message]");
   var track=box.querySelector("[data-upgrade-track]");
   var fill=box.querySelector("[data-upgrade-fill]");
+  var retry=box.querySelector("[data-upgrade-retry]");
+  retry.addEventListener("click",function(){retry.hidden=true;box.classList.remove("is-error");form.requestSubmit();});
 
   form.addEventListener("submit",async function(event){
     event.preventDefault();
@@ -253,6 +256,9 @@ function upgrade_progress_panel(): string {
     box.hidden=false;
     button.disabled=true;
     button.textContent="升级处理中…";
+    retry.hidden=true;
+    var idInput=form.querySelector("input[name=upgrade_id]");
+    if(idInput){var bytes=new Uint8Array(12);crypto.getRandomValues(bytes);idInput.value=Array.from(bytes,function(b){return b.toString(16).padStart(2,"0")}).join("");}
     box.scrollIntoView({behavior:"smooth",block:"center"});
 
     function applyState(state){
@@ -274,12 +280,13 @@ function upgrade_progress_panel(): string {
       box.classList.add("is-error");
       title.textContent=state.title||"升级未完成";
       message.textContent=state.message||"请检查升级记录后再操作。";
+      button.disabled=false;button.textContent="一键升级到最新版";retry.hidden=false;
     }
 
     var formData=new FormData(form);
     var upgradeId=String(formData.get("upgrade_id")||"");
     var pollTask=(async function(){
-      var deadline=Date.now()+660000;
+      var deadline=Date.now()+1860000;
       while(!pollFinished&&Date.now()<deadline){
         try{
           var url=new URL(form.action||window.location.href,window.location.href);
@@ -327,7 +334,7 @@ function upgrade_progress_panel(): string {
         showTerminal(terminal);
         return;
       }
-      message.textContent="暂时无法确认后台任务结果。请稍后刷新页面并检查升级记录，确认状态后再操作。";
+      message.textContent="暂时无法确认后台任务结果。请稍后刷新页面并检查升级记录，确认状态后再操作。";button.disabled=false;button.textContent="一键升级到最新版";retry.hidden=false;
     }catch(error){
       box.classList.add("is-error");
       title.textContent="升级连接异常，正在确认后台状态";
@@ -340,7 +347,7 @@ function upgrade_progress_panel(): string {
         showTerminal(terminal);
         return;
       }
-      message.textContent="暂时无法确认后台任务结果。请稍后刷新页面并检查升级记录，确认状态后再操作。";
+      message.textContent="暂时无法确认后台任务结果。请稍后刷新页面并检查升级记录，确认状态后再操作。";button.disabled=false;button.textContent="一键升级到最新版";retry.hidden=false;
     }
   });
 })();

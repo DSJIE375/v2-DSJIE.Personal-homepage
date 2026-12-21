@@ -363,7 +363,7 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             : '已经是最新版了（' . $info['current'] . '）';
     }
     if ($do === 'upgrade_run') {
-        @set_time_limit(600);
+        @set_time_limit(1800);
         @ignore_user_abort(true);
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         $progressId = (string)($_POST['upgrade_id'] ?? '');
@@ -386,15 +386,20 @@ function admin_post_v3(string $do, array &$data, string $m): ?string {
             return $message;
         }
         upgrade_progress_update('download', '正在下载升级包', 15, '正在连接 GitHub 下载 ' . $info['version'] . '。');
-        $pkg = upgrade_download($info['zip'], $err);
+        $sha = (string)($info['sha256'] ?? '');
+        $pkg = upgrade_download($info['zip'], $err, $sha, (int)($info['zip_size'] ?? 0));
+        if ($pkg === null && !empty($info['zip_fallback']) && $info['zip_fallback'] !== $info['zip']) {
+            // 主地址多次重试仍失败：换 GitHub 官方 API 入口下同一附件（SHA256 不变，断点共用）
+            upgrade_progress_update('download', '正在换官方入口继续下载', 15, '主下载地址连接不畅，改用 GitHub 官方备选入口从断点继续。');
+            $pkg = upgrade_download((string)$info['zip_fallback'], $err, $sha, (int)($info['zip_size'] ?? 0));
+        }
         if ($pkg === null) {
-            upgrade_progress_update('failed', '下载失败', 100, $err, false);
+            upgrade_progress_update('failed', '下载失败，可重试续传', 100, $err, false);
             return '下载失败：' . $err;
         }
-        $sha = (string)($info['sha256'] ?? '');
         $preparedDir = upgrade_prepare_package($pkg, $sha, $err);
         if ($preparedDir === null) {
-            @unlink($pkg);
+            // 校验失败时 upgrade_prepare_package 已删包；其他失败保留完整包，下次直接复用不重下
             upgrade_progress_update('failed', '升级包校验失败', 100, $err, false);
             return '升级包校验失败：' . $err;
         }
